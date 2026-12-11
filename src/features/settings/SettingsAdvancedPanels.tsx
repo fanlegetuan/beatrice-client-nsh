@@ -33,9 +33,22 @@ import {
   subscriptionWindowsByEngine,
   updateSubagentModelAction,
 } from "../../state/m3Store";
+import {
+  aggregateOperatorUsage,
+  highlightedSettingsSection,
+  inspectTranscriptAction,
+  operatorUsageEngineFilter,
+  operatorUsageRecords,
+  personalStorageStat,
+  selectedTranscriptContent,
+  selectedTranscriptPath,
+  transcriptFiles,
+  updateSshHostInStore,
+} from "../../state/settingsWaveDStore";
 import { activeTheme } from "../../theme/themeStore";
 
 const SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; desc: string }> = [
+  { keys: "Ctrl/Cmd + K", desc: "打开全局命令面板与团队检索" },
   { keys: "Ctrl/Cmd + B", desc: "折叠 / 展开左侧边栏" },
   { keys: "Ctrl/Cmd + J", desc: "折叠 / 展开右侧工作区面板" },
   { keys: "Ctrl/Cmd + ,", desc: "打开 / 关闭全局设置" },
@@ -157,6 +170,79 @@ export function SettingsProvidersUsagePanels(props: {
             </If>
           </View>
 
+          <View
+            testID="settings-usage-bars"
+            style={{
+              ...props.cardStyle(),
+              ...(highlightedSettingsSection() === "operator-usage" ? { borderColor: tokens().accentBg } : {}),
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                {tr("settings.operatorUsageTitle")}
+              </Text>
+              <View style={{ flexDirection: "row", gap: 4 }}>
+                <Each of={["all", "claude-code", "codex"] as const} key={(f) => f}>
+                  {(eng) => (
+                    <Button
+                      testID={`usage-filter-${eng()}`}
+                      onPress={() => operatorUsageEngineFilter.set(eng())}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor:
+                          operatorUsageEngineFilter() === eng() ? tokens().accentBg : tokens().borderSubtle,
+                        backgroundColor:
+                          operatorUsageEngineFilter() === eng() ? tokens().accentSoft : tokens().surfaceElevated,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{eng()}</Text>
+                    </Button>
+                  )}
+                </Each>
+              </View>
+            </View>
+
+            {(() => {
+              const agg = () => aggregateOperatorUsage(operatorUsageRecords(), operatorUsageEngineFilter());
+              return (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                    {`${tr("settings.usageTotalTokens")}: ${agg().totalTokens.toLocaleString()} · USD ${agg().totalCostUsd.toFixed(2)} (${agg().filtered.length} records)`}
+                  </Text>
+                  <Each of={agg().byModel} key={(row) => row.model}>
+                    {(row) => (
+                      <View style={{ gap: 3 }}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+                          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                            {`${row().model} (${row().engine})`}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                            {`${row().tokens.toLocaleString()} tok · ${row().percent}%`}
+                          </Text>
+                        </View>
+                        <View style={{ height: 6, borderRadius: 3, backgroundColor: tokens().borderSubtle, flexDirection: "row" }}>
+                          <View
+                            style={{
+                              flexGrow: Math.max(1, row().percent),
+                              height: 6,
+                              borderRadius: 3,
+                              backgroundColor: row().engine === "codex" ? tokens().info : tokens().accentBg,
+                            }}
+                          />
+                          <View style={{ flexGrow: Math.max(0, 100 - row().percent), height: 6 }} />
+                        </View>
+                      </View>
+                    )}
+                  </Each>
+                </View>
+              );
+            })()}
+          </View>
+
           <View style={props.cardStyle()}>
             <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("settings.subWindowsTitle")}
@@ -193,6 +279,10 @@ export function SettingsRemoteAndToolsPanels(props: {
   const sshUserDraft = signal("deploy");
   const sshSecretDraft = signal("");
   const sshTestResult = signal<string | null>(null);
+  const editingSshId = signal<string | null>(null);
+  const editSshHost = signal("");
+  const editSshUser = signal("");
+  const editSshPort = signal("22");
 
   async function handleAddSshHost(): Promise<void> {
     const id = sshIdDraft().trim();
@@ -205,106 +295,196 @@ export function SettingsRemoteAndToolsPanels(props: {
     sshSecretDraft.set("");
   }
 
+  async function handleSaveEditSsh(origAuth: "key" | "password"): Promise<void> {
+    const id = editingSshId();
+    const host = editSshHost().trim();
+    const user = editSshUser().trim() || "root";
+    const port = Number(editSshPort()) || 22;
+    if (!id || !host) return;
+    await updateSshHostInStore({
+      mode: connectionMode(),
+      creds: credentials(),
+      host: { id, host, port, user, auth: origAuth },
+      refreshToken: refreshCurrentCredentials,
+      updateList: (updater) => sshHosts.set(updater(sshHosts())),
+    });
+    editingSshId.set(null);
+    showToast({ title: tr("settings.sshUpdated"), description: `${id} (${host})`, tone: "success" });
+  }
+
   return (
     <View style={{ gap: 14 }}>
       <If when={props.tab === "remote-control"}>
-        <View testID="settings-ssh-panel" style={props.cardStyle()}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
-            {tr("settings.sshTitle")}
-          </Text>
-          <If when={sshTestResult()}>
-            {(msg) => <Text testID="ssh-test-result" style={{ fontSize: 12, color: tokens().info }}>{msg()}</Text>}
-          </If>
-          <If
-            when={sshHosts().length > 0}
-            else={<Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("settings.sshEmpty")}</Text>}
+        <View style={{ gap: 12 }}>
+          <View
+            testID="settings-ssh-panel"
+            style={{
+              ...props.cardStyle(),
+              ...(highlightedSettingsSection() === "ssh-hosts" ? { borderColor: tokens().accentBg } : {}),
+            }}
           >
-            <View style={{ gap: 6 }}>
-              <Each of={sshHosts()} key={(h) => h.id}>
-                {(h) => (
-                  <View
-                    style={{
-                      padding: 10,
-                      borderRadius: 8,
-                      borderWidth: 1,
-                      borderColor: tokens().borderSubtle,
-                      backgroundColor: tokens().surfaceElevated,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 8,
-                    }}
-                  >
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
-                      <Icon name="server" size={14} color={tokens().textSecondary} />
-                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
-                        {`${h().id} — ${h().user}@${h().host}:${h().port} (${h().auth})`}
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: "row", gap: 6 }}>
-                      <Button
-                        testID={`ssh-test-${h().id}`}
-                        onPress={() => {
-                          void testSshHostConnection(h().id).then((r) => sshTestResult.set(r.message));
-                        }}
-                        style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
-                      >
-                        <Text style={{ fontSize: 11, color: tokens().textPrimary }}>测试连接</Text>
-                      </Button>
-                      <Button
-                        testID={`ssh-add-ws-${h().id}`}
-                        onPress={() => addSshProject(h().id, "/srv/workspace")}
-                        style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentSoft }}
-                      >
-                        <Text style={{ fontSize: 11, color: tokens().accentBg }}>加入工作区</Text>
-                      </Button>
-                      <Button
-                        testID={`ssh-remove-${h().id}`}
-                        onPress={() => {
-                          void requestConfirm({
-                            testID: "confirm-dialog",
-                            title: tr("dialog.removeSshTitle"),
-                            description: `${h().id} — ${tr("dialog.removeSshDesc")}`,
-                            destructive: true,
-                          }).then((ok) => {
-                            if (!ok) return;
-                            return deleteSshHost(h().id).then(() => {
-                              showToast({ title: tr("toast.sshRemoved"), description: h().id, tone: "info" });
-                            });
-                          });
-                        }}
-                        style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().destructive }}
-                      >
-                        <Text style={{ fontSize: 11, color: tokens().destructive }}>删除</Text>
-                      </Button>
-                    </View>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </If>
-
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-            <View style={{ width: 110 }}>
-              <Input testID="ssh-add-id" value={sshIdDraft()} placeholder="alias" onChange={({ value }) => sshIdDraft.set(value)} style={props.inputStyle()} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Input testID="ssh-add-host" value={sshHostDraft()} placeholder="192.168.1.10" onChange={({ value }) => sshHostDraft.set(value)} style={props.inputStyle()} />
-            </View>
-            <View style={{ width: 90 }}>
-              <Input testID="ssh-add-user" value={sshUserDraft()} placeholder="user" onChange={({ value }) => sshUserDraft.set(value)} style={props.inputStyle()} />
-            </View>
-            <Button
-              testID="ssh-add-submit"
-              onPress={() => {
-                void handleAddSshHost();
-              }}
-              style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              {tr("settings.sshTitle")}
+            </Text>
+            <If when={sshTestResult()}>
+              {(msg) => <Text testID="ssh-test-result" style={{ fontSize: 12, color: tokens().info }}>{msg()}</Text>}
+            </If>
+            <If
+              when={sshHosts().length > 0}
+              else={<Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("settings.sshEmpty")}</Text>}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
-                {tr("settings.sshAdd")}
+              <View style={{ gap: 6 }}>
+                <Each of={sshHosts()} key={(h) => h.id}>
+                  {(h) => (
+                    <View
+                      style={{
+                        padding: 10,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: tokens().borderSubtle,
+                        backgroundColor: tokens().surfaceElevated,
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                          <Icon name="server" size={14} color={tokens().textSecondary} />
+                          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                            {`${h().id} — ${h().user}@${h().host}:${h().port} (${h().auth})`}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: "row", gap: 5 }}>
+                          <Button
+                            testID={`ssh-edit-${h().id}`}
+                            onPress={() => {
+                              editingSshId.set(editingSshId() === h().id ? null : h().id);
+                              editSshHost.set(h().host);
+                              editSshUser.set(h().user);
+                              editSshPort.set(String(h().port));
+                            }}
+                            style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
+                          >
+                            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("settings.sshEdit")}</Text>
+                          </Button>
+                          <Button
+                            testID={`ssh-test-${h().id}`}
+                            onPress={() => {
+                              void testSshHostConnection(h().id).then((r) => sshTestResult.set(r.message));
+                            }}
+                            style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
+                          >
+                            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>测试连接</Text>
+                          </Button>
+                          <Button
+                            testID={`ssh-add-ws-${h().id}`}
+                            onPress={() => addSshProject(h().id, "/srv/workspace")}
+                            style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentSoft }}
+                          >
+                            <Text style={{ fontSize: 11, color: tokens().accentBg }}>加入工作区</Text>
+                          </Button>
+                          <Button
+                            testID={`ssh-remove-${h().id}`}
+                            onPress={() => {
+                              void requestConfirm({
+                                testID: "confirm-dialog",
+                                title: tr("dialog.removeSshTitle"),
+                                description: `${h().id} — ${tr("dialog.removeSshDesc")}`,
+                                destructive: true,
+                              }).then((ok) => {
+                                if (!ok) return;
+                                return deleteSshHost(h().id).then(() => {
+                                  showToast({ title: tr("toast.sshRemoved"), description: h().id, tone: "info" });
+                                });
+                              });
+                            }}
+                            style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().destructive }}
+                          >
+                            <Text style={{ fontSize: 11, color: tokens().destructive }}>删除</Text>
+                          </Button>
+                        </View>
+                      </View>
+
+                      <If when={editingSshId() === h().id}>
+                        <View testID={`ssh-edit-form-${h().id}`} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                          <View style={{ flex: 1 }}>
+                            <Input
+                              testID="ssh-edit-host"
+                              value={editSshHost()}
+                              placeholder="host"
+                              onChange={({ value }) => editSshHost.set(value)}
+                              style={props.inputStyle()}
+                            />
+                          </View>
+                          <View style={{ width: 90 }}>
+                            <Input
+                              testID="ssh-edit-user"
+                              value={editSshUser()}
+                              placeholder="user"
+                              onChange={({ value }) => editSshUser.set(value)}
+                              style={props.inputStyle()}
+                            />
+                          </View>
+                          <View style={{ width: 64 }}>
+                            <Input
+                              value={editSshPort()}
+                              placeholder="22"
+                              onChange={({ value }) => editSshPort.set(value)}
+                              style={props.inputStyle()}
+                            />
+                          </View>
+                          <Button
+                            testID="ssh-edit-save-btn"
+                            onPress={() => {
+                              void handleSaveEditSsh(h().auth);
+                            }}
+                            style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: tokens().accentBg }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                              {tr("team.settings.save")}
+                            </Text>
+                          </Button>
+                        </View>
+                      </If>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </If>
+
+            <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+              <View style={{ width: 110 }}>
+                <Input testID="ssh-add-id" value={sshIdDraft()} placeholder="alias" onChange={({ value }) => sshIdDraft.set(value)} style={props.inputStyle()} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input testID="ssh-add-host" value={sshHostDraft()} placeholder="192.168.1.10" onChange={({ value }) => sshHostDraft.set(value)} style={props.inputStyle()} />
+              </View>
+              <View style={{ width: 90 }}>
+                <Input testID="ssh-add-user" value={sshUserDraft()} placeholder="user" onChange={({ value }) => sshUserDraft.set(value)} style={props.inputStyle()} />
+              </View>
+              <Button
+                testID="ssh-add-submit"
+                onPress={() => {
+                  void handleAddSshHost();
+                }}
+                style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                  {tr("settings.sshAdd")}
+                </Text>
+              </Button>
+            </View>
+          </View>
+
+          <View testID="settings-ssh-pubkey-guide" style={props.cardStyle()}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Icon name="key" size={14} color={tokens().accentBg} />
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                {tr("settings.sshPubkeyTitle")}
               </Text>
-            </Button>
+            </View>
+            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+              {tr("settings.sshPubkeyDesc")}
+            </Text>
           </View>
         </View>
       </If>
@@ -518,6 +698,87 @@ export function SettingsRemoteAndToolsPanels(props: {
                   <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                     {code()}
                   </Text>
+                </View>
+              )}
+            </If>
+          </View>
+
+          <View
+            testID="settings-personal-stat"
+            style={{
+              ...props.cardStyle(),
+              ...(highlightedSettingsSection() === "transcripts" ? { borderColor: tokens().accentBg } : {}),
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              {tr("settings.storageStatTitle")}
+            </Text>
+            <If
+              when={personalStorageStat()}
+              else={<Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tr("settings.storageStatEmpty")}</Text>}
+            >
+              {(st) => (
+                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                  {`${st().path} (${st().type}) · ${(st().size / (1024 * 1024)).toFixed(1)} MB · ${st().mtime}`}
+                </Text>
+              )}
+            </If>
+          </View>
+
+          <View testID="settings-transcript-inspector" style={{ ...props.cardStyle(), gap: 8 }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              {`${tr("settings.transcriptTitle")} (${transcriptFiles().length})`}
+            </Text>
+            <View style={{ gap: 5 }}>
+              <Each of={transcriptFiles()} key={(f) => `${f.agent}-${f.path}`}>
+                {(file, idx) => (
+                  <Button
+                    testID={`transcript-item-${idx()}`}
+                    onPress={() => {
+                      void inspectTranscriptAction({
+                        mode: connectionMode(),
+                        creds: credentials(),
+                        agent: file().agent,
+                        path: file().path,
+                        refreshToken: refreshCurrentCredentials,
+                      });
+                    }}
+                    style={{
+                      paddingHorizontal: 9,
+                      paddingVertical: 6,
+                      borderRadius: 7,
+                      borderWidth: 1,
+                      borderColor:
+                        selectedTranscriptPath() === file().path ? tokens().accentBg : tokens().borderSubtle,
+                      backgroundColor: tokens().surfaceElevated,
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      {`[${file().agent}] ${file().path}`}
+                    </Text>
+                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                      {`${Math.max(1, Math.round(file().size / 1024))} KB`}
+                    </Text>
+                  </Button>
+                )}
+              </Each>
+            </View>
+            <If when={selectedTranscriptContent()}>
+              {(content) => (
+                <View
+                  testID="transcript-viewer"
+                  style={{
+                    padding: 8,
+                    borderRadius: 7,
+                    borderWidth: 1,
+                    borderColor: tokens().borderSubtle,
+                    backgroundColor: tokens().surfaceElevated,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{content()}</Text>
                 </View>
               )}
             </If>

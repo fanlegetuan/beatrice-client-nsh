@@ -1,17 +1,19 @@
-import { Text, View } from "nsh";
+import { Scroll, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
 import { tr } from "../../i18n";
 import { rightSidebarTab } from "../../state/appStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import type { RightSidebarTab } from "../../transport/types";
 import { DiffTab } from "./DiffTab";
 import { FilesTab } from "./FilesTab";
 import { SavepointsTab } from "./SavepointsTab";
+import { BackgroundTasksTab, SideChatTab, SubagentsTab } from "./SubagentsTasksSideChatTabs";
 import { TerminalTab } from "./TerminalTab";
 import { WebViewTab } from "./WebViewTab";
 
 const RIGHT_TABS: ReadonlyArray<{
-  id: "terminal" | "diff" | "files" | "savepoints" | "webview";
+  id: RightSidebarTab;
   key: string;
   icon: IconName;
 }> = [
@@ -20,9 +22,12 @@ const RIGHT_TABS: ReadonlyArray<{
   { id: "files", key: "rsb.tab.files", icon: "file-code" },
   { id: "savepoints", key: "rsb.tab.savepoints", icon: "history" },
   { id: "webview", key: "rsb.tab.webview", icon: "globe" },
+  { id: "subagents", key: "rsb.tab.subagents", icon: "bot" },
+  { id: "tasks", key: "rsb.tab.tasks", icon: "timer" },
+  { id: "sidechat", key: "rsb.tab.sidechat", icon: "message-square" },
 ];
 
-/** Right Sidebar workspace tab bar routing Terminal, Diff, Files, Savepoints, and WebView tabs. */
+/** Right Sidebar workspace tab bar routing all 8 tabs with horizontal scrolling to fit 380px cleanly. */
 export function RightSidebarPane() {
   const tokens = () => activeTheme().tokens;
 
@@ -40,54 +45,63 @@ export function RightSidebarPane() {
       <View
         style={{
           height: 46,
-          paddingHorizontal: 10,
+          paddingHorizontal: 8,
           borderBottomWidth: 1,
           borderColor: tokens().borderSubtle,
           justifyContent: "center",
         }}
       >
-        <Tabs
-          orientation="horizontal"
-          accessibilityLabel={tr("rsb.title")}
-          style={{ flexDirection: "row", gap: 4 }}
+        <Scroll
+          testID="rsb-tabs-scroll"
+          horizontal
+          scrollbar={false}
+          style={{ width: "100%", minWidth: 0 }}
+          contentStyle={{ flexDirection: "row", alignItems: "center", paddingVertical: 6 }}
         >
-          <Each of={RIGHT_TABS} key={(item) => item.id}>
-            {(item) => {
-              const selected = () => rightSidebarTab() === item().id;
-              return (
-                <Tab
-                  testID={`rsb-tab-${item().id}`}
-                  selected={selected()}
-                  onPress={() => rightSidebarTab.set(item().id)}
-                  style={{
-                    height: 30,
-                    paddingHorizontal: 10,
-                    borderRadius: 15,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    backgroundColor: selected() ? tokens().accentSoft : "transparent",
-                  }}
-                >
-                  <Icon
-                    name={item().icon}
-                    size={13}
-                    color={selected() ? tokens().textPrimary : tokens().textSecondary}
-                  />
-                  <Text
+          <Tabs
+            orientation="horizontal"
+            accessibilityLabel={tr("rsb.title")}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+          >
+            <Each of={RIGHT_TABS} key={(item) => item.id}>
+              {(item) => {
+                const selected = () => rightSidebarTab() === item().id;
+                return (
+                  <Tab
+                    testID={`rsb-tab-${item().id}`}
+                    selected={selected()}
+                    onPress={() => rightSidebarTab.set(item().id)}
                     style={{
-                      fontSize: 12,
-                      fontWeight: selected() ? "600" : "400",
-                      color: selected() ? tokens().textPrimary : tokens().textSecondary,
+                      height: 30,
+                      paddingHorizontal: 10,
+                      borderRadius: 15,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      flexShrink: 0,
+                      gap: 5,
+                      backgroundColor: selected() ? tokens().accentSoft : "transparent",
                     }}
                   >
-                    {tr(item().key)}
-                  </Text>
-                </Tab>
-              );
-            }}
-          </Each>
-        </Tabs>
+                    <Icon
+                      name={item().icon}
+                      size={13}
+                      color={selected() ? tokens().textPrimary : tokens().textSecondary}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: selected() ? "600" : "400",
+                        color: selected() ? tokens().textPrimary : tokens().textSecondary,
+                      }}
+                    >
+                      {tr(item().key)}
+                    </Text>
+                  </Tab>
+                );
+              }}
+            </Each>
+          </Tabs>
+        </Scroll>
       </View>
 
       <View style={{ flex: 1, minHeight: 0, minWidth: 0, padding: 10 }}>
@@ -105,6 +119,15 @@ export function RightSidebarPane() {
         </If>
         <If when={rightSidebarTab() === "webview"}>
           <WebViewTab />
+        </If>
+        <If when={rightSidebarTab() === "subagents"}>
+          <SubagentsTab />
+        </If>
+        <If when={rightSidebarTab() === "tasks"}>
+          <BackgroundTasksTab />
+        </If>
+        <If when={rightSidebarTab() === "sidechat"}>
+          <SideChatTab />
         </If>
       </View>
     </View>

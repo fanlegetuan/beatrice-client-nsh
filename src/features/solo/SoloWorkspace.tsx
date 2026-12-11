@@ -17,8 +17,11 @@ import {
   activeWorkspace,
   archiveSoloSession,
   deleteSoloSession,
+  dismissAllInterruptedCandidates,
+  interruptedCandidates,
   leftSidebarCollapsed,
   renameSession,
+  resumeInterruptedCandidate,
   rightSidebarOpen,
   rightSidebarTab,
   setSessionGoal,
@@ -26,6 +29,7 @@ import {
 } from "../../state/appStore";
 import { soloView } from "../../state/m3Store";
 import { closeFindBar, findBarOpen, openFindBar } from "../../state/findInPageStore";
+import { openLearnSkillModal } from "../../state/rightSidebarExtrasStore";
 import { activeTheme } from "../../theme/themeStore";
 import { AutomationsView } from "./AutomationsView";
 import { BeatriceComposer } from "./BeatriceComposer";
@@ -414,6 +418,18 @@ export function SoloWorkspace() {
                       });
                     }}
                   />
+                  <AppMenuItem
+                    testID="solo-menu-learn-skill"
+                    icon="sparkles"
+                    label={tr("solo.menu.learnSkill")}
+                    onSelect={() => {
+                      openLearnSkillModal(
+                        cur().title,
+                        cur().goal?.objective,
+                        activeMessages().map((m) => ({ role: m.role, content: m.content })),
+                      );
+                    }}
+                  />
                   <AppMenuSeparator />
                   <AppMenuItem
                     testID="solo-menu-delete"
@@ -534,6 +550,65 @@ export function SoloWorkspace() {
             </View>
           </View>
         )}
+      </If>
+
+      <If when={soloView() === "chat" && interruptedCandidates().length > 0}>
+        <View
+          testID="solo-interrupted-banner"
+          style={{
+            paddingHorizontal: 16,
+            paddingVertical: 6,
+            borderBottomWidth: 1,
+            borderColor: tokens().borderSubtle,
+            backgroundColor: tokens().surfaceCard,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+          }}
+        >
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Icon name="rotate-ccw" size={12} color={tokens().warning} />
+            <Text
+              style={{
+                flex: 1,
+                minWidth: 0,
+                fontSize: 11,
+                color: tokens().textSecondary,
+                numberOfLines: 1,
+                textOverflow: "ellipsis",
+              }}
+            >
+              {`${tr("solo.interruptedBanner")}: ${interruptedCandidates()[0]?.title ?? ""}`}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
+            <Button
+              testID={`solo-resume-btn-${interruptedCandidates()[0]?.sessionId ?? "first"}`}
+              onPress={() => {
+                const first = interruptedCandidates()[0];
+                if (first) void resumeInterruptedCandidate(first.sessionId);
+              }}
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 6,
+                backgroundColor: tokens().accentBg,
+              }}
+            >
+              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                {tr("solo.resumeNow")}
+              </Text>
+            </Button>
+            <Button
+              testID="solo-resume-dismiss-btn"
+              onPress={() => dismissAllInterruptedCandidates()}
+              style={{ padding: 3 }}
+            >
+              <Icon name="x" size={12} color={tokens().textTertiary} />
+            </Button>
+          </View>
+        </View>
       </If>
 
       <If when={soloView() === "automations"}>

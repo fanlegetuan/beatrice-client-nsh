@@ -1,13 +1,33 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
+import { Icon } from "../../components/Icon";
+import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
-import { activeIssueId, activeSpaceId, createIssueInActiveSpace, openIssue } from "../../state/appStore";
+import {
+  activeIssueId,
+  activeSpaceId,
+  connectionMode,
+  createIssueInActiveSpace,
+  credentials,
+  issuesById,
+  openIssue,
+  refreshCurrentCredentials,
+  teamInbox,
+} from "../../state/appStore";
 import {
   issueFilterPriority,
   issueSearchQuery,
   issueViewMode,
   spaceIssues,
 } from "../../state/teamStore";
+import {
+  batchDeleteSelectedIssuesAction,
+  batchUpdateSelectedIssuesAction,
+  clearIssueSelection,
+  groupIssuesBySwimlane,
+  selectedIssueIds,
+  toggleIssueSelected,
+} from "../../state/teamWaveCStore";
 import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { TeamIssueViewMode } from "../../transport/types";
@@ -16,6 +36,7 @@ const VIEW_MODES: readonly { id: TeamIssueViewMode; key: string }[] = [
   { id: "board", key: "team.viewBoard" },
   { id: "list", key: "team.viewList" },
   { id: "table", key: "team.viewTable" },
+  { id: "swimlanes", key: "team.viewSwimlanes" },
 ];
 
 const BOARD_STATUSES = ["Open", "In Progress", "In Review", "Done"] as const;
@@ -44,12 +65,86 @@ export function IssuesBoardView() {
     await createIssueInActiveSpace(title, "medium");
   }
 
+  async function handleBatchPatch(fields: { status?: string; priority?: "urgent" | "high" | "medium" | "low" }): Promise<void> {
+    const count = await batchUpdateSelectedIssuesAction({
+      mode: connectionMode(),
+      creds: credentials(),
+      spaceId: activeSpaceId() || "space-eng",
+      fields,
+      refreshToken: refreshCurrentCredentials,
+      updateDetailMap: (ids, patch) => {
+        const nextMap = { ...issuesById() };
+        for (const id of ids) {
+          if (nextMap[id]) {
+            nextMap[id] = {
+              ...nextMap[id],
+              ...(patch.status ? { status_name: patch.status } : {}),
+              ...(patch.priority ? { priority: patch.priority } : {}),
+            };
+          }
+        }
+        issuesById.set(nextMap);
+      },
+    });
+    if (count > 0) {
+      showToast({ title: `${tr("team.batchUpdated")} (${count})`, tone: "success" });
+    }
+  }
+
+  async function handleBatchDelete(): Promise<void> {
+    const count = selectedIssueIds().length;
+    if (!count) return;
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("team.batchDeleteTitle"),
+      description: `${count} ${tr("team.batchDeleteDesc")}`,
+      destructive: true,
+    });
+    if (!ok) return;
+    await batchDeleteSelectedIssuesAction({
+      mode: connectionMode(),
+      creds: credentials(),
+      spaceId: activeSpaceId() || "space-eng",
+      refreshToken: refreshCurrentCredentials,
+      onDeleted: (ids) => {
+        const set = new Set(ids);
+        teamInbox.update((list) => list.filter((it) => !set.has(it.issue_id)));
+      },
+    });
+    showToast({ title: `${tr("team.batchDeleted")} (${count})`, tone: "warning" });
+  }
+
+  function renderSelectBox(issueId: string) {
+    const checked = () => selectedIssueIds().includes(issueId);
+    return (
+      <Button
+        testID={`team-issue-select-${issueId}`}
+        onPress={() => toggleIssueSelected(issueId)}
+        style={{
+          width: 18,
+          height: 18,
+          borderRadius: 4,
+          borderWidth: 1,
+          borderColor: checked() ? tokens().accentBg : tokens().borderDefault,
+          backgroundColor: checked() ? tokens().accentBg : "transparent",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <If when={checked()}>
+          <Icon name="check" size={11} color={tokens().accentFg} />
+        </If>
+      </Button>
+    );
+  }
+
   return (
     <View
       testID="team-issues-pane"
       style={{
-        width: 440,
-        minWidth: 340,
+        flex: 1,
+        minWidth: 250,
+        maxWidth: 360,
         minHeight: 0,
         borderRightWidth: 1,
         borderColor: tokens().borderSubtle,
@@ -58,7 +153,7 @@ export function IssuesBoardView() {
         gap: 10,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
         <View style={{ flexDirection: "row", gap: 4 }}>
           <Each of={VIEW_MODES} key={(m) => m.id}>
             {(m) => (
@@ -66,7 +161,7 @@ export function IssuesBoardView() {
                 testID={`team-view-${m().id}`}
                 onPress={() => issueViewMode.set(m().id)}
                 style={{
-                  paddingHorizontal: 8,
+                  paddingHorizontal: 7,
                   paddingVertical: 4,
                   borderRadius: 6,
                   backgroundColor:
@@ -100,6 +195,63 @@ export function IssuesBoardView() {
           </Each>
         </View>
       </View>
+
+      <If when={selectedIssueIds().length > 0}>
+        <View
+          testID="team-issues-batch-bar"
+          style={{
+            paddingHorizontal: 8,
+            paddingVertical: 6,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: tokens().accentBg,
+            backgroundColor: tokens().accentSoft,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 6,
+          }}
+        >
+          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textPrimary }}>
+            {`${tr("team.batchSelected")}: ${selectedIssueIds().length}`}
+          </Text>
+          <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
+            <Button
+              testID="team-batch-done-btn"
+              onPress={() => {
+                void handleBatchPatch({ status: "Done" });
+              }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+            >
+              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Done</Text>
+            </Button>
+            <Button
+              testID="team-batch-urgent-btn"
+              onPress={() => {
+                void handleBatchPatch({ priority: "urgent" });
+              }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+            >
+              <Text style={{ fontSize: 10, color: tokens().warning }}>Urgent</Text>
+            </Button>
+            <Button
+              testID="team-batch-delete-btn"
+              onPress={() => {
+                void handleBatchDelete();
+              }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().destructive }}
+            >
+              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                {tr("team.batchDelete")}
+              </Text>
+            </Button>
+            <Button onPress={() => clearIssueSelection()} style={{ padding: 2 }}>
+              <Icon name="x" size={11} color={tokens().textSecondary} />
+            </Button>
+          </View>
+        </View>
+      </If>
 
       <Input
         testID="team-issue-search"
@@ -173,12 +325,11 @@ export function IssuesBoardView() {
                     </Text>
                     <Each of={colItems()} key={(it) => it.id}>
                       {(it) => (
-                        <Button
-                          testID={`team-issue-card-${it().id}`}
-                          onPress={() => {
-                            void openIssue(it().id);
-                          }}
+                        <View
                           style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 6,
                             padding: 9,
                             borderRadius: 8,
                             borderWidth: 1,
@@ -186,18 +337,26 @@ export function IssuesBoardView() {
                               activeIssueId() === it().id ? tokens().accentBg : tokens().borderSubtle,
                             backgroundColor:
                               activeIssueId() === it().id ? tokens().accentSoft : tokens().surfaceCard,
-                            alignItems: "flex-start",
                           }}
                         >
-                          <View style={{ gap: 3 }}>
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
-                              {`${it().identifier} · ${it().priority}`}
-                            </Text>
-                            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-                              {it().title}
-                            </Text>
-                          </View>
-                        </Button>
+                          {renderSelectBox(it().id)}
+                          <Button
+                            testID={`team-issue-card-${it().id}`}
+                            onPress={() => {
+                              void openIssue(it().id);
+                            }}
+                            style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}
+                          >
+                            <View style={{ gap: 3 }}>
+                              <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+                                {`${it().identifier} · ${it().priority}`}
+                              </Text>
+                              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                                {it().title}
+                              </Text>
+                            </View>
+                          </Button>
+                        </View>
                       )}
                     </Each>
                   </View>
@@ -211,25 +370,32 @@ export function IssuesBoardView() {
           <View testID="team-issues-list" style={{ gap: 6 }}>
             <Each of={filteredIssues()} key={(it) => it.id}>
               {(it) => (
-                <Button
-                  testID={`team-issue-row-${it().id}`}
-                  onPress={() => {
-                    void openIssue(it().id);
-                  }}
+                <View
                   style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
                     padding: 9,
                     borderRadius: 7,
                     borderWidth: 1,
                     borderColor:
                       activeIssueId() === it().id ? tokens().accentBg : tokens().borderSubtle,
                     backgroundColor: tokens().surfaceCard,
-                    alignItems: "flex-start",
                   }}
                 >
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
-                    {`${it().identifier} [${it().status_name}] ${it().title}`}
-                  </Text>
-                </Button>
+                  {renderSelectBox(it().id)}
+                  <Button
+                    testID={`team-issue-row-${it().id}`}
+                    onPress={() => {
+                      void openIssue(it().id);
+                    }}
+                    style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}
+                  >
+                    <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                      {`${it().identifier} [${it().status_name}] ${it().title}`}
+                    </Text>
+                  </Button>
+                </View>
               )}
             </Each>
           </View>
@@ -283,6 +449,53 @@ export function IssuesBoardView() {
                     </Text>
                   </View>
                 </Button>
+              )}
+            </Each>
+          </View>
+        </If>
+
+        <If when={issueViewMode() === "swimlanes"}>
+          <View testID="team-issues-swimlanes" style={{ gap: 12 }}>
+            <Each of={groupIssuesBySwimlane(filteredIssues())} key={(g) => g.lane}>
+              {(group) => (
+                <View style={{ gap: 6 }}>
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                    {`${group().lane} (${group().items.length})`}
+                  </Text>
+                  <Each of={group().items} key={(it) => it.id}>
+                    {(it) => (
+                      <View
+                        style={{
+                          paddingHorizontal: 9,
+                          paddingVertical: 8,
+                          borderRadius: 7,
+                          borderWidth: 1,
+                          borderColor:
+                            activeIssueId() === it().id ? tokens().accentBg : tokens().borderSubtle,
+                          backgroundColor:
+                            activeIssueId() === it().id ? tokens().accentSoft : tokens().surfaceCard,
+                        }}
+                      >
+                        <Button
+                          testID={`team-issue-lane-${it().id}`}
+                          onPress={() => {
+                            void openIssue(it().id);
+                          }}
+                          style={{ width: "100%", alignItems: "flex-start" }}
+                        >
+                          <View style={{ gap: 3, width: "100%", minWidth: 0 }}>
+                            <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg, lineHeight: 14 }}>
+                              {`${it().identifier} · ${it().status_name} · ${it().priority}`}
+                            </Text>
+                            <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textPrimary, lineHeight: 17 }}>
+                              {it().title}
+                            </Text>
+                          </View>
+                        </Button>
+                      </View>
+                    )}
+                  </Each>
+                </View>
               )}
             </Each>
           </View>

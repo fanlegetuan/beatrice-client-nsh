@@ -1,20 +1,39 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input, TextView } from "nsh/base";
+import { Icon } from "../../components/Icon";
+import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
-import { sendActiveTeamChatMessage, startChatWithEmployee } from "../../state/appStore";
+import {
+  connectionMode,
+  credentials,
+  refreshCurrentCredentials,
+  sendActiveTeamChatMessage,
+  startChatWithEmployee,
+} from "../../state/appStore";
 import {
   activeChatId,
   chatMessagesById,
   spaceEmployees,
   teamChats,
 } from "../../state/teamStore";
+import {
+  deleteTeamChatAction,
+  markTeamChatReadAction,
+  regenerateTeamChatTitleAction,
+  showArchivedChats,
+  toggleArchiveTeamChatAction,
+  togglePinTeamChatAction,
+} from "../../state/teamWaveCStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 
 export function EmployeeChatView() {
   const tokens = () => activeTheme().tokens;
   const draft = signal("");
 
-  const activeChat = () => teamChats().find((c) => c.id === activeChatId()) ?? teamChats()[0] ?? null;
+  const visibleChats = () =>
+    teamChats().filter((c) => showArchivedChats() || !c.archived);
+  const activeChat = () =>
+    visibleChats().find((c) => c.id === activeChatId()) ?? visibleChats()[0] ?? null;
   const messages = () => {
     const chat = activeChat();
     return chat ? (chatMessagesById()[chat.id] ?? []) : [];
@@ -26,6 +45,23 @@ export function EmployeeChatView() {
     if (!chat || !text) return;
     draft.set("");
     await sendActiveTeamChatMessage(chat.id, text);
+  }
+
+  async function handleDeleteChat(chatId: string): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("team.chat.deleteTitle"),
+      description: tr("team.chat.deleteDesc"),
+      destructive: true,
+    });
+    if (!ok) return;
+    await deleteTeamChatAction({
+      mode: connectionMode(),
+      creds: credentials(),
+      chatId,
+      refreshToken: refreshCurrentCredentials,
+    });
+    showToast({ title: tr("team.chat.deleted"), tone: "info" });
   }
 
   return (
@@ -41,16 +77,37 @@ export function EmployeeChatView() {
           gap: 10,
         }}
       >
-        <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
-          {tr("team.nav.chat")}
-        </Text>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
+            {tr("team.nav.chat")}
+          </Text>
+          <Button
+            testID="team-chat-show-archived-btn"
+            onPress={() => showArchivedChats.set(!showArchivedChats())}
+            style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+          >
+            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+              {showArchivedChats() ? tr("solo.hideArchived") : tr("solo.showArchived")}
+            </Text>
+          </Button>
+        </View>
         <Scroll style={{ flex: 1, minHeight: 0 }}>
           <View style={{ gap: 6 }}>
-            <Each of={teamChats()} key={(c) => c.id}>
+            <Each of={visibleChats()} key={(c) => c.id}>
               {(c) => (
                 <Button
                   testID={`team-chat-thread-${c().id}`}
-                  onPress={() => activeChatId.set(c().id)}
+                  onPress={() => {
+                    activeChatId.set(c().id);
+                    if (c().unread_count > 0) {
+                      void markTeamChatReadAction({
+                        mode: connectionMode(),
+                        creds: credentials(),
+                        chatId: c().id,
+                        refreshToken: refreshCurrentCredentials,
+                      });
+                    }
+                  }}
                   style={{
                     padding: 10,
                     borderRadius: 8,
@@ -62,12 +119,19 @@ export function EmployeeChatView() {
                     alignItems: "flex-start",
                   }}
                 >
-                  <View style={{ gap: 2 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-                      {c().employee_name}
-                    </Text>
+                  <View style={{ gap: 2, width: "100%" }}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                        {`${c().pinned ? "📌 " : ""}${c().employee_name}`}
+                      </Text>
+                      <If when={c().unread_count > 0}>
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+                          {String(c().unread_count)}
+                        </Text>
+                      </If>
+                    </View>
                     <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                      {c().title}
+                      {`${c().archived ? "[归档] " : ""}${c().title}`}
                     </Text>
                   </View>
                 </Button>
@@ -111,11 +175,97 @@ export function EmployeeChatView() {
             paddingVertical: 10,
             borderBottomWidth: 1,
             borderColor: tokens().borderSubtle,
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
           }}
         >
-          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
-            {activeChat()?.employee_name ?? tr("team.nav.chat")}
-          </Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
+              {activeChat()?.employee_name ?? tr("team.nav.chat")}
+            </Text>
+            <If when={activeChat()}>
+              {(chat) => (
+                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{chat().title}</Text>
+              )}
+            </If>
+          </View>
+          <If when={activeChat()}>
+            {(chat) => (
+              <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
+                <Button
+                  testID="team-chat-pin-btn"
+                  onPress={() => {
+                    void togglePinTeamChatAction({
+                      mode: connectionMode(),
+                      creds: credentials(),
+                      chatId: chat().id,
+                      refreshToken: refreshCurrentCredentials,
+                    });
+                  }}
+                  style={{ padding: 5, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
+                >
+                  <Icon
+                    name="pin"
+                    size={12}
+                    color={chat().pinned ? tokens().warning : tokens().textSecondary}
+                  />
+                </Button>
+                <Button
+                  testID="team-chat-regen-title-btn"
+                  onPress={() => {
+                    void regenerateTeamChatTitleAction({
+                      mode: connectionMode(),
+                      creds: credentials(),
+                      chatId: chat().id,
+                      refreshToken: refreshCurrentCredentials,
+                    });
+                  }}
+                  style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
+                >
+                  <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.chat.regenTitle")}</Text>
+                </Button>
+                <Button
+                  testID="team-chat-read-btn"
+                  onPress={() => {
+                    void markTeamChatReadAction({
+                      mode: connectionMode(),
+                      creds: credentials(),
+                      chatId: chat().id,
+                      refreshToken: refreshCurrentCredentials,
+                    });
+                  }}
+                  style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
+                >
+                  <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.chat.markRead")}</Text>
+                </Button>
+                <Button
+                  testID="team-chat-archive-btn"
+                  onPress={() => {
+                    void toggleArchiveTeamChatAction({
+                      mode: connectionMode(),
+                      creds: credentials(),
+                      chatId: chat().id,
+                      refreshToken: refreshCurrentCredentials,
+                    });
+                  }}
+                  style={{ padding: 5, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
+                >
+                  <Icon name="archive" size={12} color={tokens().textSecondary} />
+                </Button>
+                <Button
+                  testID="team-chat-delete-btn"
+                  onPress={() => {
+                    void handleDeleteChat(chat().id);
+                  }}
+                  style={{ padding: 5, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
+                >
+                  <Icon name="trash-2" size={12} color={tokens().destructive} />
+                </Button>
+              </View>
+            )}
+          </If>
         </View>
 
         <Scroll style={{ flex: 1, minHeight: 0, padding: 16 }}>

@@ -16,6 +16,7 @@ import {
   saveSubagentSettings,
   savepointCapture,
   savepointChangedPaths,
+  savepointDelete,
   savepointList,
   savepointRestore,
   setNodePluginEnabled,
@@ -410,6 +411,27 @@ export async function restoreSavepointAction(
   }
   savepointPreview.set(null);
   savepointStatusMessage.set(`工作区已回退至快照 ${commit}`);
+}
+
+export async function deleteSavepointAction(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  workdir: string,
+  sessionId: string,
+  commit: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  if (mode === "real" && creds) {
+    await savepointDelete(creds, workdir, sessionId, commit, refreshToken);
+  }
+  savepointsBySession.update((map) => ({
+    ...map,
+    [sessionId]: (map[sessionId] ?? []).filter((sp) => sp.commit !== commit),
+  }));
+  if (savepointPreview()?.commit === commit) {
+    savepointPreview.set(null);
+  }
+  savepointStatusMessage.set(`已删除快照 ${commit}`);
 }
 
 export async function updateSubagentModelAction(

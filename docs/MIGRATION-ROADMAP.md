@@ -54,3 +54,25 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
 - **Find-in-Page（页内查找）**: `src/state/findInPageStore.ts`, `src/features/solo/FindInPageBar.tsx`, `src/app/shortcuts.ts`（`Mod+F` / 顶栏触发、命中计数上下步进、`Aa` 区分大小写、消息命中角标高亮、`Escape` 关闭）。
 - **Workspace 压缩包 / 文件导入**: `src/transport/nodeM3Client.ts`（`sanitizeWorkspaceName`、`allocateUniqueWorkspaceName`、`importFilesIntoNewWorkspace`），侧栏导入浮窗支持多文件/`.zip` 选择与示例包一键导入。
 - **Diagnostics & Client Log Upload**: `src/state/diagnosticsStore.ts`, `uploadClientLogs` (`client_log_upload` RPC), 设置 -> 关于页支持 200 条脱敏运行日志 JSON 复制与上报获取 `uploadCode`。
+
+---
+
+## Wave A–D: 全量功能对齐（Full Parity Alignment — *Completed*）
+
+严格遵循 `docs/FULL-PARITY-SPEC.md`、`docs/CLOUD-MIGRATION-HANDOFF.md` 与 `AWB-隐藏清单` 红线，按 Wave A -> B -> C -> D 逐批完成并全部通过 6 项构建/测试门禁及无头浏览器 Web 实机验收（Windows 原生打包按 `[DEFERRED: WINDOWS]` 保留至宿主机阶段）：
+
+- **Wave A（导航中枢、右侧栏 8 页签与 Solo 关键交互）**:
+  - 全局命令面板 `Mod+K`（`src/state/commandPaletteStore.ts`, `src/components/CommandPalette.tsx`, `src/app/shortcuts.ts`）与分级 `Escape` 关闭栈。
+  - 右侧栏升级横向滚动 8 页签条（`RightSidebarPane.tsx`），新增 `Subagents`、`Background Tasks`（严格过滤 `kind === "agent"`）与 `Side Chat`（`model_oneshot`）（`src/state/rightSidebarExtrasStore.ts`, `src/features/right-sidebar/SubagentsTasksSideChatTabs.tsx`）。
+  - 补齐 `FilesTab`（`fs_grep`, `fs_rename`, `fs_delete` + `ConfirmDialog`, `/fs/download`）、`DiffTab`（`awb://` 限定 `git_status` 与 `git_exec` 分支切换）、`SavepointsTab`（`savepoint_changed_paths` 变更清单预览与 `savepoint_delete`）、工作区删除确认（`workspace_delete`）、`LearnSkillModal.tsx`（会话提炼 `SKILL.md`）、中断任务恢复提示条（`session_interrupted_resume_candidates`）与运行中 Token 胶囊。
+- **Wave B（Team 空间设置、新建/置顶空间与数字员工生命周期）**:
+  - 扩充 `src/transport/teamClient.ts`（含 `toTeamEmployeeWireEngine`/`fromTeamEmployeeWireEngine` 线缆映射）与 `src/state/teamSpaceSettingsStore.ts`。
+  - 新增 6 子页签 `TeamSpaceSettingsView.tsx`（`general` / `members` / `labels` / `workflows` / `quick-actions` / `mcp`）并挂载至 `TeamSidebarContent` `FOOTER_NAV`。
+  - `ModeSwitcher.tsx` 补齐空间置顶（`PUT /team/v1/spaces/{id}/pin`）与新建空间弹窗（`POST /team/v1/spaces`）；`TeamAiDirectoryView.tsx` 补齐新建数字员工表单及详情面板（`/env`, `/ssh-hosts`, `/mcp-servers`, 归档/恢复/复制）。
+- **Wave C（Team 任务深度对齐、详情抽屉、1:1 聊天与模板市场）**:
+  - 新增 `src/state/teamWaveCStore.ts` 与 `src/features/team/TeamTemplatesView.tsx`（模板浏览/预览/安装/撤销）。
+  - `IssuesBoardView.tsx` 新增 `swimlanes` 第 4 视图与多选批量工具栏（`issues/batch`, `issues/batch-delete`）；`IssueDetailPane.tsx` 补齐标签、Quick Actions 一键运行、子任务创建、Wakeups CRUD、PR 关联（零 SVN）与 Custom Meta KV 编辑。
+  - `TeamGoalsProjectsView.tsx`、`TeamAutopilotsUsageView.tsx`、`TeamAiDirectoryView.tsx` 与 `EmployeeChatView.tsx` 补齐 Goal/Project/Autopilot 详情操作（runs/stop/replay/cron-preview/members/activity/comments）、Squad 成员增删与复制、Skill 文件/版本回滚、Chat 置顶/归档/删除/已读/重生标题。
+- **Wave D（设置深搜、Memory、对话密度、用量图表、转录检查与运维）**:
+  - 新增 `src/state/settingsWaveDStore.ts`：覆盖 11 个 AWB 可见 Tab 的跨分区关键词深搜（严格排除隐藏项）、持久化对话排版密度（`comfortable`/`compact` -> `SoloMessageStream.tsx`）、Server `memory` RPC 查看/编辑/重置、`operator_usage` 分组柱条图表、Team `usage/employee-run-counts` 30 天趋势柱条、`ssh_host_update` 内联编辑与 Server 密钥指引（不读本机 `~/.ssh`）、`personal_stat` 存储统计、只读 `transcript_list`/`transcript_read` 转录检查器及 `team_solo_attach`/`team_solo_detach` 协同开关。
+

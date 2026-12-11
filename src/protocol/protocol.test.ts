@@ -21,6 +21,8 @@ import {
 } from "./capabilityGates";
 import { findSessionMatches } from "../state/findInPageStore";
 import { sanitizeLogText } from "../state/diagnosticsStore";
+import { searchCommandPaletteItems, type CommandPaletteItem } from "../state/commandPaletteStore";
+import { buildSkillDraftFromSession, visibleBackgroundTasks } from "../state/rightSidebarExtrasStore";
 import { allocateUniqueWorkspaceName, sanitizeWorkspaceName } from "../transport/nodeM3Client";
 
 test("awbProfile handles awb:// and ssh:// projects identically to desktop rules", () => {
@@ -203,4 +205,132 @@ test("sanitizeLogText redacts Bearer tokens and credential key-value secrets", (
   expect(cleaned).not.toContain("sk_live_42");
   expect(cleaned).toContain("Bearer [REDACTED]");
   expect(cleaned).toContain("password=[REDACTED]");
+});
+
+test("searchCommandPaletteItems filters case-insensitively across fields and caps empty query at 24", () => {
+  const noop = () => undefined;
+  const items: CommandPaletteItem[] = Array.from({ length: 30 }, (_, idx) => ({
+    id: `item-${idx}`,
+    group: "action",
+    title: idx === 28 ? "Deploy NSH Bundle" : `Command ${idx}`,
+    subtitle: idx === 27 ? "Worktree Helper" : `Sub ${idx}`,
+    icon: "sparkles",
+    keywords: idx === 26 ? "tag-release priority-urgent" : "misc",
+    run: noop,
+  }));
+
+  expect(searchCommandPaletteItems("", items).length).toBe(24);
+  expect(searchCommandPaletteItems("  ", items).length).toBe(24);
+  expect(searchCommandPaletteItems("nsh bundle", items).map((i) => i.id)).toEqual(["item-28"]);
+  expect(searchCommandPaletteItems("WORKTREE", items).map((i) => i.id)).toEqual(["item-27"]);
+  expect(searchCommandPaletteItems("TAG-RELEASE", items).map((i) => i.id)).toEqual(["item-26"]);
+});
+
+test("visibleBackgroundTasks strictly excludes kind === agent rows per AWB hide list", () => {
+  const rows = visibleBackgroundTasks([
+    { id: "t1", title: "Build", kind: "command", status: "running", startedAt: "now" },
+    { id: "t2", title: "Subagent", kind: "agent", status: "running", startedAt: "now" },
+    { id: "t3", title: "Pipeline", kind: "workflow", status: "completed", startedAt: "1m" },
+  ]);
+  expect(rows.map((r) => r.id)).toEqual(["t1", "t3"]);
+  expect(rows.some((r) => r.kind === "agent")).toBe(false);
+});
+
+import {
+  deriveSpaceSlug,
+  normalizeSpacePrefix,
+  SPACE_SLUG_RE,
+  validateEmployeeCreateInput,
+} from "../state/teamSpaceSettingsStore";
+import { fromTeamEmployeeWireEngine, toTeamEmployeeWireEngine } from "../transport/teamClient";
+
+test("buildSkillDraftFromSession sanitizes kebab-case slug and builds structured SKILL.md", () => {
+  const draft = buildSkillDraftFromSession(
+    "NSH Parity & Test Fix! (v2)",
+    "Keep dual-engine invariants verified",
+    [
+      { role: "user", content: "Check protocol tests and fix edge cases." },
+      { role: "assistant", content: "Verified awb:// and ssh:// gates with 100% pass rate." },
+    ],
+  );
+  expect(draft.name).toBe("nsh-parity-test-fix-v2");
+  expect(draft.content).toContain("name: nsh-parity-test-fix-v2");
+  expect(draft.content).toContain("Keep dual-engine invariants verified");
+  expect(draft.content).toContain("## Distilled Steps");
+
+  const cjkFallback = buildSkillDraftFromSession("纯中文会话标题", null, []);
+  expect(cjkFallback.name).toBe("learned-session-skill");
+});
+
+test("deriveSpaceSlug and normalizeSpacePrefix enforce Control Plane space creation contracts", () => {
+  expect(deriveSpaceSlug("AI Platform Core")).toBe("ai-platform-core");
+  expect(deriveSpaceSlug("  Beatrice / NSH 2.0!! ")).toBe("beatrice-nsh-2-0");
+  const cjkSlug = deriveSpaceSlug("核心研发空间");
+  expect(SPACE_SLUG_RE.test(cjkSlug)).toBe(true);
+  expect(cjkSlug.startsWith("space-")).toBe(true);
+
+  expect(normalizeSpacePrefix("inf-ra_01", "ai-platform")).toBe("INFRA01");
+  expect(normalizeSpacePrefix("", "ai-platform")).toBe("AIPL");
+});
+
+import { groupIssuesBySwimlane, previewCronLocal } from "../state/teamWaveCStore";
+
+test("validateEmployeeCreateInput and wire engine mapping enforce dual-engine Team employee contracts", () => {
+  expect(validateEmployeeCreateInput({ name: "", engine: "claude-code", model: "claude-sonnet-4-6" }).ok).toBe(false);
+  expect(validateEmployeeCreateInput({ name: "Reviewer", engine: "claude-code", model: "" }).ok).toBe(false);
+  expect(validateEmployeeCreateInput({ name: "Reviewer", engine: "codex", model: "gpt-5.4" }).ok).toBe(true);
+
+  expect(toTeamEmployeeWireEngine("claude-code")).toBe("claude");
+  expect(toTeamEmployeeWireEngine("codex")).toBe("codex");
+  expect(fromTeamEmployeeWireEngine("claude")).toBe("claude-code");
+  expect(fromTeamEmployeeWireEngine("claude-code")).toBe("claude-code");
+  expect(fromTeamEmployeeWireEngine("codex")).toBe("codex");
+});
+
+test("groupIssuesBySwimlane groups by assignee and sorts by priority weight", () => {
+  const lanes = groupIssuesBySwimlane([
+    { id: "1", space_id: "s1", identifier: "B-1", title: "Low task", status_name: "Open", priority: "low", assignee_name: "Alice", updated_at: "" },
+    { id: "2", space_id: "s1", identifier: "B-2", title: "Urgent task", status_name: "Open", priority: "urgent", assignee_name: "Alice", updated_at: "" },
+    { id: "3", space_id: "s1", identifier: "B-3", title: "Other", status_name: "Open", priority: "medium", assignee_name: "Bob", updated_at: "" },
+  ]);
+  expect(lanes.length).toBe(2);
+  expect(lanes[0].lane).toBe("Alice");
+  expect(lanes[0].items.map((i) => i.id)).toEqual(["2", "1"]);
+});
+
+import { aggregateOperatorUsage, searchSettingsSections } from "../state/settingsWaveDStore";
+
+test("previewCronLocal validates 5-field cron expressions and generates deterministic previews", () => {
+  expect(previewCronLocal("invalid").valid).toBe(false);
+  const ok = previewCronLocal("30 9 * * 1-5", 3);
+  expect(ok.valid).toBe(true);
+  expect(ok.runs.length).toBe(3);
+  expect(ok.runs[0]).toContain("09:30 UTC");
+});
+
+test("searchSettingsSections finds deep AWB sub-sections and strictly excludes hidden features", () => {
+  expect(searchSettingsSections("transcript").some((s) => s.tab === "about")).toBe(true);
+  expect(searchSettingsSections("compact").some((s) => s.id === "chat-density")).toBe(true);
+  expect(searchSettingsSections("team_solo").some((s) => s.tab === "general")).toBe(true);
+
+  // Strictly empty for AWB-隐藏清单.md excluded features
+  for (const hidden of ["im-bot", "voice", "billing", "feishu", "wechat", "slack", "keep awake", "lsp", "cshare", "svn"]) {
+    expect(searchSettingsSections(hidden)).toEqual([]);
+  }
+});
+
+test("aggregateOperatorUsage filters by engine and computes sorted model percentages", () => {
+  const records = [
+    { id: "1", date: "2026-12-11", engine: "claude-code" as const, model: "claude-sonnet-4-6", inputTokens: 600, outputTokens: 400, costUsd: 0.2 },
+    { id: "2", date: "2026-12-11", engine: "codex" as const, model: "gpt-5.4", inputTokens: 200, outputTokens: 300, costUsd: 0.1 },
+  ];
+  const all = aggregateOperatorUsage(records, "all");
+  expect(all.totalTokens).toBe(1500);
+  expect(all.byModel[0].model).toBe("claude-sonnet-4-6");
+  expect(all.byModel[0].percent).toBe(67);
+
+  const codexOnly = aggregateOperatorUsage(records, "codex");
+  expect(codexOnly.totalTokens).toBe(500);
+  expect(codexOnly.byModel.length).toBe(1);
+  expect(codexOnly.byModel[0].percent).toBe(100);
 });

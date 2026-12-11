@@ -30,6 +30,7 @@ import {
   seedDemoTeamDomain,
   selectOrStartEmployeeChat,
   sendChatMessageAction,
+  spaceEmployees,
   spaceIssues,
   toggleAutopilotAction,
   triggerGoalActionInStore,
@@ -72,6 +73,7 @@ import {
 import {
   addSshHost,
   createNodeWorkspace,
+  deleteNodeWorkspace,
   fetchAgentCapabilities,
   fetchQuotaStatus,
   fetchReviewEvidence,
@@ -84,23 +86,29 @@ import {
 } from "../transport/nodeClient";
 import {
   allocateUniqueWorkspaceName,
+  execWorkspaceGit,
+  fetchInterruptedResumeCandidates,
+  fetchWorkspaceGitStatus,
   importFilesIntoNewWorkspace,
   testSshHost,
   uploadClientLogs,
   type ImportedFilePayload,
 } from "../transport/nodeM3Client";
+import { commandPaletteOpen } from "./commandPaletteStore";
 import {
   clientLogs,
   lastUploadCode,
   recordClientLog,
   uploadDiagnosticsBusy,
 } from "./diagnosticsStore";
+import { learnSkillModalOpen, resetRightSidebarExtrasDemo } from "./rightSidebarExtrasStore";
 import { hydrateTaskTags } from "./taskTagsStore";
 import {
   attachLocalFilesAction,
   captureSavepointAction,
   composerAttachments,
   createManagedWorktreeForSession,
+  deleteSavepointAction,
   loadPersonalPrefsFromStorage,
   previewSavepointAction,
   refreshM3RealState,
@@ -112,14 +120,40 @@ import {
   worktreeEnabled,
 } from "./m3Store";
 import {
+  archiveEmployee,
+  copyEmployee,
+  createSpaceEmployee,
+  createSpaceShareLink,
+  createTeamSpace,
   fetchPersonalUsageHistory,
   fetchSpaceCatalog,
   fetchTeamInbox,
   fetchTeamIssueDetail,
   fetchTeamSpaces,
+  pinTeamSpace,
+  restoreEmployee,
   startTeamEventStream,
   teamRequest,
+  updateTeamSpace,
 } from "../transport/teamClient";
+import {
+  deriveSpaceSlug,
+  loadRealTeamSpaceSettings,
+  normalizeSpacePrefix,
+  seedDemoTeamSpaceSettings,
+  spaceInviteUrl,
+  validateEmployeeCreateInput,
+} from "./teamSpaceSettingsStore";
+import {
+  loadIssueWaveCExtras,
+  loadTeamTemplatesAction,
+  seedDemoTeamWaveC,
+} from "./teamWaveCStore";
+import {
+  loadRealWaveDData,
+  loadWaveDPrefsFromStorage,
+  seedDemoWaveDState,
+} from "./settingsWaveDStore";
 import type {
   AgentCapabilitiesSummary,
   AgentEngine,
@@ -127,6 +161,7 @@ import type {
   AwbSessionCredentials,
   AwbSignedOutReason,
   ConnectionMode,
+  InterruptedResumeCandidate,
   PermissionMode,
   QuotaStatusInfo,
   ReviewEvidenceResult,
@@ -144,6 +179,7 @@ import type {
   TeamNavPage,
   TeamSpaceItem,
   WorkspaceFsEntry,
+  WorkspaceGitStatusFile,
 } from "../transport/types";
 
 const STORAGE_CREDS_KEY = "beatrice.awb.credentials";
@@ -193,7 +229,9 @@ export const rightSidebarWidth = signal<number>(380);
 export const rightSidebarTab = signal<RightSidebarTab>("terminal");
 export const settingsOpen = signal(false);
 export const settingsTab = signal<SettingsTabId>("appearance");
-export const hasOpenModal = computed(() => settingsOpen() || hasPendingConfirm());
+export const hasOpenModal = computed(
+  () => settingsOpen() || hasPendingConfirm() || commandPaletteOpen() || learnSkillModalOpen(),
+);
 
 export function setLeftSidebarWidth(width: number): void {
   const clamped = Math.round(Math.min(380, Math.max(200, width)));
@@ -242,6 +280,11 @@ export const messagesBySession = signal<Record<string, SoloMessage[]>>({});
 export const composerDraft = signal("");
 export const composerComposing = signal(false);
 export const isStreaming = signal(false);
+export const streamingTokenCount = signal(0);
+export const streamingTokensPerSec = signal(0);
+export const interruptedCandidates = signal<InterruptedResumeCandidate[]>([]);
+
+let streamingStartedAtMs = 0;
 
 export const activeWorkspace = computed<SoloWorkspaceItem | null>(() => {
   const id = activeWorkspaceId();
@@ -278,6 +321,7 @@ export const activeMessages = computed<SoloMessage[]>(() => {
 // --- Right sidebar content signals ---
 export const reviewEvidence = signal<ReviewEvidenceResult>(DEMO_REVIEW_EVIDENCE);
 export const reviewDiffScope = signal<"unstaged" | "staged">("unstaged");
+export const gitStatusFiles = signal<WorkspaceGitStatusFile[]>([]);
 export const filesDirPath = signal("");
 export const filesEntries = signal<WorkspaceFsEntry[]>(DEMO_FS_TREE[""]);
 export const selectedFilePath = signal("nsh.json");
@@ -382,6 +426,7 @@ export function bootstrapApp(): void {
     rightSidebarWidth.set(savedRightW);
   }
   loadPersonalPrefsFromStorage();
+  loadWaveDPrefsFromStorage();
 
   void hydrateAsyncPreferences();
 }
@@ -578,12 +623,29 @@ export function enterDemoMode(): void {
   spaces.set([...DEMO_TEAM_SPACES]);
   activeSpaceId.set(DEMO_TEAM_SPACES[0].id);
   seedDemoTeamDomain(DEMO_TEAM_SPACES[0].id);
+  seedDemoTeamSpaceSettings(DEMO_TEAM_SPACES[0].id);
+  seedDemoTeamWaveC();
+  seedDemoWaveDState();
   teamInbox.set([...DEMO_TEAM_INBOX]);
   issuesById.set({ ...DEMO_TEAM_ISSUES });
   activeIssueId.set(DEMO_TEAM_INBOX[0].issue_id);
   sseState.set("demo");
   teamError.set(null);
   seedDemoM3State();
+  resetRightSidebarExtrasDemo();
+  gitStatusFiles.set([
+    { path: "src/agent/codexRuntime.ts", kind: "added" },
+    { path: "src/transport/wsAdapter.ts", kind: "modified" },
+  ]);
+  interruptedCandidates.set([
+    {
+      sessionId: "sess-demo-1",
+      title: DEMO_SESSIONS[0].title,
+      workspaceName: DEMO_WORKSPACES[0].name,
+      engine: DEMO_SESSIONS[0].engine,
+      updatedAt: "2 分钟前",
+    },
+  ]);
 }
 
 async function loadSpaceDictionary(creds: AwbSessionCredentials, spaceId: string): Promise<void> {
@@ -638,10 +700,32 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
     sessions.set([firstSess]);
     activeSessionId.set(firstSess.id);
     messagesBySession.set({ [firstSess.id]: [] });
+    interruptedCandidates.set([]);
 
     void navigateFilesDir("");
     void refreshReviewEvidence();
     void refreshM3RealState(creds, activeList[0].rootUri, refreshCurrentCredentials);
+    const serverIds = sessions()
+      .map((s) => s.serverSessionId)
+      .filter((id): id is string => Boolean(id));
+    if (serverIds.length > 0) {
+      void fetchInterruptedResumeCandidates(creds, serverIds, refreshCurrentCredentials)
+        .then((ids) => {
+          const idSet = new Set(ids);
+          interruptedCandidates.set(
+            sessions()
+              .filter((s) => s.serverSessionId && idSet.has(s.serverSessionId))
+              .map((s) => ({
+                sessionId: s.id,
+                title: s.title,
+                workspaceName: workspaces().find((w) => w.id === s.workspaceId)?.name ?? s.workspaceId,
+                engine: s.engine,
+                updatedAt: "中断待恢复",
+              })),
+          );
+        })
+        .catch(() => undefined);
+    }
   } catch (err) {
     teamError.set(err instanceof Error ? err.message : String(err));
   }
@@ -656,11 +740,16 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
         loadSpaceDictionary(creds, spId).catch(() => undefined),
         fetchTeamInbox(creds, spId, refreshCurrentCredentials),
         loadRealTeamDomain(creds, spId, refreshCurrentCredentials).catch(() => undefined),
+        loadRealTeamSpaceSettings(creds, spId, refreshCurrentCredentials).catch(() => undefined),
+        loadTeamTemplatesAction("real", creds, refreshCurrentCredentials).catch(() => undefined),
+        loadRealWaveDData(creds, spId, refreshCurrentCredentials).catch(() => undefined),
       ]);
       teamInbox.set(inbox);
       if (inbox[0]) {
         await openIssue(inbox[0].issue_id);
       }
+    } else {
+      void loadRealWaveDData(creds, undefined, refreshCurrentCredentials).catch(() => undefined);
     }
     sseState.set("closed");
     stopTeamSse = startTeamEventStream(
@@ -1017,6 +1106,80 @@ export async function previewActiveSavepoint(commit: string): Promise<void> {
   await previewSavepointAction(connectionMode(), credentials(), ws.rootUri, commit, refreshCurrentCredentials);
 }
 
+export async function deleteWorkspaceAction(workspaceId: string): Promise<void> {
+  const target = workspaces().find((w) => w.id === workspaceId);
+  if (!target) return;
+  if (connectionMode() === "real" && target.kind === "awb" && credentials()) {
+    await deleteNodeWorkspace(credentials()!, target.name, refreshCurrentCredentials);
+  }
+  const remaining = workspaces().filter((w) => w.id !== workspaceId);
+  workspaces.set(remaining);
+  sessions.set(sessions().filter((s) => s.workspaceId !== workspaceId));
+  if (activeWorkspaceId() === workspaceId) {
+    const nextWs = remaining[0];
+    if (nextWs) {
+      selectWorkspace(nextWs.id);
+    } else {
+      activeWorkspaceId.set("");
+    }
+  }
+  recordClientLog("info", "workspace", `Deleted workspace=${target.name}`);
+}
+
+export async function deleteActiveSavepoint(commit: string): Promise<void> {
+  const ws = activeWorkspace();
+  const sess = activeSession();
+  if (!ws || !sess) return;
+  await deleteSavepointAction(
+    connectionMode(),
+    credentials(),
+    ws.rootUri,
+    sess.id,
+    commit,
+    refreshCurrentCredentials,
+  );
+}
+
+export async function switchWorkspaceGitBranch(branch: string): Promise<{ ok: boolean; message: string }> {
+  const clean = branch.trim();
+  const ws = activeWorkspace();
+  if (!clean || !ws) return { ok: false, message: "无效分支名" };
+  if (ws.kind === "ssh" || ws.rootUri.startsWith("ssh://")) {
+    return { ok: false, message: "SSH 远端工作区不支持本地 Git 分支切换" };
+  }
+  if (connectionMode() === "demo" || !credentials()) {
+    reviewEvidence.update((ev) => ({ ...ev, branch: clean }));
+    return { ok: true, message: `已切换分支至 ${clean}` };
+  }
+  const res = await execWorkspaceGit(
+    credentials()!,
+    ws.rootUri,
+    ["checkout", clean],
+    refreshCurrentCredentials,
+  );
+  if (res.exitCode !== 0) {
+    return { ok: false, message: res.stderr || `git checkout ${clean} 失败 (${res.exitCode})` };
+  }
+  await refreshReviewEvidence();
+  return { ok: true, message: `已切换分支至 ${clean}` };
+}
+
+export function dismissInterruptedCandidate(sessionId: string): void {
+  interruptedCandidates.update((list) => list.filter((c) => c.sessionId !== sessionId));
+}
+
+export function dismissAllInterruptedCandidates(): void {
+  interruptedCandidates.set([]);
+}
+
+export async function resumeInterruptedCandidate(sessionId: string): Promise<void> {
+  const candidate = interruptedCandidates().find((c) => c.sessionId === sessionId);
+  interruptedCandidates.update((list) => list.filter((c) => c.sessionId !== sessionId));
+  if (!candidate) return;
+  selectSoloSession(candidate.sessionId);
+  await sendSoloMessage("请继续上次中断的任务，核对进度并汇报当前状态。");
+}
+
 export async function restoreActiveSavepoint(commit: string): Promise<void> {
   const ws = activeWorkspace();
   const sess = activeSession();
@@ -1161,14 +1324,29 @@ export function stopStreaming(): void {
   isStreaming.set(false);
 }
 
+function updateStreamingMetrics(contentLength: number): void {
+  const tokens = Math.max(1, Math.round(contentLength / 3));
+  streamingTokenCount.set(tokens);
+  const elapsedSec = Math.max(0.25, (Date.now() - streamingStartedAtMs) / 1000);
+  streamingTokensPerSec.set(Math.round((tokens / elapsedSec) * 10) / 10);
+}
+
 function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEvent): void {
   if (ev.type === "text_delta") {
-    patchMessage(sessionId, assistantId, (m) => ({ ...m, content: m.content + ev.text }));
+    patchMessage(sessionId, assistantId, (m) => {
+      const nextContent = m.content + ev.text;
+      updateStreamingMetrics(nextContent.length + (m.thinking?.length ?? 0));
+      return { ...m, content: nextContent };
+    });
   } else if (ev.type === "thinking_delta") {
-    patchMessage(sessionId, assistantId, (m) => ({
-      ...m,
-      thinking: (m.thinking ?? "") + ev.text,
-    }));
+    patchMessage(sessionId, assistantId, (m) => {
+      const nextThinking = (m.thinking ?? "") + ev.text;
+      updateStreamingMetrics(m.content.length + nextThinking.length);
+      return {
+        ...m,
+        thinking: nextThinking,
+      };
+    });
   } else if (ev.type === "tool_start") {
     patchMessage(sessionId, assistantId, (m) => ({
       ...m,
@@ -1198,6 +1376,9 @@ function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEv
       },
     }));
   } else if (ev.type === "turn_complete") {
+    if (ev.usage?.outputTokens) {
+      streamingTokenCount.set(ev.usage.outputTokens);
+    }
     patchMessage(sessionId, assistantId, (m) => ({
       ...m,
       streaming: false,
@@ -1262,6 +1443,9 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   });
 
   const assistantId = `msg-a-${Date.now() + 1}`;
+  streamingStartedAtMs = Date.now();
+  streamingTokenCount.set(0);
+  streamingTokensPerSec.set(0);
   if (connectionMode() === "real") {
     const creds = credentials();
     if (!creds) return;
@@ -1324,10 +1508,12 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   streamTimer = setInterval(() => {
     cursor = Math.min(fullText.length, cursor + step);
     const done = cursor >= fullText.length;
+    updateStreamingMetrics(cursor);
     patchMessage(sess.id, assistantId, (m) => ({
       ...m,
       content: fullText.slice(0, cursor),
       streaming: !done,
+      ...(done ? { usage: { inputTokens: Math.max(12, Math.round(outgoingText.length / 2)), outputTokens: streamingTokenCount() } } : {}),
     }));
     if (done) {
       if (streamTimer) clearInterval(streamTimer);
@@ -1420,15 +1606,28 @@ export async function openWorkspaceFile(relPath: string): Promise<void> {
 export async function refreshReviewEvidence(): Promise<void> {
   if (connectionMode() === "demo") {
     reviewEvidence.set({ ...DEMO_REVIEW_EVIDENCE });
+    gitStatusFiles.set([
+      { path: "src/agent/codexRuntime.ts", kind: "added" },
+      { path: "src/transport/wsAdapter.ts", kind: "modified" },
+    ]);
     return;
   }
   const creds = credentials();
   const ws = activeWorkspace();
   if (!creds || !ws) return;
   try {
-    const res = await fetchReviewEvidence(creds, ws.rootUri, refreshCurrentCredentials);
+    const [res, gitSt] = await Promise.all([
+      fetchReviewEvidence(creds, ws.rootUri, refreshCurrentCredentials),
+      fetchWorkspaceGitStatus(creds, ws.rootUri, refreshCurrentCredentials).catch(() => ({
+        isGitRepo: false,
+        files: [],
+        truncated: false,
+      })),
+    ]);
     reviewEvidence.set(res);
+    gitStatusFiles.set(gitSt.files);
   } catch (err) {
+    gitStatusFiles.set([]);
     reviewEvidence.set({
       isGitRepo: false,
       dirty: false,
@@ -1495,6 +1694,7 @@ export async function openIssue(issueId: string): Promise<void> {
   const creds = credentials();
   if (!creds) return;
   try {
+    void loadIssueWaveCExtras("real", creds, issueId, refreshCurrentCredentials);
     const detail = await fetchTeamIssueDetail(creds, issueId, refreshCurrentCredentials);
     // ADR-0030: resolve display names against live space catalog by actor ID
     const sp = detail.space_id || activeSpaceId();
@@ -1747,4 +1947,185 @@ export async function createSkillInSpace(name: string, description: string, cont
 
 export function archiveTeamInbox(inboxId: string): void {
   teamInbox.set(teamInbox().filter((item) => item.id !== inboxId));
+}
+
+export async function switchActiveSpace(spaceId: string): Promise<void> {
+  if (!spaceId || activeSpaceId() === spaceId) return;
+  activeSpaceId.set(spaceId);
+  const creds = credentials();
+  if (connectionMode() === "real" && creds) {
+    const [, inbox] = await Promise.all([
+      loadSpaceDictionary(creds, spaceId).catch(() => undefined),
+      fetchTeamInbox(creds, spaceId, refreshCurrentCredentials).catch(() => []),
+      loadRealTeamDomain(creds, spaceId, refreshCurrentCredentials).catch(() => undefined),
+      loadRealTeamSpaceSettings(creds, spaceId, refreshCurrentCredentials).catch(() => undefined),
+    ]);
+    teamInbox.set(inbox);
+    if (inbox[0]) {
+      await openIssue(inbox[0].issue_id);
+    }
+  }
+}
+
+export async function createNewTeamSpace(input: {
+  name: string;
+  slug?: string;
+  issue_prefix?: string;
+  description?: string;
+}): Promise<{ ok: true; space: TeamSpaceItem } | { ok: false; error: string }> {
+  const name = input.name.trim();
+  if (!name) return { ok: false, error: "空间名称不能为空" };
+  const slug = input.slug?.trim() ? deriveSpaceSlug(input.slug) : deriveSpaceSlug(name);
+  const issue_prefix = normalizeSpacePrefix(input.issue_prefix ?? "", slug);
+  const description = input.description?.trim() ?? "";
+
+  const creds = credentials();
+  const created =
+    connectionMode() === "real" && creds
+      ? await createTeamSpace(
+          creds,
+          { name, slug, issue_prefix, description },
+          refreshCurrentCredentials,
+        )
+      : {
+          id: `space-${slug}-${Date.now().toString(36)}`,
+          name,
+          slug,
+          role: "owner",
+          issue_prefix,
+          description,
+          pinned: false,
+        };
+  spaces.update((list) => [created, ...list.filter((s) => s.id !== created.id)]);
+  await switchActiveSpace(created.id);
+  return { ok: true, space: created };
+}
+
+export async function saveActiveSpaceGeneral(patch: {
+  name: string;
+  description?: string;
+  issue_prefix?: string;
+}): Promise<boolean> {
+  const sp = activeSpace();
+  const name = patch.name.trim();
+  if (!sp || !name) return false;
+  const issue_prefix = normalizeSpacePrefix(patch.issue_prefix ?? sp.issue_prefix, sp.slug);
+  const description = patch.description?.trim() ?? "";
+  const creds = credentials();
+  if (connectionMode() === "real" && creds) {
+    await updateTeamSpace(
+      creds,
+      sp.id,
+      { name, description, issue_prefix },
+      refreshCurrentCredentials,
+    );
+  }
+  spaces.update((list) =>
+    list.map((s) => (s.id === sp.id ? { ...s, name, description, issue_prefix } : s)),
+  );
+  return true;
+}
+
+export async function togglePinActiveSpace(): Promise<boolean> {
+  const sp = activeSpace();
+  if (!sp) return false;
+  const nextPinned = !Boolean(sp.pinned);
+  const creds = credentials();
+  if (connectionMode() === "real" && creds) {
+    await pinTeamSpace(creds, sp.id, nextPinned, refreshCurrentCredentials);
+  }
+  spaces.update((list) => {
+    const updated = list.map((s) => (s.id === sp.id ? { ...s, pinned: nextPinned } : s));
+    return updated.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+  });
+  return nextPinned;
+}
+
+export async function generateActiveSpaceInviteLink(): Promise<string> {
+  const sp = activeSpace();
+  if (!sp) return "";
+  const creds = credentials();
+  if (connectionMode() === "real" && creds) {
+    const res = await createSpaceShareLink(creds, sp.id, "member", 168, refreshCurrentCredentials);
+    spaceInviteUrl.set(res.url);
+    return res.url;
+  }
+  const url = `https://demo.local/team/join/${sp.slug}-${Date.now().toString(36).slice(-4)}`;
+  spaceInviteUrl.set(url);
+  return url;
+}
+
+export async function createEmployeeInSpace(input: {
+  name: string;
+  engine: AgentEngine;
+  model: string;
+  description?: string;
+  instructions?: string;
+  access?: "private" | "space" | "members";
+}): Promise<{ ok: true; employee: TeamEmployeeDetail } | { ok: false; error: string }> {
+  const validation = validateEmployeeCreateInput(input);
+  if (!validation.ok) return validation;
+  const spId = activeSpaceId() || "space-eng";
+  const creds = credentials();
+  const created =
+    connectionMode() === "real" && creds
+      ? await createSpaceEmployee(creds, spId, input, refreshCurrentCredentials)
+      : {
+          id: `emp-${Date.now().toString(36)}`,
+          name: deriveSpaceSlug(input.name),
+          display_name: input.name.trim(),
+          engine: input.engine,
+          model: input.model.trim(),
+          role: input.description?.trim() || "数字员工",
+          status: "online" as const,
+          description: input.description?.trim() ?? "",
+          instructions: input.instructions?.trim() ?? "",
+          effort: "medium",
+          access: input.access ?? "space",
+          archived_at: null,
+        };
+  spaceEmployees.update((list) => [created, ...list]);
+  return { ok: true, employee: created };
+}
+
+export async function archiveEmployeeInSpace(employeeId: string): Promise<void> {
+  const creds = credentials();
+  if (connectionMode() === "real" && creds) {
+    await archiveEmployee(creds, employeeId, refreshCurrentCredentials);
+  }
+  spaceEmployees.update((list) =>
+    list.map((e) =>
+      e.id === employeeId ? { ...e, status: "archived", archived_at: new Date().toISOString() } : e,
+    ),
+  );
+}
+
+export async function restoreEmployeeInSpace(employeeId: string): Promise<void> {
+  const creds = credentials();
+  if (connectionMode() === "real" && creds) {
+    await restoreEmployee(creds, employeeId, refreshCurrentCredentials);
+  }
+  spaceEmployees.update((list) =>
+    list.map((e) => (e.id === employeeId ? { ...e, status: "online", archived_at: null } : e)),
+  );
+}
+
+export async function copyEmployeeInSpace(employeeId: string, targetSpaceId?: string): Promise<void> {
+  const target = targetSpaceId || activeSpaceId() || "space-eng";
+  const creds = credentials();
+  if (connectionMode() === "real" && creds) {
+    await copyEmployee(creds, employeeId, target, refreshCurrentCredentials);
+  }
+  const src = spaceEmployees().find((e) => e.id === employeeId);
+  if (src && target === activeSpaceId()) {
+    const clone: TeamEmployeeDetail = {
+      ...src,
+      id: `emp-${Date.now().toString(36)}`,
+      display_name: `${src.display_name} (Copy)`,
+      name: `${src.name}-copy`,
+      status: "online",
+      archived_at: null,
+    };
+    spaceEmployees.update((list) => [clone, ...list]);
+  }
 }

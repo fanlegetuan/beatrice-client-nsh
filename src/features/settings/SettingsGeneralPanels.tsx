@@ -1,9 +1,19 @@
 import { Image, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { BRAND_ASSETS, BrandLockup } from "../../components/BrandLockup";
-import { AppSwitch, showToast } from "../../components/ui";
+import { AppSwitch, requestConfirm, showToast } from "../../components/ui";
 import { currentLocale, tr } from "../../i18n";
-import { connectionMode, credentials, saveCustomTheme, selectTheme, setWallpaper, setWallpaperModePref, switchLocale } from "../../state/appStore";
+import {
+  activeSession,
+  connectionMode,
+  credentials,
+  refreshCurrentCredentials,
+  saveCustomTheme,
+  selectTheme,
+  setWallpaper,
+  setWallpaperModePref,
+  switchLocale,
+} from "../../state/appStore";
 import {
   composerSendKey,
   memoryEnabled,
@@ -12,6 +22,16 @@ import {
   streamFadeEnabled,
   userSystemPrompt,
 } from "../../state/m3Store";
+import {
+  chatDensity,
+  highlightedSettingsSection,
+  memoryRecords,
+  resetMemoryAction,
+  saveMemoryEntryAction,
+  setChatDensityPref,
+  teamSoloAttached,
+  toggleTeamSoloAttachAction,
+} from "../../state/settingsWaveDStore";
 import {
   BUILTIN_THEMES,
   WALLPAPERS,
@@ -28,6 +48,9 @@ const WALLPAPER_MODES = ["off", "static", "video"] as const;
 /** General, Appearance, and Personalization panels (obeys AWB-隐藏清单.md). */
 export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, unknown> }) {
   const tokens = () => activeTheme().tokens;
+  const highlightBorder = (id: string) =>
+    highlightedSettingsSection() === id ? { borderColor: tokens().accentBg } : {};
+
   return (
     <View testID="settings-general-panel" style={{ gap: 14 }}>
       <View style={props.cardStyle()}>
@@ -44,7 +67,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
         </View>
       </View>
 
-      <View style={props.cardStyle()}>
+      <View style={{ ...props.cardStyle(), ...highlightBorder("send-key") }}>
         <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.sendKeyLabel")}
         </Text>
@@ -80,7 +103,15 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
         </View>
       </View>
 
-      <View style={{ ...props.cardStyle(), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <View
+        style={{
+          ...props.cardStyle(),
+          ...highlightBorder("notifications"),
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
         <View style={{ gap: 2 }}>
           <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
             {tr("settings.notificationsLabel")}
@@ -94,6 +125,46 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
           checked={notificationsEnabled()}
           accessibilityLabel={tr("settings.notificationsLabel")}
           onChange={(checked) => setPersonalPref("notificationsEnabled", String(checked))}
+        />
+      </View>
+
+      <View
+        testID="settings-team-solo-card"
+        style={{
+          ...props.cardStyle(),
+          ...highlightBorder("team-solo"),
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            {tr("settings.teamSoloLabel")}
+          </Text>
+          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+            {tr("settings.teamSoloDesc")}
+          </Text>
+        </View>
+        <AppSwitch
+          testID="settings-team-solo-switch"
+          checked={teamSoloAttached()}
+          accessibilityLabel={tr("settings.teamSoloLabel")}
+          onChange={(checked) => {
+            const sid = activeSession()?.serverSessionId ?? activeSession()?.id ?? "sess-default";
+            void toggleTeamSoloAttachAction({
+              mode: connectionMode(),
+              creds: credentials(),
+              sessionId: sid,
+              nextAttached: checked,
+              refreshToken: refreshCurrentCredentials,
+            }).then((attached) => {
+              showToast({
+                title: attached ? tr("settings.teamSoloAttached") : tr("settings.teamSoloDetached"),
+                tone: "info",
+              });
+            });
+          }}
         />
       </View>
 
@@ -290,9 +361,44 @@ export function SettingsPersonalizationPanel(props: {
   inputStyle: () => Record<string, unknown>;
 }) {
   const tokens = () => activeTheme().tokens;
+  const memTitleDraft = signal("");
+  const memBodyDraft = signal("");
+  const highlightBorder = (id: string) =>
+    highlightedSettingsSection() === id ? { borderColor: tokens().accentBg } : {};
+
+  async function handleSaveMemory(): Promise<void> {
+    if (!memTitleDraft().trim() || !memBodyDraft().trim()) return;
+    await saveMemoryEntryAction({
+      mode: connectionMode(),
+      creds: credentials(),
+      title: memTitleDraft(),
+      body: memBodyDraft(),
+      refreshToken: refreshCurrentCredentials,
+    });
+    memTitleDraft.set("");
+    memBodyDraft.set("");
+    showToast({ title: tr("settings.memorySaved"), tone: "success" });
+  }
+
+  async function handleResetMemory(): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("settings.memoryResetTitle"),
+      description: tr("settings.memoryResetDesc"),
+      destructive: true,
+    });
+    if (!ok) return;
+    await resetMemoryAction({
+      mode: connectionMode(),
+      creds: credentials(),
+      refreshToken: refreshCurrentCredentials,
+    });
+    showToast({ title: tr("settings.memoryResetDone"), tone: "warning" });
+  }
+
   return (
     <View testID="settings-personalization-panel" style={{ gap: 14 }}>
-      <View style={props.cardStyle()}>
+      <View style={{ ...props.cardStyle(), ...highlightBorder("system-prompt") }}>
         <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.userPromptLabel")}
         </Text>
@@ -304,6 +410,46 @@ export function SettingsPersonalizationPanel(props: {
           onChange={({ value }) => setPersonalPref("userPrompt", value)}
           style={{ ...props.inputStyle(), minHeight: 74 }}
         />
+      </View>
+
+      <View style={{ ...props.cardStyle(), ...highlightBorder("chat-density") }}>
+        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+          {tr("settings.densityLabel")}
+        </Text>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Button
+            testID="settings-density-comfortable"
+            onPress={() => setChatDensityPref("comfortable")}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: chatDensity() === "comfortable" ? tokens().accentBg : tokens().borderSubtle,
+              backgroundColor: chatDensity() === "comfortable" ? tokens().accentSoft : tokens().surfaceElevated,
+            }}
+          >
+            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+              {tr("settings.densityComfortable")}
+            </Text>
+          </Button>
+          <Button
+            testID="settings-density-compact"
+            onPress={() => setChatDensityPref("compact")}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: chatDensity() === "compact" ? tokens().accentBg : tokens().borderSubtle,
+              backgroundColor: chatDensity() === "compact" ? tokens().accentSoft : tokens().surfaceElevated,
+            }}
+          >
+            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+              {tr("settings.densityCompact")}
+            </Text>
+          </Button>
+        </View>
       </View>
 
       <View style={{ ...props.cardStyle(), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -323,7 +469,80 @@ export function SettingsPersonalizationPanel(props: {
         />
       </View>
 
-      <View style={{ ...props.cardStyle(), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <View testID="settings-memory-rpc-card" style={{ ...props.cardStyle(), ...highlightBorder("memory-rpc"), gap: 8 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            {`${tr("settings.memoryRecordsTitle")} (${memoryRecords().length})`}
+          </Text>
+          <Button
+            testID="settings-memory-reset-btn"
+            onPress={() => {
+              void handleResetMemory();
+            }}
+            style={{
+              paddingHorizontal: 9,
+              paddingVertical: 4,
+              borderRadius: 6,
+              borderWidth: 1,
+              borderColor: tokens().destructive,
+            }}
+          >
+            <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("settings.memoryResetBtn")}</Text>
+          </Button>
+        </View>
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          <View style={{ width: 150 }}>
+            <Input
+              testID="settings-memory-title"
+              value={memTitleDraft()}
+              placeholder={tr("settings.memoryTitlePlaceholder")}
+              onChange={({ value }) => memTitleDraft.set(value)}
+              style={props.inputStyle()}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Input
+              testID="settings-memory-body"
+              value={memBodyDraft()}
+              placeholder={tr("settings.memoryBodyPlaceholder")}
+              onChange={({ value }) => memBodyDraft.set(value)}
+              style={props.inputStyle()}
+            />
+          </View>
+          <Button
+            testID="settings-memory-save-btn"
+            onPress={() => {
+              void handleSaveMemory();
+            }}
+            style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              {tr("settings.memorySaveBtn")}
+            </Text>
+          </Button>
+        </View>
+        <Each of={memoryRecords()} key={(m) => `${m.scope}-${m.filename}`}>
+          {(rec) => (
+            <View
+              style={{
+                padding: 8,
+                borderRadius: 7,
+                borderWidth: 1,
+                borderColor: tokens().borderSubtle,
+                backgroundColor: tokens().surfaceElevated,
+                gap: 2,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                {`${rec().title} · ${rec().scope}`}
+              </Text>
+              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{rec().body}</Text>
+            </View>
+          )}
+        </Each>
+      </View>
+
+      <View style={{ ...props.cardStyle(), ...highlightBorder("stream-fade"), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <View style={{ gap: 2 }}>
           <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
             {tr("settings.streamFadeLabel")}

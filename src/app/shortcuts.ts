@@ -8,8 +8,10 @@ import {
 } from "../state/appStore";
 import { soloView } from "../state/m3Store";
 import { closeFindBar, findBarOpen, openFindBar } from "../state/findInPageStore";
+import { closeCommandPalette, commandPaletteOpen, toggleCommandPalette } from "../state/commandPaletteStore";
+import { closeLearnSkillModal, learnSkillModalOpen } from "../state/rightSidebarExtrasStore";
 
-/** Registers global Beatrice desktop/web shortcuts using NSH keymap APIs. */
+/** Registers global desktop/web shortcuts using NSH keymap APIs. */
 export function registerAppShortcuts(): () => void {
   const disposers: Array<() => void> = [];
   const safeBind = (key: string, fn: () => void, when?: "notEditing" | "always") => {
@@ -29,10 +31,21 @@ export function registerAppShortcuts(): () => void {
   safeBind("mod+,", () => {
     settingsOpen.set(!settingsOpen());
   });
+  safeBind("mod+k", () => {
+    toggleCommandPalette();
+  });
   safeBind("mod+f", () => {
     openFindBar();
   });
   safeBind("escape", () => {
+    if (commandPaletteOpen()) {
+      closeCommandPalette();
+      return;
+    }
+    if (learnSkillModalOpen()) {
+      closeLearnSkillModal();
+      return;
+    }
     if (findBarOpen()) {
       closeFindBar();
       return;

@@ -487,3 +487,428 @@ export async function uploadClientLogs(
     refreshToken,
   );
 }
+
+// --- Wave A: Side Chat one-shot, FS grep/rename/download, Git status/exec, Savepoint delete, Interrupted resume ---
+
+/** Executes an assistive one-shot model query on the Execution Node (`model_oneshot` RPC). */
+export async function runModelOneshot(
+  creds: AwbSessionCredentials,
+  prompt: string,
+  agent: AgentEngine,
+  opts?: { model?: string; maxTokens?: number; workspace?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<{ text: string }> {
+  const checked = assertRequiredAgentEngine(agent);
+  if (!checked.ok) throw new Error(checked.error);
+  const res = await nodeRpc<{ text?: string; reply?: string }>(
+    creds,
+    "model_oneshot",
+    {
+      prompt,
+      agent: checked.engine,
+      ...(opts?.model ? { model: opts.model } : {}),
+      ...(opts?.maxTokens ? { max_tokens: opts.maxTokens } : {}),
+      ...(opts?.workspace ? { workspace: opts.workspace } : {}),
+    },
+    refreshToken,
+  );
+  return { text: String(res.text ?? res.reply ?? "").trim() };
+}
+
+/** Searches file contents inside an `awb://` workspace via `fs_grep` RPC. */
+export async function grepWorkspaceFiles(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  pattern: string,
+  opts?: { caseSensitive?: boolean; maxMatches?: number },
+  refreshToken?: RefreshTokenFn,
+): Promise<Array<{ path: string; line: number; text: string }>> {
+  const ssh = parseSshProjectWorkingDir(workdir);
+  if (ssh) {
+    throw new Error("SSH 远端工作区暂不支持服务端 fs_grep，请改用终端或 awb:// 工作区");
+  }
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const raw = await nodeRpc<{
+    matches?: Array<{ path?: string; line?: number; line_number?: number; text?: string; preview?: string }>;
+  }>(
+    creds,
+    "fs_grep",
+    {
+      workspace,
+      path: rel,
+      pattern,
+      case_sensitive: Boolean(opts?.caseSensitive),
+      max_matches: opts?.maxMatches ?? 50,
+    },
+    refreshToken,
+  );
+  return (raw.matches ?? [])
+    .filter((m) => typeof m.path === "string" && m.path)
+    .map((m) => ({
+      path: String(m.path),
+      line: Number(m.line ?? m.line_number ?? 1),
+      text: String(m.text ?? m.preview ?? ""),
+    }));
+}
+
+/** Renames a file or folder inside an `awb://` or `ssh://` workspace. */
+export async function renameWorkspacePath(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  fromRelPath: string,
+  toRelPath: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  const ssh = parseSshProjectWorkingDir(workdir);
+  if (ssh) {
+    const joinAbs = (base: string, rel: string) => {
+      const cleanRel = rel.replace(/^\/+/, "");
+      return base.endsWith("/") ? `${base}${cleanRel}` : `${base}/${cleanRel}`;
+    };
+    await nodeRpc(
+      creds,
+      "ssh_fs_rename",
+      { host: ssh.host, path: joinAbs(ssh.dir, fromRelPath), to: joinAbs(ssh.dir, toRelPath) },
+      refreshToken,
+    );
+    return;
+  }
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const prefix = (p: string) => [rel, p.replace(/^\/+/, "")].filter(Boolean).join("/");
+  await nodeRpc(
+    creds,
+    "fs_rename",
+    { workspace, from_path: prefix(fromRelPath), to_path: prefix(toRelPath) },
+    refreshToken,
+  );
+}
+
+/** Downloads a file from an `awb://` workspace via `GET /fs/download?workspace=...&path=...`. */
+export async function downloadWorkspaceFile(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  relPath: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ filename: string; content: string; size: number }> {
+  const ssh = parseSshProjectWorkingDir(workdir);
+  if (ssh) {
+    throw new Error("SSH 远端文件下载请通过文件预览或终端传输");
+  }
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const fullRel = [rel, relPath.replace(/^\/+/, "")].filter(Boolean).join("/");
+  const qs = new URLSearchParams({ workspace, path: fullRel }).toString();
+  const { url, extraHeaders } = buildNodeFetchTarget(creds.nodeUrl, `/fs/download?${qs}`);
+  const res = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${creds.nodeAccessToken}`,
+      ...extraHeaders,
+    },
+  });
+  if (res.status === 401 && refreshToken) {
+    const next = await refreshToken();
+    return downloadWorkspaceFile(next, workdir, relPath);
+  }
+  if (!res.ok) {
+    throw new Error(`Download failed HTTP ${res.status}`);
+  }
+  const content = await res.text();
+  const parts = fullRel.split("/");
+  return {
+    filename: parts[parts.length - 1] || "download.txt",
+    content,
+    size: content.length,
+  };
+}
+
+/** Queries Git working-tree file status (`git_status` RPC, gated on `awb://`). */
+export async function fetchWorkspaceGitStatus(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{
+  isGitRepo: boolean;
+  files: Array<{ path: string; kind: "untracked" | "added" | "modified" | "deleted" | "renamed" }>;
+  truncated: boolean;
+}> {
+  const check = isWorktreeSupportedForWorkdir(workdir);
+  if (!check.supported) {
+    return { isGitRepo: false, files: [], truncated: false };
+  }
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const raw = await nodeRpc<{
+    is_git_repo?: boolean;
+    files?: Array<{ path?: string; kind?: string }>;
+    truncated?: boolean;
+  }>(creds, "git_status", { workspace, ...(rel ? { cwd: rel } : {}) }, refreshToken);
+  const validKinds = new Set(["untracked", "added", "modified", "deleted", "renamed"]);
+  const files = (raw.files ?? [])
+    .filter((f) => typeof f.path === "string" && f.path && validKinds.has(String(f.kind)))
+    .map((f) => ({
+      path: String(f.path),
+      kind: f.kind as "untracked" | "added" | "modified" | "deleted" | "renamed",
+    }));
+  return {
+    isGitRepo: Boolean(raw.is_git_repo),
+    files,
+    truncated: Boolean(raw.truncated),
+  };
+}
+
+/** Runs a positional `git` command on the Execution Node (`git_exec` RPC, gated on `awb://`). */
+export async function execWorkspaceGit(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  argv: ReadonlyArray<string>,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  const workspace = assertAwbWorkspaceName(workdir, isWorktreeSupportedForWorkdir);
+  const { rel } = parseAwbWorkdir(workdir);
+  const res = await nodeRpc<{ exitCode?: number; stdoutBase64?: string; stderr?: string }>(
+    creds,
+    "git_exec",
+    { workspace, ...(rel ? { cwd: rel } : {}), argv: [...argv] },
+    refreshToken,
+  );
+  let stdout = "";
+  if (typeof res.stdoutBase64 === "string" && res.stdoutBase64.trim()) {
+    try {
+      stdout = atob(res.stdoutBase64.trim());
+    } catch {
+      stdout = res.stdoutBase64;
+    }
+  }
+  return {
+    exitCode: typeof res.exitCode === "number" ? res.exitCode : 0,
+    stdout,
+    stderr: String(res.stderr ?? ""),
+  };
+}
+
+/** Deletes a savepoint entry from the session chain (`savepoint_delete` RPC, gated on `awb://`). */
+export async function savepointDelete(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  sessionId: string,
+  targetCommit: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  const workspace = assertAwbWorkspaceName(workdir, isSavepointSupportedForWorkdir);
+  await nodeRpc(
+    creds,
+    "savepoint_delete",
+    { workspace, session_id: sessionId, target_commit: targetCommit },
+    refreshToken,
+  );
+}
+
+/** Fetches interrupted session IDs eligible for one-click resume (`session_interrupted_resume_candidates` RPC). */
+export async function fetchInterruptedResumeCandidates(
+  creds: AwbSessionCredentials,
+  sessionIds: ReadonlyArray<string>,
+  refreshToken?: RefreshTokenFn,
+): Promise<string[]> {
+  if (sessionIds.length === 0) return [];
+  const res = await nodeRpc<{ session_ids?: string[] }>(
+    creds,
+    "session_interrupted_resume_candidates",
+    { session_ids: [...sessionIds] },
+    refreshToken,
+  );
+  return Array.isArray(res.session_ids) ? res.session_ids.map(String) : [];
+}
+
+// --- Wave D: Memory RPC, Operator Usage, Transcripts, Personal Stat, SSH Update, team_solo ---
+
+export interface MemoryExportRecord {
+  scope: string;
+  filename: string;
+  title: string;
+  body: string;
+  updatedAt: string;
+}
+
+export async function exportServerMemory(
+  creds: AwbSessionCredentials,
+  refreshToken?: RefreshTokenFn,
+): Promise<MemoryExportRecord[]> {
+  const res = await nodeRpc<{
+    partitions?: Array<{
+      scope?: string;
+      records?: Array<{
+        filename?: string;
+        frontmatter?: { title?: string; updatedAt?: string };
+        body?: string;
+      }>;
+    }>;
+  }>(creds, "memory", { op: "export" }, refreshToken);
+  const out: MemoryExportRecord[] = [];
+  for (const part of res.partitions ?? []) {
+    const scope = String(part.scope ?? "global");
+    for (const rec of part.records ?? []) {
+      const filename = String(rec.filename ?? "note.md");
+      out.push({
+        scope,
+        filename,
+        title: String(rec.frontmatter?.title ?? filename.replace(/\.md$/i, "")),
+        body: String(rec.body ?? ""),
+        updatedAt: String(rec.frontmatter?.updatedAt ?? ""),
+      });
+    }
+  }
+  return out;
+}
+
+export async function importServerMemoryEntry(
+  creds: AwbSessionCredentials,
+  scope: string,
+  filename: string,
+  content: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await nodeRpc(
+    creds,
+    "memory",
+    { op: "import", partitions: [{ scope, files: [{ filename, content }] }] },
+    refreshToken,
+  );
+}
+
+export async function resetServerMemory(
+  creds: AwbSessionCredentials,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ removedCount: number }> {
+  const res = await nodeRpc<{ removedCount?: number }>(
+    creds,
+    "memory",
+    { op: "reset" },
+    refreshToken,
+  );
+  return { removedCount: Number(res.removedCount ?? 0) };
+}
+
+export interface OperatorUsageRecord {
+  id: string;
+  date: string;
+  engine: AgentEngine;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
+export async function fetchOperatorUsage(
+  creds: AwbSessionCredentials,
+  days = 30,
+  refreshToken?: RefreshTokenFn,
+): Promise<OperatorUsageRecord[]> {
+  const res = await nodeRpc<{
+    records?: Array<Record<string, unknown>>;
+    items?: Array<Record<string, unknown>>;
+  }>(creds, "operator_usage", { days }, refreshToken);
+  const list = Array.isArray(res.records) ? res.records : Array.isArray(res.items) ? res.items : [];
+  return list.map((r, idx) => ({
+    id: String(r.id ?? `ou-${idx}`),
+    date: String(r.date ?? r.day ?? ""),
+    engine: r.engine === "codex" || r.agent === "codex" ? "codex" : "claude-code",
+    model: String(r.model ?? "unknown"),
+    inputTokens: Number(r.input_tokens ?? r.inputTokens ?? 0),
+    outputTokens: Number(r.output_tokens ?? r.outputTokens ?? 0),
+    costUsd: Number(r.cost_usd ?? r.costUsd ?? 0),
+  }));
+}
+
+export async function listServerTranscripts(
+  creds: AwbSessionCredentials,
+  agent: AgentEngine,
+  refreshToken?: RefreshTokenFn,
+): Promise<Array<{ agent: AgentEngine; path: string; size: number }>> {
+  const checked = assertRequiredAgentEngine(agent);
+  if (!checked.ok) throw new Error(checked.error);
+  const res = await nodeRpc<{ files?: Array<Record<string, unknown> | string> }>(
+    creds,
+    "transcript_list",
+    { agent: checked.engine },
+    refreshToken,
+  );
+  return (res.files ?? []).map((item) => {
+    if (typeof item === "string") {
+      return { agent: checked.engine, path: item, size: 0 };
+    }
+    return {
+      agent: checked.engine,
+      path: String(item.path ?? item.name ?? ""),
+      size: Number(item.size ?? 0),
+    };
+  });
+}
+
+export async function readServerTranscript(
+  creds: AwbSessionCredentials,
+  agent: AgentEngine,
+  path: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<string> {
+  const checked = assertRequiredAgentEngine(agent);
+  if (!checked.ok) throw new Error(checked.error);
+  const res = await nodeRpc<{ transcript?: unknown }>(
+    creds,
+    "transcript_read",
+    { agent: checked.engine, path },
+    refreshToken,
+  );
+  if (typeof res.transcript === "string") return res.transcript;
+  return JSON.stringify(res.transcript ?? {}, null, 2);
+}
+
+export async function fetchPersonalStorageStat(
+  creds: AwbSessionCredentials,
+  path = "",
+  refreshToken?: RefreshTokenFn,
+): Promise<{ path: string; type: string; size: number; mtime: string }> {
+  const res = await nodeRpc<{ type?: string; size?: number; mtime?: string | number }>(
+    creds,
+    "personal_stat",
+    { path },
+    refreshToken,
+  );
+  return {
+    path: path || "~",
+    type: String(res.type ?? "dir"),
+    size: Number(res.size ?? 0),
+    mtime: String(res.mtime ?? ""),
+  };
+}
+
+export async function updateNodeSshHost(
+  creds: AwbSessionCredentials,
+  payload: {
+    id: string;
+    new_id?: string;
+    host: string;
+    port: number;
+    user: string;
+    auth: "key" | "password";
+    secret?: string;
+  },
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await nodeRpc(creds, "ssh_host_update", payload, refreshToken);
+}
+
+export async function attachNodeTeamSolo(
+  creds: AwbSessionCredentials,
+  sessionId: string,
+  token: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await nodeRpc(creds, "team_solo_attach", { session_id: sessionId, token }, refreshToken);
+}
+
+export async function detachNodeTeamSolo(
+  creds: AwbSessionCredentials,
+  sessionId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await nodeRpc(creds, "team_solo_detach", { session_id: sessionId }, refreshToken);
+}

@@ -4,15 +4,30 @@ import { Icon } from "../../components/Icon";
 import { AppSwitch } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
+  activeSpaceId,
   activeTeamNav,
+  connectionMode,
   createAutopilotInSpace,
+  credentials,
+  refreshCurrentCredentials,
   toggleAutopilotInSpace,
   triggerAutopilotInSpace,
 } from "../../state/appStore";
 import { spaceAutopilots, spaceUsageOverview } from "../../state/teamStore";
+import {
+  autopilotRunsById,
+  cronPreviewList,
+  openAutopilotDetailAction,
+  replayAutopilotRunAction,
+  runCronPreviewAction,
+  selectedAutopilotDetailId,
+  stopAutopilotRunAction,
+} from "../../state/teamWaveCStore";
+import { employeeRunCounts } from "../../state/settingsWaveDStore";
+import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme } from "../../theme/themeStore";
 
-/** Team Autopilots (with create & manual trigger) and Team Space Usage Overview. */
+/** Team Autopilots (create, trigger, runs stop/replay, cron preview) and Team Space Usage Overview. */
 export function TeamAutopilotsUsageView(props: {
   cardStyle: () => Record<string, unknown>;
   inputStyle: () => Record<string, unknown>;
@@ -20,6 +35,8 @@ export function TeamAutopilotsUsageView(props: {
   const tokens = () => activeTheme().tokens;
   const newApName = signal("");
   const newApCron = signal("0 10 * * *");
+  const activeAutopilot = () =>
+    spaceAutopilots().find((a) => a.id === selectedAutopilotDetailId()) ?? null;
 
   async function handleCreateAutopilot(): Promise<void> {
     if (!newApName().trim()) return;
@@ -30,36 +47,81 @@ export function TeamAutopilotsUsageView(props: {
   return (
     <View style={{ gap: 14 }}>
       <If when={activeTeamNav() === "autopilots"}>
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-          <View style={{ flex: 1 }}>
-            <Input
-              testID="team-new-autopilot-name"
-              value={newApName()}
-              placeholder={tr("team.newAutopilotPlaceholder")}
-              onChange={({ value }) => newApName.set(value)}
-              style={props.inputStyle()}
-            />
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                testID="team-new-autopilot-name"
+                value={newApName()}
+                placeholder={tr("team.newAutopilotPlaceholder")}
+                onChange={({ value }) => newApName.set(value)}
+                style={props.inputStyle()}
+              />
+            </View>
+            <View style={{ width: 130 }}>
+              <Input
+                testID="team-new-autopilot-cron"
+                value={newApCron()}
+                placeholder="0 10 * * *"
+                onChange={({ value }) => newApCron.set(value)}
+                style={props.inputStyle()}
+              />
+            </View>
+            <Button
+              testID="team-cron-preview-btn"
+              onPress={() => {
+                void runCronPreviewAction({
+                  mode: connectionMode(),
+                  creds: credentials(),
+                  spaceId: activeSpaceId() || "space-eng",
+                  cron: newApCron(),
+                  refreshToken: refreshCurrentCredentials,
+                });
+              }}
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: tokens().borderSubtle,
+                backgroundColor: tokens().surfaceCard,
+              }}
+            >
+              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.cronPreview")}</Text>
+            </Button>
+            <Button
+              testID="team-new-autopilot-submit"
+              onPress={() => {
+                void handleCreateAutopilot();
+              }}
+              style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().accentBg }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                {tr("team.newAutopilot")}
+              </Text>
+            </Button>
           </View>
-          <View style={{ width: 130 }}>
-            <Input
-              testID="team-new-autopilot-cron"
-              value={newApCron()}
-              placeholder="0 10 * * *"
-              onChange={({ value }) => newApCron.set(value)}
-              style={props.inputStyle()}
-            />
-          </View>
-          <Button
-            testID="team-new-autopilot-submit"
-            onPress={() => {
-              void handleCreateAutopilot();
-            }}
-            style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().accentBg }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
-              {tr("team.newAutopilot")}
-            </Text>
-          </Button>
+
+          <If when={cronPreviewList().length > 0}>
+            <View
+              testID="team-cron-preview-box"
+              style={{
+                padding: 8,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: tokens().borderSubtle,
+                backgroundColor: tokens().surfaceCard,
+                gap: 3,
+              }}
+            >
+              <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().info }}>
+                {tr("team.cronPreviewNext")}
+              </Text>
+              <Each of={cronPreviewList()} key={(ts) => ts}>
+                {(ts) => <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{`• ${ts()}`}</Text>}
+              </Each>
+            </View>
+          </If>
         </View>
 
         <View testID="team-autopilots-list" style={{ gap: 10 }}>
@@ -69,6 +131,8 @@ export function TeamAutopilotsUsageView(props: {
                 testID={`team-autopilot-${ap().id}`}
                 style={{
                   ...props.cardStyle(),
+                  borderColor:
+                    selectedAutopilotDetailId() === ap().id ? tokens().accentBg : tokens().borderSubtle,
                   flexDirection: "row",
                   justifyContent: "space-between",
                   alignItems: "center",
@@ -82,7 +146,27 @@ export function TeamAutopilotsUsageView(props: {
                     {`cron: ${ap().schedule} · ${ap().employee_name} · ${ap().last_run_status}`}
                   </Text>
                 </View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Button
+                    testID={`team-autopilot-detail-btn-${ap().id}`}
+                    onPress={() => {
+                      void openAutopilotDetailAction(
+                        connectionMode(),
+                        credentials(),
+                        ap().id,
+                        refreshCurrentCredentials,
+                      );
+                    }}
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 5,
+                      borderRadius: 7,
+                      borderWidth: 1,
+                      borderColor: tokens().borderSubtle,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.runs")}</Text>
+                  </Button>
                   <Button
                     testID={`team-autopilot-run-${ap().id}`}
                     onPress={() => {
@@ -114,6 +198,80 @@ export function TeamAutopilotsUsageView(props: {
             )}
           </Each>
         </View>
+
+        <If when={activeAutopilot()}>
+          {(ap) => {
+            const runs = () => autopilotRunsById()[ap().id] ?? [];
+            return (
+              <View testID="team-autopilot-detail-panel" style={{ ...props.cardStyle(), gap: 8 }}>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+                  {`${ap().name} · ${tr("team.runs")} (${runs().length})`}
+                </Text>
+                <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                  {`Webhook: POST /team/v1/autopilots/${ap().id}/trigger`}
+                </Text>
+                <Each of={runs()} key={(r) => r.id}>
+                  {(run) => (
+                    <View
+                      style={{
+                        padding: 8,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: tokens().borderSubtle,
+                        backgroundColor: tokens().surfaceElevated,
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                          {`${run().id} · ${run().status} · ${run().started_at}`}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().summary}</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", gap: 4 }}>
+                        <If when={run().status === "running"}>
+                          <Button
+                            testID={`team-ap-stop-${run().id}`}
+                            onPress={() => {
+                              void stopAutopilotRunAction({
+                                mode: connectionMode(),
+                                creds: credentials(),
+                                autopilotId: ap().id,
+                                runId: run().id,
+                                refreshToken: refreshCurrentCredentials,
+                              });
+                            }}
+                            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: tokens().destructive }}
+                          >
+                            <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("solo.stop")}</Text>
+                          </Button>
+                        </If>
+                        <Button
+                          testID={`team-ap-replay-${run().id}`}
+                          onPress={() => {
+                            void replayAutopilotRunAction({
+                              mode: connectionMode(),
+                              creds: credentials(),
+                              autopilotId: ap().id,
+                              runId: run().id,
+                              refreshToken: refreshCurrentCredentials,
+                            });
+                          }}
+                          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: tokens().borderSubtle }}
+                        >
+                          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.replay")}</Text>
+                        </Button>
+                      </View>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            );
+          }}
+        </If>
       </If>
 
       <If when={activeTeamNav() === "usage"}>
@@ -169,6 +327,37 @@ export function TeamAutopilotsUsageView(props: {
                     }}
                   </Each>
                 </View>
+
+                <If when={employeeRunCounts().length > 0}>
+                  <View testID="team-usage-run-counts" style={props.cardStyle()}>
+                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                      {tr("team.usage.runCounts30d")}
+                    </Text>
+                    <Each of={employeeRunCounts()} key={(c) => c.employee_id}>
+                      {(rc) => {
+                        const maxCount = () =>
+                          Math.max(1, ...employeeRunCounts().map((x) => x.run_count));
+                        const pct = () => Math.round((rc().run_count / maxCount()) * 100);
+                        return (
+                          <View style={{ gap: 3 }}>
+                            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                                {resolveActorName(activeSpaceId(), "employee", rc().employee_id, rc().employee_id)}
+                              </Text>
+                              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                                {`${rc().run_count} / 30d`}
+                              </Text>
+                            </View>
+                            <View style={{ height: 6, borderRadius: 3, backgroundColor: tokens().borderSubtle, flexDirection: "row" }}>
+                              <View style={{ flexGrow: Math.max(1, pct()), height: 6, borderRadius: 3, backgroundColor: tokens().info }} />
+                              <View style={{ flexGrow: Math.max(0, 100 - pct()), height: 6 }} />
+                            </View>
+                          </View>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                </If>
               </>
             )}
           </If>

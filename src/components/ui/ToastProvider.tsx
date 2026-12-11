@@ -57,7 +57,7 @@ export function AppToastHost() {
   const tokens = () => activeTheme().tokens;
   const entries = () => {
     void toastTick();
-    return manager.visible(4);
+    return manager.visible(2);
   };
 
   effect(() => {

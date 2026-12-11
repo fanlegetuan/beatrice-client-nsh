@@ -1,26 +1,45 @@
 import { buildCpFetchTarget } from "./controlPlane";
 import type { RefreshTokenFn } from "./nodeClient";
 import type {
+  AgentEngine,
   AwbSessionCredentials,
+  QuickActionTargetType,
+  QuickActionVisibility,
+  SshHostItem,
   TeamActorEntry,
   TeamAutopilotItem,
+  TeamAutopilotRun,
   TeamChatMessage,
   TeamChatSession,
   TeamCommentEntry,
   TeamEmployeeDetail,
+  TeamGoalComment,
   TeamGoalItem,
+  TeamGoalRun,
   TeamInboxEntry,
   TeamIssueDetail,
+  TeamIssuePullRequest,
   TeamIssueSummary,
+  TeamIssueWakeup,
   TeamLabelEntry,
+  TeamMcpServerItem,
+  TeamProjectActivity,
   TeamProjectDetail,
   TeamProjectEntry,
+  TeamProjectProgress,
+  TeamQuickActionItem,
+  TeamSkillFile,
   TeamSkillItem,
+  TeamSkillVersion,
   TeamSpaceItem,
+  TeamSpaceMember,
   TeamSquadDetail,
   TeamSquadEntry,
   TeamStatusEntry,
+  TeamTemplateItem,
+  TeamTemplatePreview,
   TeamUsageOverview,
+  TeamWorkflowItem,
 } from "./types";
 
 export type TeamEventFrame =
@@ -267,7 +286,13 @@ export async function fetchSpaceIssues(
 export async function createSpaceIssue(
   creds: AwbSessionCredentials,
   spaceId: string,
-  body: { title: string; description?: string; priority?: string; status_id?: string },
+  body: {
+    title: string;
+    description?: string;
+    priority?: string;
+    status_id?: string;
+    parent_issue_id?: string;
+  },
   refreshToken?: RefreshTokenFn,
 ): Promise<TeamIssueSummary> {
   const it = await teamRequest<Record<string, unknown>>(
@@ -286,6 +311,7 @@ export async function createSpaceIssue(
     status_name: String(it.status_name ?? "Open"),
     priority: (it.priority as TeamIssueSummary["priority"]) ?? "medium",
     assignee_name: String(it.assignee_name ?? "Unassigned"),
+    parent_issue_id: it.parent_issue_id ? String(it.parent_issue_id) : body.parent_issue_id ?? null,
     updated_at: String(it.updated_at ?? "just now"),
   };
 }
@@ -293,7 +319,13 @@ export async function createSpaceIssue(
 export async function patchTeamIssue(
   creds: AwbSessionCredentials,
   issueId: string,
-  patch: { status_name?: string; status_id?: string; priority?: string; title?: string },
+  patch: {
+    status_name?: string;
+    status_id?: string;
+    priority?: string;
+    title?: string;
+    meta?: Record<string, string>;
+  },
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
   await teamRequest(creds, "PATCH", `/team/v1/issues/${encodeURIComponent(issueId)}`, patch, refreshToken);
@@ -324,7 +356,7 @@ export async function fetchSpaceGoals(
 export async function triggerGoalAction(
   creds: AwbSessionCredentials,
   goalId: string,
-  action: "pause" | "resume",
+  action: "pause" | "resume" | "reopen" | "cancel",
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
   await teamRequest(creds, "POST", `/team/v1/goals/${encodeURIComponent(goalId)}/${action}`, {}, refreshToken);
@@ -392,7 +424,7 @@ export async function fetchSpaceEmployees(
   const raw = await teamRequest<unknown>(
     creds,
     "GET",
-    `/team/v1/spaces/${encodeURIComponent(spaceId)}/employees`,
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/employees?include_archived=true`,
     undefined,
     refreshToken,
   );
@@ -400,10 +432,15 @@ export async function fetchSpaceEmployees(
     id: String(e.id ?? ""),
     name: String(e.name ?? ""),
     display_name: String(e.display_name ?? e.name ?? ""),
-    engine: e.engine === "codex" ? "codex" : "claude-code",
+    engine: fromTeamEmployeeWireEngine(e.engine),
     model: String(e.model ?? "claude-sonnet-4-6"),
-    role: String(e.role ?? "employee"),
-    status: (e.status as TeamEmployeeDetail["status"]) ?? "online",
+    role: String(e.role ?? e.description ?? "employee"),
+    status: e.archived_at ? "archived" : ((e.status as TeamEmployeeDetail["status"]) ?? "online"),
+    description: e.description ? String(e.description) : "",
+    instructions: e.instructions ? String(e.instructions) : "",
+    effort: e.effort ? String(e.effort) : "medium",
+    access: (e.access as TeamEmployeeDetail["access"]) ?? "space",
+    archived_at: e.archived_at ? String(e.archived_at) : null,
   }));
 }
 
@@ -781,6 +818,1368 @@ export async function markTeamInboxRead(
     "POST",
     `/team/v1/spaces/${encodeURIComponent(spaceId)}/inbox/${encodeURIComponent(inboxId)}/read`,
     {},
+    refreshToken,
+  );
+}
+
+/** Control Plane `/team/v1/spaces/{id}/employees` uses `"claude" | "codex"` on the wire. */
+export function toTeamEmployeeWireEngine(engine: AgentEngine): "claude" | "codex" {
+  return engine === "codex" ? "codex" : "claude";
+}
+
+export function fromTeamEmployeeWireEngine(raw: unknown): AgentEngine {
+  return raw === "codex" ? "codex" : "claude-code";
+}
+
+export async function createTeamSpace(
+  creds: AwbSessionCredentials,
+  payload: { name: string; slug: string; issue_prefix?: string; description?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamSpaceItem> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    "/team/v1/spaces",
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `space-${Date.now()}`),
+    name: String(raw.name ?? payload.name),
+    slug: String(raw.slug ?? payload.slug),
+    role: String(raw.role ?? "owner"),
+    issue_prefix: String(raw.issue_prefix ?? payload.issue_prefix ?? "TEAM"),
+    description: String(raw.description ?? payload.description ?? ""),
+    pinned: Boolean(raw.pinned ?? false),
+  };
+}
+
+export async function updateTeamSpace(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  patch: { name?: string; description?: string; issue_prefix?: string; context?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamSpaceItem> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "PATCH",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}`,
+    patch,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? spaceId),
+    name: String(raw.name ?? patch.name ?? ""),
+    slug: String(raw.slug ?? ""),
+    role: String(raw.role ?? "owner"),
+    issue_prefix: String(raw.issue_prefix ?? patch.issue_prefix ?? ""),
+    description: String(raw.description ?? patch.description ?? ""),
+    pinned: Boolean(raw.pinned ?? false),
+  };
+}
+
+export async function pinTeamSpace(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  pinned: boolean,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "PUT",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/pin`,
+    { pinned },
+    refreshToken,
+  );
+}
+
+export async function createSpaceShareLink(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  role: "member" | "admin" = "member",
+  expiresInHours = 168,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ id: string; code: string; url: string }> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/share-links`,
+    { role, expires_in: expiresInHours },
+    refreshToken,
+  );
+  const code = String(raw.code ?? "");
+  const base = creds.controlPlaneUrl.replace(/\/+$/, "");
+  return {
+    id: String(raw.id ?? ""),
+    code,
+    url: String(raw.url ?? (code ? `${base}/team/join/${code}` : `${base}/team/spaces/${spaceId}`)),
+  };
+}
+
+export async function fetchSpaceMembers(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamSpaceMember[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/members`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "members").map((m) => ({
+    user_id: String(m.user_id ?? m.id ?? ""),
+    username: String(m.username ?? m.name ?? ""),
+    display_name: String(m.display_name ?? m.name ?? m.username ?? ""),
+    role: (m.role === "owner" || m.role === "admin" ? m.role : "member") as TeamSpaceMember["role"],
+    kind: m.kind === "ai" ? "ai" : "human",
+  }));
+}
+
+export async function addSpaceMember(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { user_id: string; role: "admin" | "member" },
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/members`,
+    payload,
+    refreshToken,
+  );
+}
+
+export async function updateSpaceMemberRole(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  userId: string,
+  role: "admin" | "member",
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "PATCH",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(userId)}`,
+    { role },
+    refreshToken,
+  );
+}
+
+export async function removeSpaceMember(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  userId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(userId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function fetchSpaceLabels(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamLabelEntry[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/labels`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "labels").map((l) => ({
+    id: String(l.id ?? ""),
+    name: String(l.name ?? ""),
+    color: String(l.color ?? "#3b82f6"),
+    description: l.description ? String(l.description) : "",
+    resource_type: l.resource_type === "skill" ? "skill" : "issue",
+  }));
+}
+
+export async function createSpaceLabel(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { name: string; color: string; description?: string; resource_type?: "issue" | "skill" },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamLabelEntry> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/labels`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `lbl-${Date.now()}`),
+    name: String(raw.name ?? payload.name),
+    color: String(raw.color ?? payload.color),
+    description: String(raw.description ?? payload.description ?? ""),
+    resource_type: payload.resource_type ?? "issue",
+  };
+}
+
+export async function deleteSpaceLabel(
+  creds: AwbSessionCredentials,
+  labelId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(creds, "DELETE", `/team/v1/labels/${encodeURIComponent(labelId)}`, undefined, refreshToken);
+}
+
+export async function fetchSpaceStatuses(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamStatusEntry[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/statuses`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "statuses").map((s, idx) => ({
+    id: String(s.id ?? ""),
+    key: s.key ? String(s.key) : undefined,
+    name: String(s.name ?? ""),
+    category: String(s.category ?? "started"),
+    color: String(s.color ?? "#64748b"),
+    is_system: Boolean(s.is_system ?? false),
+    position: Number(s.position ?? idx),
+  }));
+}
+
+export async function createSpaceStatus(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { name: string; category: "unstarted" | "started" | "done" | "closed"; color?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamStatusEntry> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/statuses`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `st-${Date.now()}`),
+    key: raw.key ? String(raw.key) : undefined,
+    name: String(raw.name ?? payload.name),
+    category: String(raw.category ?? payload.category),
+    color: String(raw.color ?? payload.color ?? "#3b82f6"),
+  };
+}
+
+export async function reorderSpaceStatuses(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  category: string,
+  ids: string[],
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "PATCH",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/statuses/reorder`,
+    { category, ids, include_system: true },
+    refreshToken,
+  );
+}
+
+export async function deleteSpaceStatus(
+  creds: AwbSessionCredentials,
+  statusId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(creds, "DELETE", `/team/v1/statuses/${encodeURIComponent(statusId)}`, undefined, refreshToken);
+}
+
+export async function fetchSpaceWorkflows(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamWorkflowItem[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/workflows`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "workflows").map((w) => ({
+    id: String(w.id ?? ""),
+    space_id: String(w.space_id ?? spaceId),
+    name: String(w.name ?? ""),
+    description: String(w.description ?? ""),
+    is_default: Boolean(w.is_default ?? false),
+    steps: Array.isArray(w.steps)
+      ? (w.steps as Array<Record<string, unknown>>).map((st) => ({
+          status_key: String(st.status_key ?? ""),
+          handler_type:
+            st.handler && typeof st.handler === "object"
+              ? String((st.handler as Record<string, unknown>).type ?? "none")
+              : "none",
+        }))
+      : [],
+  }));
+}
+
+export async function createSpaceWorkflow(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { name: string; description?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamWorkflowItem> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/workflows`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `wf-${Date.now()}`),
+    space_id: spaceId,
+    name: String(raw.name ?? payload.name),
+    description: String(raw.description ?? payload.description ?? ""),
+    is_default: false,
+    steps: [],
+  };
+}
+
+export async function deleteSpaceWorkflow(
+  creds: AwbSessionCredentials,
+  workflowId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(creds, "DELETE", `/team/v1/workflows/${encodeURIComponent(workflowId)}`, undefined, refreshToken);
+}
+
+export async function fetchSpaceQuickActions(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamQuickActionItem[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/quick-actions`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "quick_actions").map((qa) => ({
+    id: String(qa.id ?? ""),
+    space_id: String(qa.space_id ?? spaceId),
+    name: String(qa.name ?? ""),
+    description: String(qa.description ?? ""),
+    visibility: (qa.visibility === "private" ? "private" : "public") as QuickActionVisibility,
+    target_type: (
+      qa.target_type === "employee" || qa.target_type === "squad" ? qa.target_type : ""
+    ) as QuickActionTargetType,
+    target_id: String(qa.target_id ?? ""),
+    target_name: qa.target_name ? String(qa.target_name) : undefined,
+    prompt: String(qa.prompt ?? ""),
+    status: qa.status === "archived" ? "archived" : "active",
+  }));
+}
+
+export async function createSpaceQuickAction(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: {
+    name: string;
+    visibility: QuickActionVisibility;
+    target_type: QuickActionTargetType;
+    target_id: string;
+    prompt: string;
+    description?: string;
+  },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamQuickActionItem> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/quick-actions`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `qa-${Date.now()}`),
+    space_id: spaceId,
+    name: String(raw.name ?? payload.name),
+    description: String(raw.description ?? payload.description ?? ""),
+    visibility: payload.visibility,
+    target_type: payload.target_type,
+    target_id: payload.target_id,
+    prompt: String(raw.prompt ?? payload.prompt),
+    status: "active",
+  };
+}
+
+export async function deleteSpaceQuickAction(
+  creds: AwbSessionCredentials,
+  quickActionId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/quick-actions/${encodeURIComponent(quickActionId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function fetchSpaceMcpServers(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamMcpServerItem[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/mcp-servers`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "mcp_servers").map((s) => ({
+    id: String(s.id ?? ""),
+    space_id: String(s.space_id ?? spaceId),
+    name: String(s.name ?? ""),
+    transport: String(s.transport ?? "http"),
+    enabled: s.enabled !== false,
+    employee_count: Number(s.employee_count ?? 0),
+  }));
+}
+
+export async function createSpaceMcpServer(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { name: string; config: Record<string, unknown> },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamMcpServerItem> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/mcp-servers`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `mcp-${Date.now()}`),
+    space_id: spaceId,
+    name: String(raw.name ?? payload.name),
+    transport: String(raw.transport ?? (payload.config.command ? "stdio" : "http")),
+    config: payload.config,
+    enabled: true,
+    employee_count: 0,
+  };
+}
+
+export async function deleteSpaceMcpServer(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  serverId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/mcp-servers/${encodeURIComponent(serverId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function createSpaceEmployee(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: {
+    name: string;
+    engine: AgentEngine;
+    model: string;
+    description?: string;
+    instructions?: string;
+    effort?: string;
+    access?: "private" | "space" | "members";
+  },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamEmployeeDetail> {
+  const wireBody = {
+    name: payload.name.trim(),
+    engine: toTeamEmployeeWireEngine(payload.engine),
+    model: payload.model.trim(),
+    description: payload.description?.trim() ?? "",
+    instructions: payload.instructions?.trim() ?? "",
+    effort: payload.effort ?? "medium",
+    access: payload.access ?? "space",
+  };
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/employees`,
+    wireBody,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `emp-${Date.now()}`),
+    name: String(raw.name ?? wireBody.name),
+    display_name: String(raw.name ?? wireBody.name),
+    engine: fromTeamEmployeeWireEngine(raw.engine ?? wireBody.engine),
+    model: String(raw.model ?? wireBody.model),
+    role: String(raw.description ?? wireBody.description ?? "Digital Employee"),
+    status: raw.archived_at ? "archived" : "online",
+    description: String(raw.description ?? wireBody.description),
+    instructions: String(raw.instructions ?? wireBody.instructions),
+    effort: String(raw.effort ?? wireBody.effort),
+    access: (raw.access as TeamEmployeeDetail["access"]) ?? wireBody.access,
+    archived_at: raw.archived_at ? String(raw.archived_at) : null,
+  };
+}
+
+export async function archiveEmployee(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(creds, "POST", `/team/v1/employees/${encodeURIComponent(employeeId)}/archive`, {}, refreshToken);
+}
+
+export async function restoreEmployee(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(creds, "POST", `/team/v1/employees/${encodeURIComponent(employeeId)}/restore`, {}, refreshToken);
+}
+
+export async function copyEmployee(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  targetSpaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/copy`,
+    { target_space_id: targetSpaceId },
+    refreshToken,
+  );
+}
+
+export async function fetchEmployeeEnv(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<Record<string, string>> {
+  const raw = await teamRequest<{ env?: Record<string, string> }>(
+    creds,
+    "GET",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/env`,
+    undefined,
+    refreshToken,
+  );
+  return raw?.env ?? {};
+}
+
+export async function putEmployeeEnv(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  env: Record<string, string>,
+  refreshToken?: RefreshTokenFn,
+): Promise<Record<string, string>> {
+  const raw = await teamRequest<{ env?: Record<string, string> }>(
+    creds,
+    "PUT",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/env`,
+    { env },
+    refreshToken,
+  );
+  return raw?.env ?? env;
+}
+
+export async function fetchEmployeeSshHosts(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<SshHostItem[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/ssh-hosts`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "hosts").map((h) => ({
+    id: String(h.id ?? ""),
+    host: String(h.host ?? ""),
+    port: Number(h.port ?? 22),
+    user: String(h.user ?? "root"),
+    auth: h.auth === "password" ? "password" : "key",
+  }));
+}
+
+export async function addEmployeeSshHost(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  payload: SshHostItem & { secret?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/ssh-hosts`,
+    payload,
+    refreshToken,
+  );
+}
+
+export async function removeEmployeeSshHost(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  hostId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/ssh-hosts/${encodeURIComponent(hostId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function fetchEmployeeMcpServers(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamMcpServerItem[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/mcp-servers`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "mcp_servers").map((s) => ({
+    id: String(s.id ?? ""),
+    space_id: String(s.space_id ?? ""),
+    name: String(s.name ?? ""),
+    transport: String(s.transport ?? "http"),
+    enabled: s.enabled !== false,
+  }));
+}
+
+export async function assignEmployeeMcpServer(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  serverId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/mcp-servers`,
+    { server_id: serverId },
+    refreshToken,
+  );
+}
+
+export async function unassignEmployeeMcpServer(
+  creds: AwbSessionCredentials,
+  employeeId: string,
+  serverId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/employees/${encodeURIComponent(employeeId)}/mcp-servers/${encodeURIComponent(serverId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+// --- Wave C: Issues batch, labels, wakeups, PRs, Quick Action run ---
+
+export async function batchUpdateSpaceIssues(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  issueIds: string[],
+  fields: { status?: string; priority?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/issues/batch`,
+    { issue_ids: issueIds, fields },
+    refreshToken,
+  );
+}
+
+export async function batchDeleteSpaceIssues(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  issueIds: string[],
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/issues/batch-delete`,
+    { issue_ids: issueIds },
+    refreshToken,
+  );
+}
+
+export async function addIssueLabel(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  labelId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/labels`,
+    { label_id: labelId },
+    refreshToken,
+  );
+}
+
+export async function removeIssueLabel(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  labelId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/labels/${encodeURIComponent(labelId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function fetchIssueWakeups(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamIssueWakeup[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/wakeups`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "wakeups").map((w) => ({
+    id: String(w.id ?? ""),
+    issue_id: issueId,
+    schedule: String(w.schedule ?? w.cron ?? w.trigger_at ?? "0 9 * * *"),
+    instruction: String(w.instruction ?? ""),
+    enabled: w.enabled !== false,
+  }));
+}
+
+export async function createIssueWakeup(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  payload: { schedule: string; instruction: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamIssueWakeup> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/wakeups`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `wk-${Date.now()}`),
+    issue_id: issueId,
+    schedule: String(raw.schedule ?? payload.schedule),
+    instruction: String(raw.instruction ?? payload.instruction),
+    enabled: true,
+  };
+}
+
+export async function deleteIssueWakeup(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  wakeupId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/wakeups/${encodeURIComponent(wakeupId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function runIssueQuickAction(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  quickActionId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/quick-actions/${encodeURIComponent(quickActionId)}/run`,
+    {},
+    refreshToken,
+  );
+}
+
+/** Pull requests linked to an issue (strictly Git/MR only; zero SVN per ADR-0039). */
+export async function fetchIssuePullRequests(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamIssuePullRequest[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/pull-requests`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "pull_requests").map((pr) => ({
+    id: String(pr.id ?? ""),
+    title: String(pr.title ?? pr.url ?? "Pull Request"),
+    url: String(pr.url ?? ""),
+    state: String(pr.state ?? "open"),
+  }));
+}
+
+export async function linkIssuePullRequest(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  url: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamIssuePullRequest> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/pull-requests`,
+    { url },
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `pr-${Date.now()}`),
+    title: String(raw.title ?? url),
+    url: String(raw.url ?? url),
+    state: String(raw.state ?? "open"),
+  };
+}
+
+export async function unlinkIssuePullRequest(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  prId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/pull-requests/${encodeURIComponent(prId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+// --- Wave C: Goals, Projects, Autopilots, Squads, Skills details ---
+
+export async function fetchGoalRuns(
+  creds: AwbSessionCredentials,
+  goalId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamGoalRun[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/goals/${encodeURIComponent(goalId)}/runs`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "runs").map((r) => ({
+    id: String(r.id ?? ""),
+    status: String(r.status ?? "completed"),
+    summary: String(r.summary ?? r.output ?? "Goal execution"),
+    created_at: String(r.created_at ?? ""),
+  }));
+}
+
+export async function postGoalComment(
+  creds: AwbSessionCredentials,
+  goalId: string,
+  content: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamGoalComment> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/goals/${encodeURIComponent(goalId)}/comments`,
+    { content },
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `gc-${Date.now()}`),
+    author_name: String(raw.author_name ?? creds.displayName),
+    content: String(raw.content ?? content),
+    created_at: String(raw.created_at ?? "刚刚"),
+  };
+}
+
+export async function fetchProjectProgress(
+  creds: AwbSessionCredentials,
+  projectId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamProjectProgress> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "GET",
+    `/team/v1/projects/${encodeURIComponent(projectId)}/progress`,
+    undefined,
+    refreshToken,
+  );
+  const total = Number(raw.total ?? raw.total_issues ?? 0);
+  const completed = Number(raw.completed ?? raw.done_issues ?? 0);
+  const in_progress = Number(raw.in_progress ?? 0);
+  return {
+    total,
+    completed,
+    in_progress,
+    percent: total > 0 ? Math.round((completed / total) * 100) : Number(raw.percent ?? 0),
+  };
+}
+
+export async function fetchProjectActivity(
+  creds: AwbSessionCredentials,
+  projectId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamProjectActivity[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/projects/${encodeURIComponent(projectId)}/activity`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "entries").map((a) => ({
+    id: String(a.id ?? ""),
+    actor_name: String(a.actor_name ?? "Member"),
+    summary: String(a.summary ?? a.message ?? ""),
+    created_at: String(a.created_at ?? ""),
+  }));
+}
+
+export async function fetchProjectMembers(
+  creds: AwbSessionCredentials,
+  projectId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<string[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/projects/${encodeURIComponent(projectId)}/members`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "members").map((m) => String(m.user_id ?? m.id ?? ""));
+}
+
+export async function addProjectMember(
+  creds: AwbSessionCredentials,
+  projectId: string,
+  userId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/projects/${encodeURIComponent(projectId)}/members`,
+    { user_id: userId },
+    refreshToken,
+  );
+}
+
+export async function removeProjectMember(
+  creds: AwbSessionCredentials,
+  projectId: string,
+  userId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function fetchAutopilotRuns(
+  creds: AwbSessionCredentials,
+  autopilotId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamAutopilotRun[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/autopilots/${encodeURIComponent(autopilotId)}/runs`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "runs").map((r) => ({
+    id: String(r.id ?? ""),
+    status: String(r.status ?? "succeeded"),
+    started_at: String(r.started_at ?? r.created_at ?? ""),
+    summary: String(r.summary ?? r.output ?? ""),
+  }));
+}
+
+export async function stopAutopilotRun(
+  creds: AwbSessionCredentials,
+  autopilotId: string,
+  runId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/autopilots/${encodeURIComponent(autopilotId)}/runs/${encodeURIComponent(runId)}/stop`,
+    {},
+    refreshToken,
+  );
+}
+
+export async function replayAutopilotRun(
+  creds: AwbSessionCredentials,
+  autopilotId: string,
+  runId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/autopilots/${encodeURIComponent(autopilotId)}/runs/${encodeURIComponent(runId)}/replay`,
+    {},
+    refreshToken,
+  );
+}
+
+export async function previewAutopilotCron(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  cron: string,
+  count = 3,
+  refreshToken?: RefreshTokenFn,
+): Promise<string[]> {
+  const raw = await teamRequest<{ next_runs?: string[] }>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/autopilots/cron-preview`,
+    { cron, count },
+    refreshToken,
+  );
+  return Array.isArray(raw?.next_runs) ? raw.next_runs : [];
+}
+
+export async function addSquadMember(
+  creds: AwbSessionCredentials,
+  squadId: string,
+  memberType: "employee" | "member",
+  memberId: string,
+  role = "",
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/squads/${encodeURIComponent(squadId)}/members`,
+    { member_type: memberType, member_id: memberId, role },
+    refreshToken,
+  );
+}
+
+export async function removeSquadMember(
+  creds: AwbSessionCredentials,
+  squadId: string,
+  memberType: "employee" | "member",
+  memberId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/squads/${encodeURIComponent(squadId)}/members/${encodeURIComponent(memberType)}/${encodeURIComponent(memberId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function copySquad(
+  creds: AwbSessionCredentials,
+  squadId: string,
+  targetSpaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/squads/${encodeURIComponent(squadId)}/copy`,
+    { target_space_id: targetSpaceId },
+    refreshToken,
+  );
+}
+
+export async function fetchSkillFiles(
+  creds: AwbSessionCredentials,
+  skillId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamSkillFile[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/skills/${encodeURIComponent(skillId)}/files`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "files").map((f) => ({
+    path: String(f.path ?? f.name ?? ""),
+    size: Number(f.size ?? 0),
+  }));
+}
+
+export async function fetchSkillVersions(
+  creds: AwbSessionCredentials,
+  skillId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamSkillVersion[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/skills/${encodeURIComponent(skillId)}/versions`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "versions").map((v, i) => ({
+    version: Number(v.version ?? i + 1),
+    summary: String(v.summary ?? v.note ?? `v${Number(v.version ?? i + 1)}`),
+    created_at: String(v.created_at ?? ""),
+    content: String(v.content ?? ""),
+  }));
+}
+
+export async function restoreSkillVersion(
+  creds: AwbSessionCredentials,
+  skillId: string,
+  version: number,
+  expectedVersion?: number,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/skills/${encodeURIComponent(skillId)}/versions/${version}/restore`,
+    expectedVersion !== undefined ? { expected_version: expectedVersion } : {},
+    refreshToken,
+  );
+}
+
+// --- Wave C: Team Chat management & Space Templates ---
+
+export async function pinTeamChat(
+  creds: AwbSessionCredentials,
+  chatId: string,
+  pinned: boolean,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "PATCH",
+    `/team/v1/chats/${encodeURIComponent(chatId)}/pin`,
+    { pinned },
+    refreshToken,
+  );
+}
+
+export async function archiveTeamChat(
+  creds: AwbSessionCredentials,
+  chatId: string,
+  archived: boolean,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "PATCH",
+    `/team/v1/chats/${encodeURIComponent(chatId)}/archive`,
+    { archived },
+    refreshToken,
+  );
+}
+
+export async function deleteTeamChat(
+  creds: AwbSessionCredentials,
+  chatId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(creds, "DELETE", `/team/v1/chats/${encodeURIComponent(chatId)}`, undefined, refreshToken);
+}
+
+export async function markTeamChatRead(
+  creds: AwbSessionCredentials,
+  chatId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(creds, "POST", `/team/v1/chats/${encodeURIComponent(chatId)}/read`, {}, refreshToken);
+}
+
+export async function regenerateTeamChatTitle(
+  creds: AwbSessionCredentials,
+  chatId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<string> {
+  const raw = await teamRequest<{ title?: string }>(
+    creds,
+    "POST",
+    `/team/v1/chats/${encodeURIComponent(chatId)}/title/regenerate`,
+    {},
+    refreshToken,
+  );
+  return String(raw?.title ?? "");
+}
+
+export async function fetchTeamTemplates(
+  creds: AwbSessionCredentials,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamTemplateItem[]> {
+  const raw = await teamRequest<unknown>(creds, "GET", "/team/v1/templates", undefined, refreshToken);
+  return extractList<Record<string, unknown>>(raw, "templates").map((tpl) => ({
+    id: String(tpl.id ?? ""),
+    name: String(tpl.name ?? ""),
+    description: String(tpl.description ?? ""),
+    category: String(tpl.category ?? "engineering"),
+    employees_count: Number(tpl.employees_count ?? 1),
+    skills_count: Number(tpl.skills_count ?? 1),
+  }));
+}
+
+export async function previewTeamTemplate(
+  creds: AwbSessionCredentials,
+  templateId: string,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamTemplatePreview> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/templates/${encodeURIComponent(templateId)}/preview`,
+    { space_id: spaceId },
+    refreshToken,
+  );
+  const rawItems = Array.isArray(raw?.items) ? (raw.items as Array<Record<string, unknown>>) : [];
+  return {
+    template_id: templateId,
+    items: rawItems.map((it) => ({
+      kind: String(it.kind ?? "employee"),
+      name: String(it.name ?? it.new_name ?? ""),
+      conflict: Boolean(it.conflict),
+    })),
+  };
+}
+
+export async function installTeamTemplate(
+  creds: AwbSessionCredentials,
+  templateId: string,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ installId: string }> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/templates/${encodeURIComponent(templateId)}/install`,
+    { space_id: spaceId },
+    refreshToken,
+  );
+  return { installId: String(raw?.install_id ?? raw?.id ?? `inst-${Date.now()}`) };
+}
+
+export async function undoTeamTemplateInstall(
+  creds: AwbSessionCredentials,
+  installId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/template-installs/${encodeURIComponent(installId)}/undo`,
+    {},
+    refreshToken,
+  );
+}
+
+// --- Wave D: Employee 30-day run counts & Solo-Team collaboration token ---
+
+export async function fetchEmployeeRunCounts(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<Array<{ employee_id: string; run_count: number }>> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/usage/employee-run-counts`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "counts").map((r) => ({
+    employee_id: String(r.employee_id ?? ""),
+    run_count: Number(r.run_count ?? r.runs ?? 0),
+  }));
+}
+
+export async function requestTeamSoloToken(
+  creds: AwbSessionCredentials,
+  sessionId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<string> {
+  const raw = await teamRequest<{ token?: string }>(
+    creds,
+    "POST",
+    "/team/v1/me/solo-token",
+    { session_id: sessionId },
+    refreshToken,
+  );
+  return String(raw?.token ?? "");
+}
+
+export async function revokeTeamSoloToken(
+  creds: AwbSessionCredentials,
+  sessionId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/me/solo-token/${encodeURIComponent(sessionId)}`,
+    undefined,
     refreshToken,
   );
 }

@@ -20,6 +20,7 @@ import { EmployeeChatView } from "./EmployeeChatView";
 import { IssueDetailPane } from "./IssueDetailPane";
 import { IssuesBoardView } from "./IssuesBoardView";
 import { TeamDirectoryViews } from "./TeamDirectoryViews";
+import { TeamSpaceSettingsView } from "./TeamSpaceSettingsView";
 
 /** Team workspace main pane: slim 46px ContentHeader + active Team route content. */
 export function TeamWorkspace() {
@@ -104,7 +105,9 @@ export function TeamWorkspace() {
             <View
               testID="team-inbox-list"
               style={{
-                width: 310,
+                flex: 1,
+                minWidth: 230,
+                maxWidth: 310,
                 minHeight: 0,
                 borderRightWidth: 1,
                 borderColor: tokens().borderSubtle,
@@ -216,12 +219,17 @@ export function TeamWorkspace() {
           <EmployeeChatView />
         </If>
 
+        <If when={activeTeamNav() === "settings"}>
+          <TeamSpaceSettingsView />
+        </If>
+
         <If
           when={
             activeTeamNav() !== "inbox" &&
             activeTeamNav() !== "issues" &&
             activeTeamNav() !== "my-issues" &&
-            activeTeamNav() !== "chat"
+            activeTeamNav() !== "chat" &&
+            activeTeamNav() !== "settings"
           }
         >
           <TeamDirectoryViews />

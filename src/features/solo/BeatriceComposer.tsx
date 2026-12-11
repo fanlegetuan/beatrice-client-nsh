@@ -18,6 +18,8 @@ import {
   setSessionModel,
   setSessionPermissionMode,
   stopStreaming,
+  streamingTokenCount,
+  streamingTokensPerSec,
   toggleSessionFastMode,
 } from "../../state/appStore";
 import {
@@ -544,48 +546,74 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
             </If>
           </View>
 
-          <If
-            when={isStreaming()}
-            else={
-              <Button
-                testID="solo-send-btn"
-                tooltip={beatriceTooltip(tr("solo.send"), undefined, "top")}
-                accessibilityLabel={tr("solo.send")}
-                onPress={() => {
-                  composerSlashOpen.set(false);
-                  composerMentionOpen.set(false);
-                  void sendSoloMessage();
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
+            <If when={isStreaming() || streamingTokenCount() > 0}>
+              <View
+                testID="solo-running-token-pill"
+                style={{
+                  height: 24,
+                  paddingHorizontal: 8,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: isStreaming() ? tokens().info : tokens().borderSubtle,
+                  backgroundColor: tokens().surfaceCard,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
                 }}
+              >
+                <Icon name="gauge" size={11} color={isStreaming() ? tokens().info : tokens().textTertiary} />
+                <Text style={{ fontSize: 10, fontWeight: "600", color: isStreaming() ? tokens().info : tokens().textSecondary }}>
+                  {isStreaming()
+                    ? `${streamingTokenCount()} tok · ${streamingTokensPerSec()} t/s`
+                    : `${streamingTokenCount()} tok`}
+                </Text>
+              </View>
+            </If>
+
+            <If
+              when={isStreaming()}
+              else={
+                <Button
+                  testID="solo-send-btn"
+                  tooltip={beatriceTooltip(tr("solo.send"), undefined, "top")}
+                  accessibilityLabel={tr("solo.send")}
+                  onPress={() => {
+                    composerSlashOpen.set(false);
+                    composerMentionOpen.set(false);
+                    void sendSoloMessage();
+                  }}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 16,
+                    backgroundColor: tokens().accentBg,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icon name="arrow-up" size={16} color={tokens().accentFg} />
+                </Button>
+              }
+            >
+              <Button
+                testID="solo-stop-btn"
+                tooltip={beatriceTooltip(tr("solo.stop"), undefined, "top")}
+                accessibilityLabel={tr("solo.stop")}
+                onPress={() => stopStreaming()}
                 style={{
                   width: 32,
                   height: 32,
                   borderRadius: 16,
-                  backgroundColor: tokens().accentBg,
+                  backgroundColor: tokens().destructive,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <Icon name="arrow-up" size={16} color={tokens().accentFg} />
+                <Icon name="square" size={12} color="#ffffff" />
               </Button>
-            }
-          >
-            <Button
-              testID="solo-stop-btn"
-              tooltip={beatriceTooltip(tr("solo.stop"), undefined, "top")}
-              accessibilityLabel={tr("solo.stop")}
-              onPress={() => stopStreaming()}
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 16,
-                backgroundColor: tokens().destructive,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Icon name="square" size={12} color="#ffffff" />
-            </Button>
-          </If>
+            </If>
+          </View>
         </View>
       </View>
     </View>

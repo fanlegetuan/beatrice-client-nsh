@@ -1,9 +1,11 @@
 import { effect, View } from "nsh";
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
+import { CommandPalette } from "../components/CommandPalette";
 import { SidebarShell } from "../components/sidebar/SidebarShell";
 import { ConfirmDialogHost } from "../components/ui";
 import { RightSidebarPane } from "../features/right-sidebar/RightSidebarPane";
 import { SettingsView } from "../features/settings/SettingsView";
+import { LearnSkillModal } from "../features/solo/LearnSkillModal";
 import { SoloSidebarContent } from "../features/solo/SoloSidebarContent";
 import { SoloWorkspace } from "../features/solo/SoloWorkspace";
 import { TeamSidebarContent } from "../features/team/TeamSidebarContent";
@@ -21,7 +23,7 @@ import {
 import { activeTheme } from "../theme/themeStore";
 import { registerAppShortcuts } from "./shortcuts";
 
-/** Full-height Beatrice Desktop Shell: resizable SidebarShell + main Workspace + RightSidebar + global Settings/Confirm hosts. */
+/** Full-height Desktop Shell: resizable SidebarShell + main Workspace + RightSidebar + global Settings/Modals/Confirm hosts. */
 export function AppShell() {
   const tokens = () => activeTheme().tokens;
   effect(() => registerAppShortcuts());
@@ -101,6 +103,8 @@ export function AppShell() {
         <SettingsView />
       </If>
 
+      <CommandPalette />
+      <LearnSkillModal />
       <ConfirmDialogHost />
     </View>
   );

@@ -18,11 +18,13 @@ import {
   findQuery,
   findSessionMatches,
 } from "../../state/findInPageStore";
+import { chatDensity } from "../../state/settingsWaveDStore";
 
-/** Renders the centered Beatrice Solo conversation stream with right-aligned user bubbles and clean assistant prose. */
+/** Renders the centered Solo conversation stream with right-aligned user bubbles and clean assistant prose. */
 export function SoloMessageStream() {
   const tokens = () => activeTheme().tokens;
   const dark = () => activeTheme().type === "dark";
+  const compact = () => chatDensity() === "compact";
   const activeMatches = () =>
     findBarOpen()
       ? findSessionMatches(
@@ -68,9 +70,22 @@ export function SoloMessageStream() {
   return (
     <Scroll
       style={{ flex: 1, minHeight: 0, minWidth: 0 }}
-      contentStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 16 }}
+      contentStyle={{
+        paddingHorizontal: compact() ? 18 : 24,
+        paddingTop: compact() ? 10 : 18,
+        paddingBottom: compact() ? 10 : 16,
+      }}
     >
-      <View style={{ width: "100%", maxWidth: 860, minWidth: 0, alignSelf: "center", gap: 20 }}>
+      <View
+        testID={compact() ? "solo-stream-compact" : "solo-stream-comfortable"}
+        style={{
+          width: "100%",
+          maxWidth: 860,
+          minWidth: 0,
+          alignSelf: "center",
+          gap: compact() ? 10 : 20,
+        }}
+      >
         <Each of={activeMessages()} key={(msg) => msg.id}>
           {(msg) => {
             const msgMatches = () => matchCountFor(msg().id);

@@ -12,6 +12,7 @@ import {
   createSoloSessionInWorkspace,
   createWorkspace,
   deleteSoloSession,
+  deleteWorkspaceAction,
   importWorkspaceFromFilesAction,
   pinnedSessionsList,
   selectSoloSession,
@@ -109,6 +110,22 @@ export function SoloSidebarContent() {
     if (!ok) return;
     deleteSoloSession(session.id);
     showToast({ title: `${tr("toast.sessionDeleted")}: ${session.title}`, tone: "info" });
+  }
+
+  async function handleConfirmDeleteWorkspace(wsId: string, wsName: string): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("dialog.deleteWorkspaceTitle"),
+      description: `${wsName} — ${tr("dialog.deleteWorkspaceDesc")}`,
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteWorkspaceAction(wsId);
+      showToast({ title: `${tr("toast.workspaceDeleted")}: ${wsName}`, tone: "info" });
+    } catch (err) {
+      showToast({ title: err instanceof Error ? err.message : String(err), tone: "error" });
+    }
   }
 
   function renderSessionRow(sess: () => SoloSessionItem, indented: boolean) {
@@ -503,6 +520,26 @@ export function SoloSidebarContent() {
                     >
                       <Icon name="plus" size={13} color={tokens().textTertiary} />
                     </Button>
+
+                    <If when={workspaces().length > 1}>
+                      <Button
+                        testID={`solo-ws-delete-${ws().id}`}
+                        tooltip={beatriceTooltip(tr("tooltip.deleteWorkspace"))}
+                        onPress={() => {
+                          void handleConfirmDeleteWorkspace(ws().id, ws().name);
+                        }}
+                        hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 6,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Icon name="trash-2" size={11} color={tokens().textTertiary} />
+                      </Button>
+                    </If>
                   </View>
 
                   <If when={!isCollapsed() && childSessions().length > 0}>

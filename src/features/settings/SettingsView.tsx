@@ -1,41 +1,49 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
-import { tr } from "../../i18n";
+import { currentLocale, tr } from "../../i18n";
 import {
   openSettingsAt,
   settingsOpen,
   settingsTab,
   type SettingsTabId,
 } from "../../state/appStore";
+import {
+  highlightedSettingsSection,
+  searchSettingsSections,
+} from "../../state/settingsWaveDStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import { SettingsPanels } from "./SettingsPanels";
 
 // Follows AWB-隐藏清单.md: excludes im-bot, voice-input, billing, ja/ko, AgentResource, GitSafety, Experimental, Contacts, TerminalShell, TapDB.
 const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; icon: IconName; keywords: string }> = [
-  { id: "general", icon: "sliders", keywords: "general send enter notifications language" },
+  { id: "general", icon: "sliders", keywords: "general send enter notifications team_solo language" },
   { id: "appearance", icon: "palette", keywords: "theme wallpaper color dark light" },
-  { id: "personalization", icon: "sparkles", keywords: "prompt memory stream fade" },
+  { id: "personalization", icon: "sparkles", keywords: "prompt memory density compact stream fade" },
   { id: "providers", icon: "boxes", keywords: "claude codex models subagent" },
-  { id: "usage", icon: "chart-column", keywords: "quota subscription history" },
+  { id: "usage", icon: "chart-column", keywords: "quota subscription history operator_usage chart" },
   { id: "shortcuts", icon: "keyboard", keywords: "keymap hotkeys" },
-  { id: "remote-control", icon: "monitor-smartphone", keywords: "ssh host remote" },
+  { id: "remote-control", icon: "monitor-smartphone", keywords: "ssh host remote pubkey update" },
   { id: "builtin-tools", icon: "wrench", keywords: "mcp builtin ssh helper" },
   { id: "language", icon: "languages", keywords: "zh en locale" },
   { id: "account", icon: "circle-user", keywords: "profile control plane node logout" },
-  { id: "about", icon: "info", keywords: "version runtime nsh" },
+  { id: "about", icon: "info", keywords: "version runtime nsh diagnostics transcript personal_stat" },
 ];
 
-/** Full-page 2-column Beatrice SettingsView (260px left nav + search + centered right content). */
+/** Full-page 2-column SettingsView (260px left nav + deep section search + centered right content). */
 export function SettingsView() {
   const tokens = () => activeTheme().tokens;
   const searchQuery = signal("");
 
+  const sectionHits = () => searchSettingsSections(searchQuery());
+
   const filteredTabs = () => {
     const q = searchQuery().trim().toLowerCase();
     if (!q) return SETTINGS_TABS;
+    const hitTabs = new Set(sectionHits().map((s) => s.tab));
     return SETTINGS_TABS.filter(
       (item) =>
+        hitTabs.has(item.id) ||
         tr(`settings.tab.${item.id}`).toLowerCase().includes(q) ||
         item.keywords.includes(q) ||
         item.id.includes(q),
@@ -122,6 +130,51 @@ export function SettingsView() {
           </View>
         </View>
 
+        <If when={sectionHits().length > 0}>
+          <View testID="settings-deep-search-results" style={{ gap: 4 }}>
+            <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
+              {tr("settings.deepSearchHits")}
+            </Text>
+            <Each of={sectionHits().slice(0, 5)} key={(s) => s.id}>
+              {(sec) => (
+                <Button
+                  testID={`settings-search-hit-${sec().id}`}
+                  onPress={() => {
+                    highlightedSettingsSection.set(sec().id);
+                    openSettingsAt(sec().tab);
+                  }}
+                  hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().borderSubtle,
+                    backgroundColor: tokens().surfaceCard,
+                    alignItems: "flex-start",
+                    gap: 1,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "600",
+                      color: tokens().textPrimary,
+                      numberOfLines: 1,
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {currentLocale() === "zh-CN" ? sec().titleZh : sec().titleEn}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+                    {tr(`settings.tab.${sec().tab}`)}
+                  </Text>
+                </Button>
+              )}
+            </Each>
+          </View>
+        </If>
+
         <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ gap: 3 }}>
           <Each of={filteredTabs()} key={(item) => item.id}>
             {(item) => {
@@ -129,7 +182,10 @@ export function SettingsView() {
               return (
                 <Button
                   testID={`settings-tab-${item().id}`}
-                  onPress={() => openSettingsAt(item().id)}
+                  onPress={() => {
+                    highlightedSettingsSection.set(null);
+                    openSettingsAt(item().id);
+                  }}
                   hoverStyle={
                     selected() ? undefined : { backgroundColor: tokens().sidebarItemHover }
                   }

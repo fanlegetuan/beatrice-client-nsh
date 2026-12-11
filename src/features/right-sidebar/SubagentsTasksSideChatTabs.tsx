@@ -1,0 +1,431 @@
+import { Scroll, Text, View, signal } from "nsh";
+import { Button, Input } from "nsh/base";
+import { Icon } from "../../components/Icon";
+import { tr } from "../../i18n";
+import {
+  activeSession,
+  activeWorkspace,
+  connectionMode,
+  credentials,
+  refreshCurrentCredentials,
+} from "../../state/appStore";
+import { subagentModel, updateSubagentModelAction } from "../../state/m3Store";
+import {
+  clearSideChat,
+  sendSideChatQuestion,
+  sideChatBusy,
+  sideChatByWorkspace,
+  spawnDemoBackgroundTask,
+  stopBackgroundTask,
+  subagentRuns,
+  toggleSubagentRunExpanded,
+  visibleBackgroundTasks,
+} from "../../state/rightSidebarExtrasStore";
+import { activeTheme } from "../../theme/themeStore";
+
+const SUBAGENT_MODELS = ["claude-sonnet-4-6", "claude-haiku-4-5", "gpt-5.4"] as const;
+
+/** Right Sidebar Subagents tab showing Claude/Codex subagent runs and default model picker. */
+export function SubagentsTab() {
+  const tokens = () => activeTheme().tokens;
+
+  return (
+    <View testID="right-sidebar-subagents" style={{ flex: 1, minHeight: 0, gap: 10 }}>
+      <View
+        style={{
+          padding: 10,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: tokens().borderSubtle,
+          backgroundColor: tokens().surfaceCard,
+          gap: 6,
+        }}
+      >
+        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+          {tr("settings.subagentModelLabel")}
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          <Each of={SUBAGENT_MODELS} key={(m) => m}>
+            {(modelId) => {
+              const active = () => subagentModel() === modelId();
+              return (
+                <Button
+                  testID={`rsb-subagent-model-${modelId()}`}
+                  onPress={() => {
+                    void updateSubagentModelAction(
+                      connectionMode(),
+                      credentials(),
+                      modelId(),
+                      refreshCurrentCredentials,
+                    );
+                  }}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: active() ? tokens().accentBg : tokens().borderSubtle,
+                    backgroundColor: active() ? tokens().accentSoft : tokens().surfaceElevated,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: active() ? "600" : "400", color: tokens().textPrimary }}>
+                    {modelId()}
+                  </Text>
+                </Button>
+              );
+            }}
+          </Each>
+        </View>
+      </View>
+
+      <Scroll style={{ flex: 1, minHeight: 0 }}>
+        <View style={{ gap: 8 }}>
+          <Each of={subagentRuns()} key={(r) => r.id}>
+            {(run) => {
+              const statusColor = () =>
+                run().status === "running"
+                  ? tokens().info
+                  : run().status === "failed"
+                    ? tokens().destructive
+                    : tokens().success;
+              return (
+                <View
+                  testID={`rsb-subagent-${run().id}`}
+                  style={{
+                    padding: 10,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().borderSubtle,
+                    backgroundColor: tokens().surfaceCard,
+                    gap: 6,
+                  }}
+                >
+                  <Button
+                    testID={`rsb-subagent-toggle-${run().id}`}
+                    onPress={() => toggleSubagentRunExpanded(run().id)}
+                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}
+                  >
+                    <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Icon name="bot" size={13} color={tokens().accentBg} />
+                      <Text
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: 12,
+                          fontWeight: "600",
+                          color: tokens().textPrimary,
+                          numberOfLines: 1,
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {run().name}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                      <Text style={{ fontSize: 10, fontWeight: "600", color: statusColor() }}>
+                        {run().status}
+                      </Text>
+                      <Icon
+                        name={run().expanded ? "chevron-down" : "chevron-right"}
+                        size={12}
+                        color={tokens().textTertiary}
+                      />
+                    </View>
+                  </Button>
+                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                    {`${run().engine} · ${run().model} · ${run().startedAt}`}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().summary}</Text>
+                  <If when={Boolean(run().expanded)}>
+                    <View
+                      style={{
+                        padding: 8,
+                        borderRadius: 6,
+                        backgroundColor: tokens().surfaceElevated,
+                        borderWidth: 1,
+                        borderColor: tokens().borderSubtle,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{run().output}</Text>
+                    </View>
+                  </If>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+      </Scroll>
+    </View>
+  );
+}
+
+/** Right Sidebar Background Tasks tab — strictly excludes `kind === "agent"` rows per AWB-隐藏清单.md. */
+export function BackgroundTasksTab() {
+  const tokens = () => activeTheme().tokens;
+  const tasks = () => visibleBackgroundTasks();
+
+  return (
+    <View testID="right-sidebar-tasks" style={{ flex: 1, minHeight: 0, gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+          {`${tr("rsb.tasks.heading")} (${tasks().length})`}
+        </Text>
+        <Button
+          testID="rsb-tasks-run-demo-btn"
+          onPress={() => {
+            spawnDemoBackgroundTask();
+          }}
+          style={{
+            paddingHorizontal: 9,
+            paddingVertical: 4,
+            borderRadius: 6,
+            backgroundColor: tokens().accentBg,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
+          }}
+        >
+          <Icon name="play" size={11} color={tokens().accentFg} />
+          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+            {tr("rsb.tasks.runDemo")}
+          </Text>
+        </Button>
+      </View>
+
+      <Scroll style={{ flex: 1, minHeight: 0 }}>
+        <View style={{ gap: 8 }}>
+          <If when={tasks().length === 0}>
+            <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("rsb.tasks.empty")}</Text>
+          </If>
+          <Each of={tasks()} key={(t) => t.id}>
+            {(task) => {
+              const badgeColor = () =>
+                task().status === "running"
+                  ? tokens().info
+                  : task().status === "stopped"
+                    ? tokens().warning
+                    : tokens().success;
+              return (
+                <View
+                  testID={`rsb-task-card-${task().id}`}
+                  style={{
+                    padding: 10,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().borderSubtle,
+                    backgroundColor: tokens().surfaceCard,
+                    gap: 6,
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                    <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Icon
+                        name={task().kind === "workflow" ? "layers" : "terminal"}
+                        size={13}
+                        color={tokens().textSecondary}
+                      />
+                      <Text
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: 12,
+                          fontWeight: "600",
+                          color: tokens().textPrimary,
+                          numberOfLines: 1,
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {task().title}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 10, fontWeight: "600", color: badgeColor() }}>
+                      {task().status}
+                    </Text>
+                  </View>
+
+                  <If when={Boolean(task().command)}>
+                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                      {`${task().kind} · ${task().command} · ${task().startedAt}`}
+                    </Text>
+                  </If>
+
+                  <If when={Boolean(task().output)}>
+                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                      {task().output}
+                    </Text>
+                  </If>
+
+                  <If when={task().status === "running"}>
+                    <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+                      <Button
+                        testID={`rsb-task-stop-${task().id}`}
+                        onPress={() => stopBackgroundTask(task().id)}
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                          borderRadius: 6,
+                          borderWidth: 1,
+                          borderColor: tokens().destructive,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <Icon name="square" size={10} color={tokens().destructive} />
+                        <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().destructive }}>
+                          {tr("solo.stop")}
+                        </Text>
+                      </Button>
+                    </View>
+                  </If>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+      </Scroll>
+    </View>
+  );
+}
+
+/** Right Sidebar Side Chat tab calling `model_oneshot` RPC (isolated from the main conversation thread). */
+export function SideChatTab() {
+  const tokens = () => activeTheme().tokens;
+  const draft = signal("");
+  const wsKey = () => activeWorkspace()?.rootUri ?? "awb://default";
+  const entries = () => sideChatByWorkspace()[wsKey()] ?? [];
+
+  async function handleSend(): Promise<void> {
+    const text = draft().trim();
+    if (!text) return;
+    draft.set("");
+    await sendSideChatQuestion(wsKey(), text, {
+      mode: connectionMode(),
+      creds: credentials(),
+      engine: activeSession()?.engine ?? "claude-code",
+      model: activeSession()?.model,
+      refreshToken: refreshCurrentCredentials,
+    });
+  }
+
+  return (
+    <View testID="right-sidebar-sidechat" style={{ flex: 1, minHeight: 0, gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            style={{
+              fontSize: 11,
+              fontWeight: "600",
+              color: tokens().textSecondary,
+              numberOfLines: 1,
+              textOverflow: "ellipsis",
+            }}
+          >
+            {`${tr("rsb.tab.sidechat")} · ${activeWorkspace()?.name ?? "default"}`}
+          </Text>
+        </View>
+        <If when={entries().length > 0}>
+          <Button
+            testID="sidechat-clear-btn"
+            onPress={() => clearSideChat(wsKey())}
+            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
+          >
+            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("rsb.sidechat.clear")}</Text>
+          </Button>
+        </If>
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Input
+            testID="sidechat-input"
+            value={draft()}
+            placeholder={tr("rsb.sidechat.placeholder")}
+            onChange={({ value }) => draft.set(value)}
+            onSubmit={() => {
+              void handleSend();
+            }}
+            style={{
+              paddingHorizontal: 9,
+              paddingVertical: 6,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: tokens().chatInputBorder,
+              backgroundColor: tokens().chatInputBg,
+              fontSize: 12,
+              color: tokens().textPrimary,
+              placeholderColor: tokens().textTertiary,
+              caretColor: tokens().accentBg,
+            }}
+          />
+        </View>
+        <Button
+          testID="sidechat-send-btn"
+          disabled={sideChatBusy()}
+          onPress={() => {
+            void handleSend();
+          }}
+          style={{
+            height: 30,
+            paddingHorizontal: 10,
+            borderRadius: 8,
+            backgroundColor: tokens().accentBg,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+            {tr("solo.send")}
+          </Text>
+        </Button>
+      </View>
+
+      <Scroll style={{ flex: 1, minHeight: 0 }}>
+        <View style={{ gap: 8 }}>
+          <If when={entries().length === 0}>
+            <View
+              style={{
+                padding: 12,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: tokens().borderSubtle,
+                backgroundColor: tokens().surfaceCard,
+                gap: 4,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                {tr("rsb.sidechat.emptyTitle")}
+              </Text>
+              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                {tr("rsb.sidechat.emptyDesc")}
+              </Text>
+            </View>
+          </If>
+          <Each of={entries()} key={(m) => m.id}>
+            {(msg) => (
+              <View
+                testID={`sidechat-msg-${msg().role}`}
+                style={{
+                  padding: 10,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: msg().role === "user" ? tokens().accentBg : tokens().borderSubtle,
+                  backgroundColor: msg().role === "user" ? tokens().accentSoft : tokens().surfaceCard,
+                  gap: 4,
+                }}
+              >
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textSecondary }}>
+                    {msg().role === "user" ? tr("rsb.sidechat.you") : tr("app.title")}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{msg().createdAt}</Text>
+                </View>
+                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{msg().content}</Text>
+              </View>
+            )}
+          </Each>
+        </View>
+      </Scroll>
+    </View>
+  );
+}

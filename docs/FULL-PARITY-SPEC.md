@@ -24,50 +24,50 @@
 | 任务标签（12 色板 / 会话点标 / 跨项目交集筛选） | `[DONE]` | `taskTagsStore.ts`, `TaskTagComponents.tsx` | - |
 | 页内查找（`Mod+F` / 大小写 / 上下步进 / 徽标清理） | `[DONE]` | `findInPageStore.ts`, `FindInPageBar.tsx` | - |
 | 工作区 `.zip` / 多文件导入（名规范化与重名分配） | `[DONE]` | `sanitizeWorkspaceName`, `allocateUniqueWorkspaceName`, `importFilesIntoNewWorkspace` | - |
-| 浮动输入框（`/` 与 `@` 面板、附件上传、worktree 分支） | `[PARTIAL]` | 缺实时运行中 Token/速率浮层（`RunningTokenCount`）；待加中断恢复与团队协同开关 | Wave A / D |
-| 工作区删除确认 | `[MISSING]` | 后端已有 `deleteNodeWorkspace` (`workspace_delete`)，侧栏工作区行缺删除入口与 `ConfirmDialog` | Wave A |
-| 中断任务恢复提示（Interrupted Tasks Resume） | `[MISSING]` | Node RPC `session_interrupted_resume_candidates` 与一键恢复列表未接 UI | Wave A |
-| 全局命令面板与跨模式检索（`Mod+K`） | `[MISSING]` | 搜索工作区/会话/标签/Team 实体/快捷命令的全局浮层未建 | Wave A |
-| 从当前会话提炼 Skill（Learn / Skill Extraction） | `[MISSING]` | 从对话提取 `SKILL.md` 草稿并调用 `installSkillAction` 安装 | Wave A |
-| Solo 内置 `team_solo` 协同附加开关 | `[MISSING]` | Node RPC `team_solo_attach` / `team_solo_detach` 未接入设置或工作区选项 | Wave D |
+| 浮动输入框（`/` 与 `@` 面板、附件上传、worktree 分支） | `[DONE]` | `BeatriceComposer.tsx`, `SoloWorkspace.tsx`（含运行中 Token/速率胶囊、中断恢复提示、`team_solo` 协同开关） | Wave A / D |
+| 工作区删除确认 | `[DONE]` | `SoloSidebarContent.tsx` 接入 `deleteNodeWorkspace` (`workspace_delete`) 与 `ConfirmDialog` | Wave A |
+| 中断任务恢复提示（Interrupted Tasks Resume） | `[DONE]` | `nodeM3Client.ts` (`session_interrupted_resume_candidates`) + `SoloWorkspace.tsx` 恢复/忽略提示条 | Wave A |
+| 全局命令面板与跨模式检索（`Mod+K`） | `[DONE]` | `commandPaletteStore.ts`, `CommandPalette.tsx`, `shortcuts.ts`（`mod+k` 与分级 `escape`）、`TeamSidebarContent.tsx` | Wave A |
+| 从当前会话提炼 Skill（Learn / Skill Extraction） | `[DONE]` | `LearnSkillModal.tsx`（会话菜单触发、kebab-case 规范化、生成 `SKILL.md` 并调用 `installSkillAction`） | Wave A |
+| Solo 内置 `team_solo` 协同附加开关 | `[DONE]` | `settingsWaveDStore.ts`, `SettingsGeneralPanels.tsx`, `nodeM3Client.ts` (`team_solo_attach`/`team_solo_detach`), `teamClient.ts` | Wave D |
 | 自动化任务（Automations）与个人 Plugin / Skill 管理 | `[DONE]` | `AutomationsView.tsx`, `PluginsSkillsView.tsx`（含 Codex 页签与 `ssh://` 门禁） | - |
 
 ### 2. 右侧栏（Right Sidebar）
 | 页签 / 能力 | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
 | Terminal (`terminal`) | `[DONE]` | Real `/term` & `/ssh-term` + Demo PTY + UTF-8 分帧重组 | - |
-| Review Diff (`diff`) | `[PARTIAL]` | 已有 `review_evidence` staged/unstaged Diff；缺 `git_status` 文件树与 `git_exec` 分支切换弹窗（`awb://` 限定） | Wave A |
-| Workspace Files (`files`) | `[PARTIAL]` | 已有目录树与预览/上传/mkdir/解压；缺 `fs_grep` 内容检索、`fs_rename` 重命名、路径删除 (`fs_delete`) 与 `/fs/download` 下载 | Wave A |
-| Savepoints (`savepoints`) | `[PARTIAL]` | 已有捕获与恢复；缺预览变更清单（`savepoint_changed_paths` -> `RewindPreviewDialog`）与删除快照 (`savepoint_delete`) | Wave A |
+| Review Diff (`diff`) | `[DONE]` | `DiffTab.tsx` 完整支持 `review_evidence` staged/unstaged Diff、`git_status` 文件树与 `git_exec` 分支切换弹窗（`awb://` 限定） | Wave A |
+| Workspace Files (`files`) | `[DONE]` | `FilesTab.tsx` 完整支持目录树、预览/上传/mkdir/解压、`fs_grep` 内容检索、`fs_rename`、`fs_delete` + `ConfirmDialog` 与 `/fs/download` 下载 | Wave A |
+| Savepoints (`savepoints`) | `[DONE]` | `SavepointsTab.tsx` 完整支持捕获/恢复、变更清单预览（`savepoint_changed_paths`）与删除快照（`savepoint_delete`） | Wave A |
 | WebView (`webview`) | `[DONE]` | URL 导航 + `hasOpenModal()` 隐藏保护 | - |
-| Subagents (`subagents`) | `[MISSING]` | 展示 Claude/Codex 子代理运行状态、输出与摘要，使用 `subagent_settings_*` | Wave A |
-| Background Tasks (`tasks`) | `[MISSING]` | 展示命令/Workflow 后台任务并支持停止；**必须过滤 `kind === "agent"`** | Wave A |
-| Side Chat (`sidechat`) | `[MISSING]` | 工作区快捷旁白问答，调用 `model_oneshot` RPC（不污染主会话） | Wave A |
-| 多页签栏自适应（8 页签不溢出） | `[MISSING]` | `RightSidebarPane.tsx` 需改成横向滚动 Tab 条（`<Scroll horizontal>`），适配 380px 宽度 | Wave A |
+| Subagents (`subagents`) | `[DONE]` | `rightSidebarExtrasStore.ts` + `SubagentsTasksSideChatTabs.tsx` 展示子代理状态与 `subagent_settings_*` 同步 | Wave A |
+| Background Tasks (`tasks`) | `[DONE]` | `SubagentsTasksSideChatTabs.tsx` + `visibleBackgroundTasks`（严格过滤 `kind === "agent"`） | Wave A |
+| Side Chat (`sidechat`) | `[DONE]` | `SubagentsTasksSideChatTabs.tsx` 接入 `model_oneshot` RPC（不污染主会话） | Wave A |
+| 多页签栏自适应（8 页签不溢出） | `[DONE]` | `RightSidebarPane.tsx` 横向 `<Scroll horizontal>` Tab 条适配 380px 窄宽 | Wave A |
 
 ### 3. Team 多人协作模式
 | 能力域 | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
-| ModeSwitcher + 多空间切换 + SSE `display:changed` | `[PARTIAL]` | 支持切换空间与 `spaceCatalog` ID 解析；**缺「新建团队空间」入口**（`POST /team/v1/spaces`）与置顶空间 `PUT /team/v1/spaces/{id}/pin` | Wave B |
+| ModeSwitcher + 多空间切换 + SSE `display:changed` | `[DONE]` | `ModeSwitcher.tsx` 补齐置顶空间（`PUT /team/v1/spaces/{id}/pin`）与新建团队空间弹窗（`POST /team/v1/spaces`） | Wave B |
 | Inbox（收件箱：全部 / 未读 / 归档 / 已读） | `[DONE]` | `TeamWorkspace.tsx`, `markTeamInboxRead`, `archiveTeamInboxItem` | - |
-| My Issues（我的任务）& Issues 多视图（看板/列表/表格/泳道） | `[PARTIAL]` | 支持新建与基础筛选；缺批量操作（`batch` / `batch-delete`）、Issue 标签增删（`issues/{id}/labels`）、自定义属性、Quick Action 执行 | Wave C |
-| Issue Detail（属性、子任务、交接、评论 `@`/`/`、时间线、Runs） | `[PARTIAL]` | 缺创建子任务、Issue Wakeups 定时唤醒 CRUD、PR 关联（`issues/{id}/pull-requests`，不含 SVN）、Meta 键值编辑 | Wave C |
-| Goals / Projects / Autopilots 列表与创建 | `[PARTIAL]` | 已可创建与列表；缺详情抽屉（Goal pause/reopen/cancel/comment、Project 成员管理/progress/activity、Autopilot run 历史/stop/replay/cron-preview/webhook trigger） | Wave C |
-| Digital Employees / Squads / Skills 目录 | `[PARTIAL]` | 已有展示与 1:1 聊天；**缺新建数字员工表单**、员工详情管理（环境变量 `/env`、专属 SSH `/ssh-hosts`、MCP 分配 `/mcp-servers`、归档/恢复/复制）、Squad 成员增删与 Skill 文件/版本查看 | Wave B / C |
-| Team 空间设置（`settings` 路由） | `[MISSING]` | `TeamSidebarContent` `FOOTER_NAV` 缺 `settings`，需完整迁移：General（改名/slug/前缀/邀请链接）、Members、Labels CRUD、Workflows & Statuses、Quick Actions CRUD、MCP Servers 库 | Wave B |
-| Team 模板市场与预览安装（`templates`） | `[MISSING]` | `GET /team/v1/templates`, `/preview`, `/install`, `/undo` | Wave C |
-| Team 用量总览（`usage`） | `[PARTIAL]` | 已有列表展示，可按 `usage/employee-run-counts` 与多维度聚合补全趋势卡片 | Wave D |
+| My Issues（我的任务）& Issues 多视图（看板/列表/表格/泳道） | `[DONE]` | `IssuesBoardView.tsx`, `teamWaveCStore.ts`（含 `swimlanes` 泳道视图、多选批量修改/删除、Issue 标签增删、Meta、Quick Action 执行） | Wave C |
+| Issue Detail（属性、子任务、交接、评论 `@`/`/`、时间线、Runs） | `[DONE]` | `IssueDetailPane.tsx` 补齐子任务创建（`parent_issue_id`）、Wakeups 定时唤醒 CRUD、PR 关联（零 SVN）与 Custom Meta 键值编辑 | Wave C |
+| Goals / Projects / Autopilots 列表与创建 | `[DONE]` | `TeamGoalsProjectsView.tsx`, `TeamAutopilotsUsageView.tsx`（含 Goal 详情/runs/reopen/cancel/评论、Project 进度/成员/动态零 SVN、Autopilot 详情/runs/stop/replay/cron-preview/webhook） | Wave C |
+| Digital Employees / Squads / Skills 目录 | `[DONE]` | `TeamAiDirectoryView.tsx`（新建数字员工表单、详情 `/env` `/ssh-hosts` `/mcp-servers` 与归档/恢复/复制；Squad 成员增删与复制；Skill 文件与版本回滚） | Wave B / C |
+| Team 空间设置（`settings` 路由） | `[DONE]` | `TeamSpaceSettingsView.tsx`, `teamSpaceSettingsStore.ts`, `TeamSidebarContent.tsx` `FOOTER_NAV`（`general` / `members` / `labels` / `workflows` / `quick-actions` / `mcp` 6 子页签） | Wave B |
+| Team 模板市场与预览安装（`templates`） | `[DONE]` | `TeamTemplatesView.tsx`, `teamWaveCStore.ts`（`GET /team/v1/templates`, `/preview`, `/install`, `/undo`） | Wave C |
+| Team 用量总览（`usage`） | `[DONE]` | `TeamAutopilotsUsageView.tsx` 接入 `usage/employee-run-counts` 30 天执行趋势柱条与汇总列表 | Wave D |
 
 ### 4. 全局设置与本地工具（11 个 AWB Tab）
 | 设置 Tab | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
-| `general` / `appearance` / `language` / `account` / `builtin-tools` / `shortcuts` | `[DONE]` | 仅随 Wave A-D 增量补充新快捷键说明；禁止加入排除项 | - |
-| 个人设置搜索（`SettingsView.tsx`） | `[PARTIAL]` | 目前主要按 Tab 标题搜，需补齐跨分区关键词索引（且排除 `AWB-隐藏清单` 中藏掉的分区） | Wave D |
-| `personalization`（个性化：Prompt、Memory、流式过渡） | `[PARTIAL]` | 需接线 `memory` RPC 读取/编辑/清理，以及 `ChatLayoutSettings` 气泡/紧凑密度开关 | Wave D |
+| `general` / `appearance` / `language` / `account` / `builtin-tools` / `shortcuts` | `[DONE]` | `SettingsGeneralPanels.tsx`, `SettingsAdvancedPanels.tsx`（已含 `Mod+K` 快捷键、`team_solo` 开关；零排除项） | Wave A / D |
+| 个人设置搜索（`SettingsView.tsx`） | `[DONE]` | `settingsWaveDStore.ts` (`SETTINGS_SEARCH_SECTIONS`, `searchSettingsSections`) 覆盖 11 个可见 Tab 跨分区关键词深搜与跳转高亮（严格排除 AWB 隐藏项） | Wave D |
+| `personalization`（个性化：Prompt、Memory、流式过渡） | `[DONE]` | `SettingsGeneralPanels.tsx`, `SoloMessageStream.tsx` 接入 `memory` RPC 读取/编辑/清除与持久化对话密度切换（`comfortable`/`compact`） | Wave D |
 | `providers`（模型目录 + Subagent 模型） | `[DONE]` | 只读 Server Catalog 与 `subagent_settings_*` | - |
-| `usage`（额度与订阅时间窗） | `[PARTIAL]` | 已有汇总与窗口，补齐 `operator_usage` 明细记录过滤与可视化分布条 | Wave D |
-| `remote-control`（Server SSH 主机管理） | `[PARTIAL]` | 已有增删与测试；补 `ssh_host_update` 编辑与公钥/密钥配置指引（不读本机 `~/.ssh`） | Wave D |
-| `about`（版本与脱敏诊断 JSON 复制 / `client_log_upload`） | `[DONE]` | `diagnosticsStore.ts`, `SettingsAdvancedPanels.tsx` | - |
+| `usage`（额度与订阅时间窗） | `[DONE]` | `SettingsAdvancedPanels.tsx` 接入 `operator_usage` 引擎筛选与分组模型分布柱条 | Wave D |
+| `remote-control`（Server SSH 主机管理） | `[DONE]` | `SettingsAdvancedPanels.tsx` 补齐 `ssh_host_update` 内联编辑与 Server 托管密钥配置指引（严格不读本机 `~/.ssh`） | Wave D |
+| `about`（版本、存储统计、转录检查与诊断上报） | `[DONE]` | `diagnosticsStore.ts`, `SettingsAdvancedPanels.tsx`（含 200 条脱敏日志上报、`personal_stat` 存储统计与只读 `transcript_list`/`transcript_read` 检查器） | Wave D |
 
 ### 5. 明确排除与延后清单（红线）
 - `[EXCLUDED]`（来自 `AWB-隐藏清单.md` & `ADR-0039`，**严禁迁移**）：
@@ -145,7 +145,7 @@
   - `PUT /team/v1/spaces/{space_id}/pin` -> `{ pinned: boolean }`
   - `GET /team/v1/spaces/{space_id}/members`, `GET /team/v1/spaces/{space_id}/candidates?q=`, `POST /team/v1/spaces/{space_id}/members`, `PATCH/DELETE`
 - **数字员工 (`employees.py`)**：
-  - `POST /team/v1/spaces/{space_id}/employees` -> `{ name, engine: "claude-code" | "codex", model, description?, instructions?, effort?, access?: "private" | "space" | "members" }`（**`name` 与 `model` 必填**，注意不是 `display_name`/`role`）
+  - `POST /team/v1/spaces/{space_id}/employees` -> `{ name, engine: "claude" | "codex", model, description?, instructions?, effort?, access?: "private" | "space" | "members" }`（**`name` 与 `model` 必填**；客户端内部使用 `"claude-code" | "codex"`，由 `teamClient.ts` 的 `toTeamEmployeeWireEngine` / `fromTeamEmployeeWireEngine` 与服务端线缆值 `"claude" | "codex"` 双向映射）
   - `PATCH /team/v1/employees/{employee_id}`, `POST .../archive`, `POST .../restore`, `POST .../copy`, `GET/PUT .../env`, `GET/POST/PUT/DELETE .../ssh-hosts`
 - **标签、状态与工作流 (`issues.py`, `workflows.py`)**：
   - `POST /team/v1/spaces/{space_id}/labels` -> `{ name, color (#rrggbb), description?, resource_type?: "issue" | "skill" }`

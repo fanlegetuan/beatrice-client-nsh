@@ -3,6 +3,7 @@ import { Button } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
 import { tr } from "../../i18n";
 import { activeTeamNav, openIssue, sseState, teamInbox } from "../../state/appStore";
+import { openCommandPalette } from "../../state/commandPaletteStore";
 import { pinnedTeamItems } from "../../state/teamStore";
 import { activeTheme } from "../../theme/themeStore";
 import type { TeamNavPage } from "../../transport/types";
@@ -24,10 +25,12 @@ const AI_TEAM_NAV: ReadonlyArray<{ page: TeamNavPage; icon: IconName }> = [
   { page: "employees", icon: "bot" },
   { page: "squads", icon: "users" },
   { page: "skills", icon: "book-open" },
+  { page: "templates", icon: "layout-grid" },
 ];
 
 const FOOTER_NAV: ReadonlyArray<{ page: TeamNavPage; icon: IconName }> = [
   { page: "usage", icon: "bar-chart-3" },
+  { page: "settings", icon: "settings" },
 ];
 
 /** Team mode left sidebar navigation inside SidebarShell, aligned with Multica / TeamLayout. */
@@ -115,7 +118,42 @@ export function TeamSidebarContent() {
 
   return (
     <View testID="team-left-sidebar" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-      <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+      <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 4 }}>
+        <Button
+          testID="team-search-btn"
+          onPress={() => openCommandPalette()}
+          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          style={{
+            height: 30,
+            paddingHorizontal: 10,
+            borderRadius: 15,
+            borderWidth: 1,
+            borderColor: tokens().borderSubtle,
+            backgroundColor: tokens().surfaceCard,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 6,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1, minWidth: 0 }}>
+            <Icon name="search" size={13} color={tokens().textTertiary} />
+            <Text
+              style={{
+                flex: 1,
+                minWidth: 0,
+                fontSize: 12,
+                color: tokens().textTertiary,
+                numberOfLines: 1,
+                textOverflow: "ellipsis",
+              }}
+            >
+              {tr("cmdPalette.quickJump")}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>⌘K</Text>
+        </Button>
+
         <Button
           testID="team-sidebar-new-issue-btn"
           onPress={() => activeTeamNav.set("issues")}
@@ -208,10 +246,20 @@ export function TeamSidebarContent() {
           </Text>
           {renderNavList(AI_TEAM_NAV)}
         </View>
+      </Scroll>
 
-        <View style={{ gap: 2 }}>{renderNavList(FOOTER_NAV)}</View>
-
-        <View style={{ paddingHorizontal: 10, paddingTop: 2 }}>
+      <View
+        style={{
+          paddingHorizontal: 12,
+          paddingTop: 8,
+          paddingBottom: 6,
+          borderTopWidth: 1,
+          borderColor: tokens().borderSubtle,
+          gap: 2,
+        }}
+      >
+        {renderNavList(FOOTER_NAV)}
+        <View style={{ paddingHorizontal: 10, paddingTop: 4 }}>
           <Text
             testID="team-sse-badge"
             style={{
@@ -222,7 +270,7 @@ export function TeamSidebarContent() {
             {sseLabel()}
           </Text>
         </View>
-      </Scroll>
+      </View>
     </View>
   );
 }

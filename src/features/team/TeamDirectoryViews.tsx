@@ -5,8 +5,9 @@ import { activeTheme } from "../../theme/themeStore";
 import { TeamAiDirectoryView } from "./TeamAiDirectoryView";
 import { TeamAutopilotsUsageView } from "./TeamAutopilotsUsageView";
 import { TeamGoalsProjectsView } from "./TeamGoalsProjectsView";
+import { TeamTemplatesView } from "./TeamTemplatesView";
 
-/** Router view for Team secondary routes (goals, projects, autopilots, usage, employees, squads, skills). */
+/** Router view for Team secondary routes (goals, projects, autopilots, usage, employees, squads, skills, templates). */
 export function TeamDirectoryViews() {
   const tokens = () => activeTheme().tokens;
 
@@ -55,6 +56,10 @@ export function TeamDirectoryViews() {
           }
         >
           <TeamAiDirectoryView cardStyle={cardStyle} inputStyle={inputStyle} />
+        </If>
+
+        <If when={activeTeamNav() === "templates"}>
+          <TeamTemplatesView cardStyle={cardStyle} />
         </If>
       </View>
     </Scroll>

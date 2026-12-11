@@ -2,7 +2,15 @@ export type AppMode = "solo" | "team";
 export type ConnectionMode = "real" | "demo";
 export type AgentEngine = "claude-code" | "codex";
 export type PermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
-export type RightSidebarTab = "terminal" | "diff" | "files" | "savepoints" | "webview";
+export type RightSidebarTab =
+  | "terminal"
+  | "diff"
+  | "files"
+  | "savepoints"
+  | "webview"
+  | "subagents"
+  | "tasks"
+  | "sidechat";
 export type SoloViewMode = "chat" | "automations" | "plugins";
 export type TeamNavPage =
   | "inbox"
@@ -15,7 +23,9 @@ export type TeamNavPage =
   | "employees"
   | "squads"
   | "skills"
-  | "usage";
+  | "templates"
+  | "usage"
+  | "settings";
 
 export type AwbSignedOutReason = "expired" | "account-unavailable" | "session-revoked";
 
@@ -250,6 +260,8 @@ export interface TeamSpaceItem {
   slug: string;
   role: string;
   issue_prefix: string;
+  description?: string;
+  pinned?: boolean;
   unread_count?: number;
 }
 
@@ -270,15 +282,20 @@ export interface TeamSquadEntry {
 
 export interface TeamStatusEntry {
   id: string;
+  key?: string;
   name: string;
-  category?: string;
+  category?: "unstarted" | "started" | "done" | "closed" | string;
   color?: string;
+  is_system?: boolean;
+  position?: number;
 }
 
 export interface TeamLabelEntry {
   id: string;
   name: string;
   color?: string;
+  description?: string;
+  resource_type?: "issue" | "skill";
 }
 
 export interface TeamProjectEntry {
@@ -321,11 +338,14 @@ export interface TeamIssueDetail {
   assignee_id?: string;
   assignee_type?: "member" | "employee" | "squad";
   assignee_name: string;
+  parent_issue_id?: string | null;
+  label_ids?: string[];
+  meta?: Record<string, string>;
   updated_at: string;
   comments: TeamCommentEntry[];
 }
 
-export type TeamIssueViewMode = "board" | "list" | "table";
+export type TeamIssueViewMode = "board" | "list" | "table" | "swimlanes";
 
 export interface TeamIssueSummary {
   id: string;
@@ -339,6 +359,8 @@ export interface TeamIssueSummary {
   assignee_type?: "member" | "employee" | "squad";
   assignee_name: string;
   project_id?: string;
+  parent_issue_id?: string | null;
+  label_ids?: string[];
   updated_at: string;
 }
 
@@ -377,6 +399,11 @@ export interface TeamEmployeeDetail {
   model: string;
   role: string;
   status: "online" | "busy" | "idle" | "archived";
+  description?: string;
+  instructions?: string;
+  effort?: string;
+  access?: "private" | "space" | "members";
+  archived_at?: string | null;
 }
 
 export interface TeamSquadDetail {
@@ -401,6 +428,8 @@ export interface TeamChatSession {
   employee_name: string;
   title: string;
   unread_count: number;
+  pinned?: boolean;
+  archived?: boolean;
   updated_at: string;
 }
 
@@ -411,4 +440,158 @@ export interface TeamChatMessage {
   author_name: string;
   content: string;
   created_at: string;
+}
+
+export interface TeamSpaceMember {
+  user_id: string;
+  username: string;
+  display_name: string;
+  role: "owner" | "admin" | "member";
+  kind?: "human" | "ai";
+}
+
+export interface TeamWorkflowItem {
+  id: string;
+  space_id: string;
+  name: string;
+  description: string;
+  is_default?: boolean;
+  steps: Array<{ status_key: string; handler_type?: string }>;
+}
+
+export type QuickActionVisibility = "private" | "public";
+export type QuickActionTargetType = "" | "employee" | "squad";
+
+export interface TeamQuickActionItem {
+  id: string;
+  space_id: string;
+  name: string;
+  description: string;
+  visibility: QuickActionVisibility;
+  target_type: QuickActionTargetType;
+  target_id: string;
+  target_name?: string;
+  prompt: string;
+  status?: "active" | "archived";
+}
+
+export interface TeamMcpServerItem {
+  id: string;
+  space_id: string;
+  name: string;
+  transport: string;
+  config?: Record<string, unknown>;
+  enabled?: boolean;
+  employee_count?: number;
+}
+
+export interface TeamIssueWakeup {
+  id: string;
+  issue_id: string;
+  schedule: string;
+  instruction: string;
+  enabled: boolean;
+}
+
+export interface TeamIssuePullRequest {
+  id: string;
+  title: string;
+  url: string;
+  state: "open" | "merged" | "closed" | string;
+}
+
+export interface TeamGoalRun {
+  id: string;
+  status: string;
+  summary: string;
+  created_at: string;
+}
+
+export interface TeamGoalComment {
+  id: string;
+  author_name: string;
+  content: string;
+  created_at: string;
+}
+
+export interface TeamProjectProgress {
+  total: number;
+  completed: number;
+  in_progress: number;
+  percent: number;
+}
+
+export interface TeamProjectActivity {
+  id: string;
+  actor_name: string;
+  summary: string;
+  created_at: string;
+}
+
+export interface TeamAutopilotRun {
+  id: string;
+  status: "running" | "succeeded" | "failed" | "stopped" | string;
+  started_at: string;
+  summary: string;
+}
+
+export interface TeamSkillFile {
+  path: string;
+  size: number;
+}
+
+export interface TeamSkillVersion {
+  version: number;
+  summary: string;
+  created_at: string;
+  content: string;
+}
+
+export interface TeamTemplateItem {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  employees_count: number;
+  skills_count: number;
+}
+
+export interface TeamTemplatePreview {
+  template_id: string;
+  items: Array<{ kind: string; name: string; conflict?: boolean }>;
+}
+
+export interface TeamTemplateInstallRecord {
+  id: string;
+  template_id: string;
+  template_name: string;
+  installed_at: string;
+  undone?: boolean;
+}
+
+export interface WorkspaceGrepMatch {
+  path: string;
+  line: number;
+  text: string;
+}
+
+export type GitStatusDecorationKind = "untracked" | "added" | "modified" | "deleted" | "renamed";
+
+export interface WorkspaceGitStatusFile {
+  path: string;
+  kind: GitStatusDecorationKind;
+}
+
+export interface WorkspaceGitStatusResult {
+  isGitRepo: boolean;
+  files: WorkspaceGitStatusFile[];
+  truncated: boolean;
+}
+
+export interface InterruptedResumeCandidate {
+  sessionId: string;
+  title: string;
+  workspaceName: string;
+  engine: AgentEngine;
+  updatedAt: string;
 }

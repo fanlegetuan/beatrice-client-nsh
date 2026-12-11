@@ -8,6 +8,7 @@ import {
   activeSession,
   activeWorkspace,
   captureActiveSavepoint,
+  deleteActiveSavepoint,
   previewActiveSavepoint,
   restoreActiveSavepoint,
 } from "../../state/appStore";
@@ -47,6 +48,18 @@ export function SavepointsTab() {
     if (!ok) return;
     await restoreActiveSavepoint(commit);
     showToast({ title: tr("toast.savepointRestored"), description: label || commit, tone: "warning" });
+  }
+
+  async function handleConfirmDelete(commit: string, label?: string | null): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("dialog.deleteSavepointTitle"),
+      description: `${label || commit} — ${tr("dialog.deleteSavepointDesc")}`,
+      destructive: true,
+    });
+    if (!ok) return;
+    await deleteActiveSavepoint(commit);
+    showToast({ title: tr("toast.savepointDeleted"), description: label || commit, tone: "info" });
   }
 
   return (
@@ -124,6 +137,56 @@ export function SavepointsTab() {
           </If>
         </View>
 
+        <If when={savepointPreview()}>
+          {(prev) => (
+            <View
+              testID="savepoint-preview-card"
+              style={{
+                padding: 10,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: tokens().info,
+                backgroundColor: tokens().surfaceCard,
+                gap: 6,
+              }}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().info }}>
+                  {`回退影响预览 (${prev().commit}): +${prev().diff.insertions} / -${prev().diff.deletions}`}
+                </Text>
+                <Button
+                  testID="savepoint-preview-close"
+                  onPress={() => savepointPreview.set(null)}
+                  style={{ padding: 2 }}
+                >
+                  <Icon name="x" size={11} color={tokens().textTertiary} />
+                </Button>
+              </View>
+              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                {prev().diff.paths.join(", ") || "无差异"}
+              </Text>
+              <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+                <Button
+                  testID="savepoint-preview-confirm-restore"
+                  onPress={() => {
+                    void handleConfirmRestore(prev().commit);
+                  }}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                    backgroundColor: tokens().accentBg,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                    {tr("rsb.savepointRestore")}
+                  </Text>
+                </Button>
+              </View>
+            </View>
+          )}
+        </If>
+
         <Scroll style={{ flex: 1, minHeight: 0 }}>
           <View style={{ gap: 8 }}>
             <Each of={list()} key={(sp) => sp.commit}>
@@ -147,7 +210,7 @@ export function SavepointsTab() {
                       {sp().created_at}
                     </Text>
                   </View>
-                  <View style={{ flexDirection: "row", gap: 6 }}>
+                  <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
                     <Button
                       testID={`savepoint-preview-${sp().commit}`}
                       onPress={() => {
@@ -182,35 +245,29 @@ export function SavepointsTab() {
                         {tr("rsb.savepointRestore")}
                       </Text>
                     </Button>
+                    <Button
+                      testID={`savepoint-delete-${sp().commit}`}
+                      onPress={() => {
+                        void handleConfirmDelete(sp().commit, sp().label);
+                      }}
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: tokens().borderSubtle,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Icon name="trash-2" size={11} color={tokens().destructive} />
+                    </Button>
                   </View>
                 </View>
               )}
             </Each>
           </View>
         </Scroll>
-
-        <If when={savepointPreview()}>
-          {(prev) => (
-            <View
-              testID="savepoint-preview-card"
-              style={{
-                padding: 10,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: tokens().info,
-                backgroundColor: tokens().surfaceCard,
-                gap: 4,
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().info }}>
-                {`回退影响预览 (${prev().commit}): +${prev().diff.insertions} / -${prev().diff.deletions}`}
-              </Text>
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                {prev().diff.paths.join(", ") || "无差异"}
-              </Text>
-            </View>
-          )}
-        </If>
       </If>
     </View>
   );
