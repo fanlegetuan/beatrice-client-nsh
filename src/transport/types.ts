@@ -1,7 +1,7 @@
 export type AppMode = "solo" | "team";
 export type ConnectionMode = "real" | "demo";
 export type AgentEngine = "claude-code" | "codex";
-export type PermissionMode = "default" | "acceptEdits" | "plan";
+export type PermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
 export type RightSidebarTab = "terminal" | "diff" | "files" | "webview";
 export type TeamNavPage =
   | "inbox"
@@ -28,6 +28,69 @@ export interface AwbSessionCredentials {
   nodeExpiresAt: number;
 }
 
+export interface ServerModelInfo {
+  id: string;
+  label: string;
+  engine: AgentEngine;
+  isDefault?: boolean;
+  supportsFastMode?: boolean;
+  effortLevels?: string[];
+  description?: string;
+}
+
+export interface AgentCapabilitiesSummary {
+  engine: AgentEngine;
+  availableModels: ServerModelInfo[];
+  defaultModel: string;
+  permissionModes: PermissionMode[];
+  hasFastMode: boolean;
+  effortLevels: string[];
+  authMode?: string;
+  error?: string | null;
+}
+
+export interface QuotaStatusInfo {
+  limit: number | null;
+  used: number;
+  resetsAt: number | null;
+  exceeded: boolean;
+}
+
+export interface SshHostItem {
+  id: string;
+  host: string;
+  port: number;
+  user: string;
+  auth: "key" | "password";
+}
+
+export interface WorkspaceFsEntry {
+  name: string;
+  path: string;
+  type: "file" | "dir" | "symlink";
+  size: number;
+  mtime?: string | number;
+}
+
+export interface ReviewDiffFile {
+  path: string;
+  stagedDiff: string;
+  unstagedDiff: string;
+  status: string;
+}
+
+export interface ReviewEvidenceResult {
+  isGitRepo: boolean;
+  dirty: boolean;
+  branch: string;
+  stagedFiles: string[];
+  unstagedFiles: string[];
+  untrackedFiles: string[];
+  stagedDiff: string;
+  unstagedDiff: string;
+  disabledReason?: string | null;
+}
+
 export interface SoloWorkspaceItem {
   id: string;
   name: string;
@@ -46,10 +109,18 @@ export interface SoloToolCall {
 
 export interface SoloApprovalRequest {
   id: string;
+  requestId?: string;
+  kind?: "permission" | "ask_user_question" | "plan_review";
   toolName: string;
   commandOrPath: string;
   reason: string;
-  status: "pending" | "approved" | "denied";
+  status: "pending" | "approved" | "approved_session" | "denied";
+}
+
+export interface SoloMessageUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsd?: number;
 }
 
 export interface SoloMessage {
@@ -57,9 +128,12 @@ export interface SoloMessage {
   sessionId: string;
   role: "user" | "assistant";
   content: string;
+  thinking?: string;
+  thinkingExpanded?: boolean;
   streaming?: boolean;
   toolCalls?: SoloToolCall[];
   approval?: SoloApprovalRequest;
+  usage?: SoloMessageUsage;
   createdAt: number;
 }
 
@@ -70,6 +144,9 @@ export interface SoloSessionItem {
   engine: AgentEngine;
   model: string;
   permissionMode: PermissionMode;
+  pinned?: boolean;
+  serverSessionId?: string | null;
+  resumeId?: string | null;
   updatedAt: number;
 }
 
@@ -79,6 +156,41 @@ export interface TeamSpaceItem {
   slug: string;
   role: string;
   issue_prefix: string;
+  unread_count?: number;
+}
+
+export interface TeamActorEntry {
+  id: string;
+  name: string;
+  display_name?: string;
+  avatar_url?: string | null;
+  role?: string;
+  status?: string;
+}
+
+export interface TeamSquadEntry {
+  id: string;
+  name: string;
+  member_ids?: string[];
+}
+
+export interface TeamStatusEntry {
+  id: string;
+  name: string;
+  category?: string;
+  color?: string;
+}
+
+export interface TeamLabelEntry {
+  id: string;
+  name: string;
+  color?: string;
+}
+
+export interface TeamProjectEntry {
+  id: string;
+  name: string;
+  status?: string;
 }
 
 export interface TeamInboxEntry {
@@ -96,6 +208,7 @@ export interface TeamInboxEntry {
 export interface TeamCommentEntry {
   id: string;
   issue_id: string;
+  author_id?: string;
   author_name: string;
   author_type: "member" | "employee" | "squad" | "system";
   content: string;
@@ -108,8 +221,11 @@ export interface TeamIssueDetail {
   identifier: string;
   title: string;
   description: string;
+  status_id?: string;
   status_name: string;
   priority: "urgent" | "high" | "medium" | "low" | "none";
+  assignee_id?: string;
+  assignee_type?: "member" | "employee" | "squad";
   assignee_name: string;
   updated_at: string;
   comments: TeamCommentEntry[];

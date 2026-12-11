@@ -1,19 +1,24 @@
-import { Text, View, WebView, effect, signal, type WebViewRef } from "nsh";
+import { Scroll, Text, View, WebView, effect, signal, type WebViewRef } from "nsh";
 import { Button, DiffView, Input, Tab, Tabs, Terminal, type TerminalRef } from "nsh/base";
 import { tr } from "../../i18n";
 import {
   activeWorkspace,
   connectionMode,
   credentials,
-  diffNewText,
-  diffOldText,
+  filesDirPath,
+  filesEntries,
   hasOpenModal,
+  navigateFilesDir,
+  openWorkspaceFile,
+  refreshReviewEvidence,
+  reviewDiffScope,
+  reviewEvidence,
   rightSidebarTab,
+  selectedFileContent,
   selectedFilePath,
   webviewLastMessage,
   webviewUrl,
   webviewUrlDraft,
-  workspaceFiles,
 } from "../../state/appStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import { openNodeTermSession } from "../../transport/nodeClient";
@@ -51,15 +56,16 @@ export function RightSidebarPane() {
     }
 
     if (mode === "real" && creds && ws) {
-      termStatus.set(`Connecting /term (${ws.name})…`);
+      const targetEndpoint = ws.rootUri.startsWith("ssh://") ? "/ssh-term" : "/term";
+      termStatus.set(`Connecting ${targetEndpoint} (${ws.name})…`);
       let cancelled = false;
       void openNodeTermSession(creds, {
-        workspace: ws.name,
+        workdir: ws.rootUri,
         cols: 80,
         rows: 24,
         onReady: (pid) => {
           if (cancelled) return;
-          termStatus.set(`Connected PID ${pid}`);
+          termStatus.set(`Connected ${targetEndpoint} PID ${pid}`);
         },
         onData: (chunk) => term.write(chunk),
         onExit: (code) => {
@@ -135,11 +141,24 @@ export function RightSidebarPane() {
     term.write(data);
   }
 
+  const activeDiffPatch = () => {
+    const ev = reviewEvidence();
+    return reviewDiffScope() === "staged" ? ev.stagedDiff : ev.unstagedDiff;
+  };
+
+  function navigateUp(): void {
+    const cur = filesDirPath();
+    if (!cur) return;
+    const parts = cur.split("/").filter(Boolean);
+    parts.pop();
+    void navigateFilesDir(parts.join("/"));
+  }
+
   return (
     <View
       testID="right-sidebar"
       style={{
-        width: 420,
+        width: 440,
         minWidth: 320,
         minHeight: 0,
         borderLeftWidth: 1,
@@ -227,60 +246,220 @@ export function RightSidebarPane() {
         </If>
 
         <If when={rightSidebarTab() === "diff"}>
-          <View
-            style={{
-              flex: 1,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: tokens().borderSubtle,
-              overflow: "hidden",
-            }}
-          >
-            <DiffView
-              testID="right-sidebar-diff"
-              oldValue={diffOldText()}
-              newValue={diffNewText()}
-              language="typescript"
-              layout="unified"
-              style={{ flex: 1 }}
-            />
+          <View style={{ flex: 1, minHeight: 0, gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+              <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                <If when={Boolean(reviewEvidence().branch)}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "600",
+                      color: tokens().accentBg,
+                      paddingHorizontal: 6,
+                      paddingVertical: 2,
+                      borderRadius: 4,
+                      backgroundColor: tokens().accentSoft,
+                    }}
+                  >
+                    {reviewEvidence().branch}
+                  </Text>
+                </If>
+                <Button
+                  testID="rsb-diff-unstaged-btn"
+                  onPress={() => reviewDiffScope.set("unstaged")}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                    backgroundColor:
+                      reviewDiffScope() === "unstaged" ? tokens().accentSoft : tokens().surfaceCard,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                    {`${tr("rsb.diffUnstaged")} (${reviewEvidence().unstagedFiles.length})`}
+                  </Text>
+                </Button>
+                <Button
+                  testID="rsb-diff-staged-btn"
+                  onPress={() => reviewDiffScope.set("staged")}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                    backgroundColor:
+                      reviewDiffScope() === "staged" ? tokens().accentSoft : tokens().surfaceCard,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                    {`${tr("rsb.diffStaged")} (${reviewEvidence().stagedFiles.length})`}
+                  </Text>
+                </Button>
+              </View>
+              <Button
+                testID="rsb-diff-refresh-btn"
+                onPress={() => {
+                  void refreshReviewEvidence();
+                }}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 6,
+                  backgroundColor: tokens().surfaceCard,
+                }}
+              >
+                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("rsb.refresh")}</Text>
+              </Button>
+            </View>
+
+            <If
+              when={Boolean(activeDiffPatch().trim())}
+              else={
+                <View
+                  testID="right-sidebar-diff-empty"
+                  style={{
+                    flex: 1,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: 16,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().borderSubtle,
+                    backgroundColor: tokens().surfaceCard,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary, textAlign: "center" }}>
+                    {reviewEvidence().disabledReason || tr("rsb.diffClean")}
+                  </Text>
+                </View>
+              }
+            >
+              <View
+                style={{
+                  flex: 1,
+                  minHeight: 0,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: tokens().borderSubtle,
+                  overflow: "hidden",
+                }}
+              >
+                <DiffView
+                  testID="right-sidebar-diff"
+                  patch={activeDiffPatch()}
+                  layout="unified"
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </If>
           </View>
         </If>
 
         <If when={rightSidebarTab() === "files"}>
-          <View testID="right-sidebar-files" style={{ flex: 1, gap: 8 }}>
-            <Each of={workspaceFiles()} key={(file) => file.path}>
-              {(file) => (
+          <View testID="right-sidebar-files" style={{ flex: 1, minHeight: 0, gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+                {filesDirPath() ? `/${filesDirPath()}` : "/"}
+              </Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                <If when={Boolean(filesDirPath())}>
+                  <Button
+                    testID="rsb-files-up-btn"
+                    onPress={navigateUp}
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: 6,
+                      backgroundColor: tokens().surfaceCard,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.filesUp")}</Text>
+                  </Button>
+                </If>
                 <Button
-                  testID={`rsb-file-${file().name}`}
-                  onPress={() => selectedFilePath.set(file().path)}
+                  testID="rsb-files-refresh-btn"
+                  onPress={() => {
+                    void navigateFilesDir(filesDirPath());
+                  }}
                   style={{
-                    padding: 10,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    borderColor:
-                      selectedFilePath() === file().path ? tokens().accentBg : tokens().borderSubtle,
-                    backgroundColor:
-                      selectedFilePath() === file().path ? tokens().accentSoft : tokens().surfaceCard,
-                    alignItems: "flex-start",
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                    backgroundColor: tokens().surfaceCard,
                   }}
                 >
-                  <View style={{ gap: 2 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-                      {file().path}
-                    </Text>
-                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                      {file().preview}
-                    </Text>
-                  </View>
+                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("rsb.refresh")}</Text>
                 </Button>
-              )}
-            </Each>
+              </View>
+            </View>
+
+            <Scroll style={{ flex: 1, minHeight: 0 }}>
+              <View style={{ gap: 6 }}>
+                <If when={filesEntries().length === 0}>
+                  <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("rsb.filesEmpty")}</Text>
+                </If>
+                <Each of={filesEntries()} key={(entry) => entry.path}>
+                  {(entry) => (
+                    <Button
+                      testID={`rsb-file-${entry().name}`}
+                      onPress={() => {
+                        if (entry().type === "dir") {
+                          void navigateFilesDir(entry().path);
+                        } else {
+                          void openWorkspaceFile(entry().path);
+                        }
+                      }}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        borderRadius: 7,
+                        borderWidth: 1,
+                        borderColor:
+                          selectedFilePath() === entry().path ? tokens().accentBg : tokens().borderSubtle,
+                        backgroundColor:
+                          selectedFilePath() === entry().path ? tokens().accentSoft : tokens().surfaceCard,
+                        alignItems: "flex-start",
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%" }}>
+                        <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                          {entry().type === "dir" ? `[dir] ${entry().name}/` : entry().name}
+                        </Text>
+                        <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                          {entry().type === "dir" ? "DIR" : `${entry().size} B`}
+                        </Text>
+                      </View>
+                    </Button>
+                  )}
+                </Each>
+              </View>
+            </Scroll>
+
+            <View
+              testID="rsb-file-preview"
+              style={{
+                height: 180,
+                padding: 10,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: tokens().borderSubtle,
+                backgroundColor: tokens().surfaceCard,
+                gap: 6,
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                {selectedFilePath()}
+              </Text>
+              <Scroll style={{ flex: 1, minHeight: 0 }}>
+                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                  {selectedFileContent()}
+                </Text>
+              </Scroll>
+            </View>
           </View>
         </If>
 
         <If when={rightSidebarTab() === "webview"}>
-          <View style={{ flex: 1, gap: 8 }}>
+          <View style={{ flex: 1, minHeight: 0, gap: 8 }}>
             <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
               <View style={{ flex: 1 }}>
                 <Input
@@ -370,6 +549,7 @@ export function RightSidebarPane() {
               <View
                 style={{
                   flex: 1,
+                  minHeight: 0,
                   borderRadius: 8,
                   borderWidth: 1,
                   borderColor: tokens().borderSubtle,

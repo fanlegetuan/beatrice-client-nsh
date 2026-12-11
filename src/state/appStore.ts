@@ -1,24 +1,33 @@
 import { Storage, computed, signal } from "nsh";
-import { BeatriceStore, Protocol } from "beatrice-native";
+import { BeatriceStore } from "beatrice-native";
+import {
+  closeAllLiveAgents,
+  dispatchRealAgentTurn,
+  interruptLiveAgent,
+  resolveLiveApproval,
+  setLivePermissionMode,
+} from "../agent/agentManager";
+import type { AgentEvent } from "../agent/types";
+import { currentLocale, initI18n, setAppLocale, tr, type AppLocale } from "../i18n";
+import { buildSshProjectWorkingDir } from "../protocol/awbProfile";
+import {
+  clearDisplayRefreshTimers,
+  resolveActorName,
+  scheduleDisplayRefresh,
+  setSpaceCatalog,
+} from "../team/spaceCatalog";
 import {
   BUILTIN_THEMES,
+  applyCustomThemeJson,
+  applyThemeById,
+  customThemeJson,
+  initThemeSystem,
   themeId,
   wallpaperId,
   wallpaperMode,
-  customThemeJson,
-  applyThemeById,
-  applyCustomThemeJson,
-  initThemeSystem,
   type WallpaperId,
   type WallpaperMode,
 } from "../theme/themeStore";
-import {
-  currentLocale,
-  initI18n,
-  setAppLocale,
-  tr,
-  type AppLocale,
-} from "../i18n";
 import {
   ControlPlaneError,
   loginAwb,
@@ -27,20 +36,37 @@ import {
   refreshAwbSession,
 } from "../transport/controlPlane";
 import {
+  DEMO_CAPABILITIES,
   DEMO_CREDENTIALS,
-  DEMO_DIFF_NEW,
-  DEMO_DIFF_OLD,
-  DEMO_FILES,
+  DEMO_FILE_CONTENTS,
+  DEMO_FS_TREE,
   DEMO_INITIAL_MESSAGES,
+  DEMO_QUOTA,
+  DEMO_REVIEW_EVIDENCE,
   DEMO_SESSIONS,
+  DEMO_SSH_HOSTS,
   DEMO_STREAM_REPLY,
   DEMO_TEAM_INBOX,
   DEMO_TEAM_ISSUES,
   DEMO_TEAM_SPACES,
   DEMO_WORKSPACES,
 } from "../transport/mockScenario";
-import { listNodeWorkspaces, nodeRpc } from "../transport/nodeClient";
 import {
+  addSshHost,
+  createNodeWorkspace,
+  fetchAgentCapabilities,
+  fetchQuotaStatus,
+  fetchReviewEvidence,
+  listNodeWorkspaces,
+  listSshHosts,
+  listWorkspaceDir,
+  readWorkspaceFile,
+  removeSshHost,
+  setNodeSessionEngine,
+} from "../transport/nodeClient";
+import {
+  fetchPersonalUsageHistory,
+  fetchSpaceCatalog,
   fetchTeamInbox,
   fetchTeamIssueDetail,
   fetchTeamSpaces,
@@ -48,25 +74,39 @@ import {
   teamRequest,
 } from "../transport/teamClient";
 import type {
+  AgentCapabilitiesSummary,
   AgentEngine,
   AppMode,
   AwbSessionCredentials,
   AwbSignedOutReason,
   ConnectionMode,
   PermissionMode,
+  QuotaStatusInfo,
+  ReviewEvidenceResult,
   RightSidebarTab,
+  ServerModelInfo,
   SoloMessage,
   SoloSessionItem,
   SoloWorkspaceItem,
+  SshHostItem,
   TeamCommentEntry,
   TeamInboxEntry,
   TeamIssueDetail,
   TeamNavPage,
   TeamSpaceItem,
+  WorkspaceFsEntry,
 } from "../transport/types";
 
 const STORAGE_CREDS_KEY = "beatrice.awb.credentials";
 const STORAGE_CP_URL_KEY = "beatrice.awb.cpUrl";
+
+export type SettingsTabId =
+  | "appearance"
+  | "providers"
+  | "remote-control"
+  | "usage"
+  | "language"
+  | "account";
 
 let nativeStore: BeatriceStore | null = null;
 function getNativeStore(): BeatriceStore | null {
@@ -96,8 +136,17 @@ export const leftSidebarCollapsed = signal(false);
 export const rightSidebarOpen = signal(true);
 export const rightSidebarTab = signal<RightSidebarTab>("terminal");
 export const settingsOpen = signal(false);
-export const settingsTab = signal<"appearance" | "language" | "account">("appearance");
+export const settingsTab = signal<SettingsTabId>("appearance");
 export const hasOpenModal = computed(() => settingsOpen());
+
+// --- Capabilities, quota & SSH hosts ---
+export const capabilitiesByEngine = signal<Record<AgentEngine, AgentCapabilitiesSummary>>({
+  "claude-code": DEMO_CAPABILITIES["claude-code"],
+  codex: DEMO_CAPABILITIES.codex,
+});
+export const quotaStatus = signal<QuotaStatusInfo | null>(null);
+export const usageHistorySummary = signal<Record<string, unknown> | null>(null);
+export const sshHosts = signal<SshHostItem[]>([]);
 
 // --- Solo state ---
 export const workspaces = signal<SoloWorkspaceItem[]>([]);
@@ -116,14 +165,23 @@ export const activeWorkspace = computed<SoloWorkspaceItem | null>(() => {
 
 export const workspaceSessions = computed<SoloSessionItem[]>(() => {
   const wsId = activeWorkspace()?.id;
-  if (!wsId) return sessions();
-  const filtered = sessions().filter((s) => s.workspaceId === wsId);
-  return filtered.length ? filtered : sessions();
+  const base = wsId ? sessions().filter((s) => s.workspaceId === wsId) : sessions();
+  const list = base.length ? [...base] : [...sessions()];
+  list.sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    return b.updatedAt - a.updatedAt;
+  });
+  return list;
 });
 
 export const activeSession = computed<SoloSessionItem | null>(() => {
   const id = activeSessionId();
   return sessions().find((s) => s.id === id) ?? sessions()[0] ?? null;
+});
+
+export const activeModelsForSession = computed<ServerModelInfo[]>(() => {
+  const engine = activeSession()?.engine ?? "claude-code";
+  return capabilitiesByEngine()[engine]?.availableModels ?? [];
 });
 
 export const activeMessages = computed<SoloMessage[]>(() => {
@@ -133,10 +191,12 @@ export const activeMessages = computed<SoloMessage[]>(() => {
 });
 
 // --- Right sidebar content signals ---
-export const diffOldText = signal(DEMO_DIFF_OLD);
-export const diffNewText = signal(DEMO_DIFF_NEW);
-export const workspaceFiles = signal(DEMO_FILES);
-export const selectedFilePath = signal(DEMO_FILES[0].path);
+export const reviewEvidence = signal<ReviewEvidenceResult>(DEMO_REVIEW_EVIDENCE);
+export const reviewDiffScope = signal<"unstaged" | "staged">("unstaged");
+export const filesDirPath = signal("");
+export const filesEntries = signal<WorkspaceFsEntry[]>(DEMO_FS_TREE[""]);
+export const selectedFilePath = signal("nsh.json");
+export const selectedFileContent = signal(DEMO_FILE_CONTENTS["nsh.json"]);
 export const webviewUrl = signal("https://nsh.dev");
 export const webviewUrlDraft = signal("https://nsh.dev");
 export const webviewLastMessage = signal<string | null>(null);
@@ -176,13 +236,15 @@ function clearTimers(): void {
     stopTeamSse();
     stopTeamSse = null;
   }
+  clearDisplayRefreshTimers();
+  void closeAllLiveAgents();
 }
 
 function savePreference(key: string, value: string): void {
   try {
     getNativeStore()?.setPreference(key, value);
   } catch {
-    // Ignore native store errors
+    // Ignore
   }
   void Storage.setItem(`beatrice.pref.${key}`, value).catch(() => undefined);
 }
@@ -352,10 +414,21 @@ export function enterDemoMode(): void {
   signedOutReason.set(null);
   connectionMode.set("demo");
   credentials.set({ ...DEMO_CREDENTIALS });
+  capabilitiesByEngine.set({
+    "claude-code": DEMO_CAPABILITIES["claude-code"],
+    codex: DEMO_CAPABILITIES.codex,
+  });
+  quotaStatus.set({ ...DEMO_QUOTA });
+  sshHosts.set([...DEMO_SSH_HOSTS]);
+  reviewEvidence.set({ ...DEMO_REVIEW_EVIDENCE });
+  filesDirPath.set("");
+  filesEntries.set([...DEMO_FS_TREE[""]]);
+  selectedFilePath.set("nsh.json");
+  selectedFileContent.set(DEMO_FILE_CONTENTS["nsh.json"]);
 
   const store = getNativeStore();
-  let nextWorkspaces = [...DEMO_WORKSPACES];
-  let nextSessions = [...DEMO_SESSIONS];
+  const nextWorkspaces = [...DEMO_WORKSPACES];
+  const nextSessions = [...DEMO_SESSIONS];
   const initialMap: Record<string, SoloMessage[]> = {};
 
   if (store) {
@@ -411,10 +484,30 @@ export function enterDemoMode(): void {
   teamError.set(null);
 }
 
+async function loadSpaceDictionary(creds: AwbSessionCredentials, spaceId: string): Promise<void> {
+  const cat = await fetchSpaceCatalog(creds, spaceId, refreshCurrentCredentials);
+  setSpaceCatalog(spaceId, cat);
+}
+
 async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<void> {
   clearTimers();
   try {
-    const wsList = await listNodeWorkspaces(creds, refreshCurrentCredentials);
+    const [wsList, ccCap, cxCap, quota, hosts] = await Promise.all([
+      listNodeWorkspaces(creds, refreshCurrentCredentials),
+      fetchAgentCapabilities(creds, "claude-code", refreshCurrentCredentials).catch(
+        () => DEMO_CAPABILITIES["claude-code"],
+      ),
+      fetchAgentCapabilities(creds, "codex", refreshCurrentCredentials).catch(
+        () => DEMO_CAPABILITIES.codex,
+      ),
+      fetchQuotaStatus(creds, refreshCurrentCredentials).catch(() => null),
+      listSshHosts(creds, refreshCurrentCredentials).catch(() => []),
+    ]);
+
+    capabilitiesByEngine.set({ "claude-code": ccCap, codex: cxCap });
+    quotaStatus.set(quota);
+    sshHosts.set(hosts);
+
     const activeList = wsList.length
       ? wsList
       : [
@@ -429,18 +522,23 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
     workspaces.set(activeList);
     activeWorkspaceId.set(activeList[0].id);
 
+    const defaultModel = ccCap.defaultModel || "claude-sonnet-4-6";
     const firstSess: SoloSessionItem = {
       id: `sess-${activeList[0].id}`,
       workspaceId: activeList[0].id,
       title: `${activeList[0].name} 会话`,
       engine: "claude-code",
-      model: "claude-sonnet-4-6",
+      model: defaultModel,
       permissionMode: "default",
+      pinned: false,
       updatedAt: Date.now(),
     };
     sessions.set([firstSess]);
     activeSessionId.set(firstSess.id);
     messagesBySession.set({ [firstSess.id]: [] });
+
+    void navigateFilesDir("");
+    void refreshReviewEvidence();
   } catch (err) {
     teamError.set(err instanceof Error ? err.message : String(err));
   }
@@ -449,8 +547,12 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
     const loadedSpaces = await fetchTeamSpaces(creds, refreshCurrentCredentials);
     spaces.set(loadedSpaces);
     if (loadedSpaces[0]) {
-      activeSpaceId.set(loadedSpaces[0].id);
-      const inbox = await fetchTeamInbox(creds, loadedSpaces[0].id, refreshCurrentCredentials);
+      const spId = loadedSpaces[0].id;
+      activeSpaceId.set(spId);
+      const [, inbox] = await Promise.all([
+        loadSpaceDictionary(creds, spId).catch(() => undefined),
+        fetchTeamInbox(creds, spId, refreshCurrentCredentials),
+      ]);
       teamInbox.set(inbox);
       if (inbox[0]) {
         await openIssue(inbox[0].issue_id);
@@ -461,13 +563,35 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
       () => credentials(),
       refreshCurrentCredentials,
       (frame) => {
+        const sp = activeSpaceId();
+        const cur = credentials();
         if (frame.type === "connection") {
           sseState.set(frame.state as "open" | "closed");
-        } else if (frame.type === "reset") {
-          const sp = activeSpaceId();
-          const cur = credentials();
-          if (sp && cur) {
-            void fetchTeamInbox(cur, sp, refreshCurrentCredentials).then((items) => teamInbox.set(items));
+        } else if (frame.type === "session:revoked") {
+          void refreshCurrentCredentials().catch(() => undefined);
+        } else if (frame.type === "personal_quota:changed" && cur) {
+          void fetchQuotaStatus(cur, refreshCurrentCredentials)
+            .then((q) => quotaStatus.set(q))
+            .catch(() => undefined);
+        } else if (frame.type === "display:changed" && sp && cur) {
+          scheduleDisplayRefresh(sp, async () => {
+            const latest = credentials();
+            if (latest) await loadSpaceDictionary(latest, sp);
+          });
+        } else if (
+          (frame.type === "reset" ||
+            frame.type.startsWith("issue:") ||
+            frame.type.startsWith("comment:") ||
+            frame.type.startsWith("inbox:")) &&
+          sp &&
+          cur
+        ) {
+          void fetchTeamInbox(cur, sp, refreshCurrentCredentials)
+            .then((items) => teamInbox.set(items))
+            .catch(() => undefined);
+          const openId = activeIssueId();
+          if (openId) {
+            void openIssue(openId);
           }
         }
       },
@@ -499,17 +623,57 @@ export function selectWorkspace(id: string): void {
   } else {
     createSoloSession(id);
   }
+  void navigateFilesDir("");
+  void refreshReviewEvidence();
+}
+
+export async function createWorkspace(name: string): Promise<void> {
+  const clean = name.trim();
+  if (!clean) return;
+  if (connectionMode() === "real") {
+    const creds = credentials();
+    if (!creds) return;
+    const item = await createNodeWorkspace(creds, clean, refreshCurrentCredentials);
+    workspaces.set([item, ...workspaces().filter((w) => w.id !== item.id)]);
+    selectWorkspace(item.id);
+    return;
+  }
+  const item: SoloWorkspaceItem = {
+    id: clean,
+    name: clean,
+    kind: "awb",
+    rootUri: `awb://${clean}`,
+    updatedAt: Date.now(),
+  };
+  workspaces.set([item, ...workspaces().filter((w) => w.id !== item.id)]);
+  selectWorkspace(item.id);
+}
+
+export function addSshProject(host: string, dir: string): void {
+  const rootUri = buildSshProjectWorkingDir(host, dir);
+  const id = `ssh-${host}-${Date.now()}`;
+  const item: SoloWorkspaceItem = {
+    id,
+    name: rootUri,
+    kind: "ssh",
+    rootUri,
+    updatedAt: Date.now(),
+  };
+  workspaces.set([item, ...workspaces()]);
+  selectWorkspace(item.id);
 }
 
 export function createSoloSession(workspaceId?: string): void {
   const wsId = workspaceId ?? activeWorkspace()?.id ?? "ws-beatrice";
+  const defaultModel = capabilitiesByEngine()["claude-code"]?.defaultModel || "claude-sonnet-4-6";
   const next: SoloSessionItem = {
     id: `sess-${Date.now()}`,
     workspaceId: wsId,
     title: currentLocale() === "zh-CN" ? `新会话 ${sessions().length + 1}` : `Session ${sessions().length + 1}`,
     engine: "claude-code",
-    model: "claude-sonnet-4-6",
+    model: defaultModel,
     permissionMode: "default",
+    pinned: false,
     updatedAt: Date.now(),
   };
   sessions.set([next, ...sessions()]);
@@ -517,12 +681,46 @@ export function createSoloSession(workspaceId?: string): void {
   messagesBySession.set({ ...messagesBySession(), [next.id]: [] });
 }
 
+export function togglePinSession(sessionId: string): void {
+  sessions.set(
+    sessions().map((s) => (s.id === sessionId ? { ...s, pinned: !s.pinned } : s)),
+  );
+}
+
+export function renameSession(sessionId: string, title: string): void {
+  const clean = title.trim();
+  if (!clean) return;
+  sessions.set(sessions().map((s) => (s.id === sessionId ? { ...s, title: clean } : s)));
+}
+
 export function setSessionEngine(engine: AgentEngine): void {
   const sess = activeSession();
   if (!sess) return;
-  const model = engine === "codex" ? "gpt-5.4" : "claude-sonnet-4-6";
+  const model =
+    capabilitiesByEngine()[engine]?.defaultModel ??
+    (engine === "codex" ? "gpt-5.4" : "claude-sonnet-4-6");
   sessions.set(
-    sessions().map((item) => (item.id === sess.id ? { ...item, engine, model, updatedAt: Date.now() } : item)),
+    sessions().map((item) =>
+      item.id === sess.id ? { ...item, engine, model, updatedAt: Date.now() } : item,
+    ),
+  );
+  if (connectionMode() === "real" && sess.serverSessionId && credentials()) {
+    void setNodeSessionEngine(
+      credentials()!,
+      sess.serverSessionId,
+      engine,
+      refreshCurrentCredentials,
+    ).catch(() => undefined);
+  }
+}
+
+export function setSessionModel(model: string): void {
+  const sess = activeSession();
+  if (!sess || !model.trim()) return;
+  sessions.set(
+    sessions().map((item) =>
+      item.id === sess.id ? { ...item, model: model.trim(), updatedAt: Date.now() } : item,
+    ),
   );
 }
 
@@ -530,8 +728,13 @@ export function setSessionPermissionMode(permissionMode: PermissionMode): void {
   const sess = activeSession();
   if (!sess) return;
   sessions.set(
-    sessions().map((item) => (item.id === sess.id ? { ...item, permissionMode, updatedAt: Date.now() } : item)),
+    sessions().map((item) =>
+      item.id === sess.id ? { ...item, permissionMode, updatedAt: Date.now() } : item,
+    ),
   );
+  if (connectionMode() === "real") {
+    void setLivePermissionMode(sess.id, permissionMode);
+  }
 }
 
 function appendMessage(sessionId: string, msg: SoloMessage): void {
@@ -551,16 +754,20 @@ function appendMessage(sessionId: string, msg: SoloMessage): void {
       }),
     );
   } catch {
-    // Ignore local store failure in headless mode
+    // Ignore local store failure
   }
 }
 
-function updateMessageContent(sessionId: string, messageId: string, content: string, streaming: boolean): void {
+function patchMessage(
+  sessionId: string,
+  messageId: string,
+  updater: (prev: SoloMessage) => SoloMessage,
+): void {
   const map = messagesBySession();
   const list = map[sessionId] ?? [];
   messagesBySession.set({
     ...map,
-    [sessionId]: list.map((m) => (m.id === messageId ? { ...m, content, streaming } : m)),
+    [sessionId]: list.map((m) => (m.id === messageId ? updater(m) : m)),
   });
 }
 
@@ -571,6 +778,9 @@ export function stopStreaming(): void {
   }
   const sess = activeSession();
   if (sess) {
+    if (connectionMode() === "real") {
+      void interruptLiveAgent(sess.id);
+    }
     const map = messagesBySession();
     const list = map[sess.id] ?? [];
     messagesBySession.set({
@@ -581,6 +791,63 @@ export function stopStreaming(): void {
   isStreaming.set(false);
 }
 
+function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEvent): void {
+  if (ev.type === "text_delta") {
+    patchMessage(sessionId, assistantId, (m) => ({ ...m, content: m.content + ev.text }));
+  } else if (ev.type === "thinking_delta") {
+    patchMessage(sessionId, assistantId, (m) => ({
+      ...m,
+      thinking: (m.thinking ?? "") + ev.text,
+    }));
+  } else if (ev.type === "tool_start") {
+    patchMessage(sessionId, assistantId, (m) => ({
+      ...m,
+      toolCalls: [
+        ...(m.toolCalls ?? []),
+        { id: ev.id, name: ev.name, summary: ev.summary, output: "", expanded: false },
+      ],
+    }));
+  } else if (ev.type === "tool_result") {
+    patchMessage(sessionId, assistantId, (m) => ({
+      ...m,
+      toolCalls: (m.toolCalls ?? []).map((tc) =>
+        tc.id === ev.id || (!ev.id && tc.output === "") ? { ...tc, output: ev.output } : tc,
+      ),
+    }));
+  } else if (ev.type === "approval_request") {
+    patchMessage(sessionId, assistantId, (m) => ({
+      ...m,
+      approval: {
+        id: ev.requestId,
+        requestId: ev.requestId,
+        kind: ev.kind,
+        toolName: ev.toolName,
+        commandOrPath: ev.commandOrPath,
+        reason: ev.reason,
+        status: "pending",
+      },
+    }));
+  } else if (ev.type === "turn_complete") {
+    patchMessage(sessionId, assistantId, (m) => ({
+      ...m,
+      streaming: false,
+      ...(ev.usage ? { usage: ev.usage } : {}),
+    }));
+    isStreaming.set(false);
+    void refreshReviewEvidence();
+  } else if (ev.type === "quota_exceeded" || ev.type === "error") {
+    patchMessage(sessionId, assistantId, (m) => ({
+      ...m,
+      streaming: false,
+      content: `${m.content}\n\n> **${ev.type === "quota_exceeded" ? "额度受限" : "错误"}**：${ev.message}`,
+    }));
+    isStreaming.set(false);
+  } else if (ev.type === "closed") {
+    patchMessage(sessionId, assistantId, (m) => (m.streaming ? { ...m, streaming: false } : m));
+    isStreaming.set(false);
+  }
+}
+
 export async function sendSoloMessage(overrideText?: string): Promise<void> {
   const text = (overrideText ?? composerDraft()).trim();
   const sess = activeSession();
@@ -588,61 +855,66 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   if (!text || !sess || !ws || isStreaming()) return;
 
   composerDraft.set("");
-  const userMsg: SoloMessage = {
+  appendMessage(sess.id, {
     id: `msg-u-${Date.now()}`,
     sessionId: sess.id,
     role: "user",
     content: text,
     createdAt: Date.now(),
-  };
-  appendMessage(sess.id, userMsg);
+  });
 
   const assistantId = `msg-a-${Date.now() + 1}`;
   if (connectionMode() === "real") {
     const creds = credentials();
     if (!creds) return;
-    const translatedCwd = Protocol.translateCodexCwd(ws.rootUri, `/data/operators/${creds.username}/workspaces`);
     isStreaming.set(true);
     appendMessage(sess.id, {
       id: assistantId,
       sessionId: sess.id,
       role: "assistant",
-      content: `> 已向执行节点 \`${creds.nodeId}\` 发起 \`${sess.engine}\` (${sess.model}) 请求\n> 工作目录: \`${translatedCwd}\``,
-      streaming: false,
+      content: "",
+      streaming: true,
       createdAt: Date.now(),
     });
+    const catalogIds = activeModelsForSession().map((m) => m.id);
     try {
-      const rpcRes = await nodeRpc<Record<string, unknown>>(
+      await dispatchRealAgentTurn({
         creds,
-        "session_list",
-        { workspace: ws.name },
-        refreshCurrentCredentials,
-      );
-      updateMessageContent(
-        sess.id,
-        assistantId,
-        `已连接执行节点 \`${creds.nodeUrl}\`，引擎 \`${sess.engine}\` 工作目录 \`${translatedCwd}\`。\n\n节点响应预览：\n\`\`\`json\n${JSON.stringify(rpcRes, null, 2)}\n\`\`\``,
-        false,
-      );
+        session: sess,
+        workspaceRootUri: ws.rootUri,
+        catalogIds,
+        text,
+        refreshToken: refreshCurrentCredentials,
+        onSessionBound: (patch) => {
+          sessions.set(
+            sessions().map((item) =>
+              item.id === sess.id
+                ? { ...item, serverSessionId: patch.serverSessionId, resumeId: patch.resumeId }
+                : item,
+            ),
+          );
+        },
+        onEvent: (ev) => applyRealAgentEvent(sess.id, assistantId, ev),
+      });
     } catch (err) {
-      updateMessageContent(
-        sess.id,
-        assistantId,
-        `**控制面/执行节点请求失败**：${err instanceof Error ? err.message : String(err)}`,
-        false,
-      );
-    } finally {
+      patchMessage(sess.id, assistantId, (m) => ({
+        ...m,
+        streaming: false,
+        content: `**运行错误**：${err instanceof Error ? err.message : String(err)}`,
+      }));
       isStreaming.set(false);
     }
     return;
   }
 
   // Demo mode: true character-slice streaming via timer into <TextView options={{ streaming: true }}>
-  const fullText = `${DEMO_STREAM_REPLY}\n\n> 你的输入：\`${text}\`（工作区 \`${ws.rootUri}\` · 引擎 \`${sess.engine}\`）`;
+  const fullText = `${DEMO_STREAM_REPLY}\n\n> 你的输入：\`${text}\`（工作区 \`${ws.rootUri}\` · 引擎 \`${sess.engine}\` · 模型 \`${sess.model}\`）`;
   appendMessage(sess.id, {
     id: assistantId,
     sessionId: sess.id,
     role: "assistant",
+    thinking: `正在规划响应：工作区 ${ws.rootUri}，引擎 ${sess.engine}，模型 ${sess.model}。`,
+    thinkingExpanded: false,
     content: "",
     streaming: true,
     createdAt: Date.now(),
@@ -654,7 +926,11 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   streamTimer = setInterval(() => {
     cursor = Math.min(fullText.length, cursor + step);
     const done = cursor >= fullText.length;
-    updateMessageContent(sess.id, assistantId, fullText.slice(0, cursor), !done);
+    patchMessage(sess.id, assistantId, (m) => ({
+      ...m,
+      content: fullText.slice(0, cursor),
+      streaming: !done,
+    }));
     if (done) {
       if (streamTimer) clearInterval(streamTimer);
       streamTimer = null;
@@ -663,39 +939,155 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   }, 24);
 }
 
+export function toggleThinking(messageId: string): void {
+  const sess = activeSession();
+  if (!sess) return;
+  patchMessage(sess.id, messageId, (m) => ({ ...m, thinkingExpanded: !m.thinkingExpanded }));
+}
+
 export function toggleToolCall(messageId: string, toolCallId: string): void {
   const sess = activeSession();
   if (!sess) return;
-  const map = messagesBySession();
-  const list = map[sess.id] ?? [];
-  messagesBySession.set({
-    ...map,
-    [sess.id]: list.map((msg) =>
-      msg.id === messageId && msg.toolCalls
-        ? {
-            ...msg,
-            toolCalls: msg.toolCalls.map((tc) =>
-              tc.id === toolCallId ? { ...tc, expanded: !tc.expanded } : tc,
-            ),
-          }
-        : msg,
-    ),
-  });
+  patchMessage(sess.id, messageId, (m) =>
+    m.toolCalls
+      ? {
+          ...m,
+          toolCalls: m.toolCalls.map((tc) =>
+            tc.id === toolCallId ? { ...tc, expanded: !tc.expanded } : tc,
+          ),
+        }
+      : m,
+  );
 }
 
-export function resolveApproval(messageId: string, decision: "approved" | "denied"): void {
+export async function resolveApproval(
+  messageId: string,
+  decision: "approved" | "approved_session" | "denied",
+): Promise<void> {
   const sess = activeSession();
   if (!sess) return;
-  const map = messagesBySession();
-  const list = map[sess.id] ?? [];
-  messagesBySession.set({
-    ...map,
-    [sess.id]: list.map((msg) =>
-      msg.id === messageId && msg.approval
-        ? { ...msg, approval: { ...msg.approval, status: decision } }
-        : msg,
-    ),
-  });
+  const target = (messagesBySession()[sess.id] ?? []).find((m) => m.id === messageId);
+  patchMessage(sess.id, messageId, (m) =>
+    m.approval ? { ...m, approval: { ...m.approval, status: decision } } : m,
+  );
+  if (connectionMode() === "real" && target?.approval?.requestId) {
+    await resolveLiveApproval(sess.id, target.approval.requestId, {
+      behavior:
+        decision === "approved_session"
+          ? "allow_session"
+          : decision === "approved"
+            ? "allow"
+            : "deny",
+    });
+  }
+}
+
+export async function navigateFilesDir(relPath: string): Promise<void> {
+  const clean = relPath.replace(/^\/+|\/+$/g, "");
+  filesDirPath.set(clean);
+  if (connectionMode() === "demo") {
+    filesEntries.set([...(DEMO_FS_TREE[clean] ?? [])]);
+    return;
+  }
+  const creds = credentials();
+  const ws = activeWorkspace();
+  if (!creds || !ws) return;
+  try {
+    const entries = await listWorkspaceDir(creds, ws.rootUri, clean, refreshCurrentCredentials);
+    filesEntries.set(entries);
+  } catch {
+    filesEntries.set([]);
+  }
+}
+
+export async function openWorkspaceFile(relPath: string): Promise<void> {
+  selectedFilePath.set(relPath);
+  if (connectionMode() === "demo") {
+    selectedFileContent.set(
+      DEMO_FILE_CONTENTS[relPath] ?? `// Preview of ${relPath}\n(Simulated workspace file in Demo mode)`,
+    );
+    return;
+  }
+  const creds = credentials();
+  const ws = activeWorkspace();
+  if (!creds || !ws) return;
+  try {
+    const file = await readWorkspaceFile(creds, ws.rootUri, relPath, refreshCurrentCredentials);
+    selectedFileContent.set(file.content);
+  } catch (err) {
+    selectedFileContent.set(`Failed to read ${relPath}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+export async function refreshReviewEvidence(): Promise<void> {
+  if (connectionMode() === "demo") {
+    reviewEvidence.set({ ...DEMO_REVIEW_EVIDENCE });
+    return;
+  }
+  const creds = credentials();
+  const ws = activeWorkspace();
+  if (!creds || !ws) return;
+  try {
+    const res = await fetchReviewEvidence(creds, ws.rootUri, refreshCurrentCredentials);
+    reviewEvidence.set(res);
+  } catch (err) {
+    reviewEvidence.set({
+      isGitRepo: false,
+      dirty: false,
+      branch: "",
+      stagedFiles: [],
+      unstagedFiles: [],
+      untrackedFiles: [],
+      stagedDiff: "",
+      unstagedDiff: "",
+      disabledReason: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+export async function createSshHost(host: {
+  id: string;
+  host: string;
+  port: number;
+  user: string;
+  auth: "key" | "password";
+  secret: string;
+}): Promise<void> {
+  if (connectionMode() === "demo") {
+    sshHosts.set([...sshHosts().filter((h) => h.id !== host.id), { id: host.id, host: host.host, port: host.port, user: host.user, auth: host.auth }]);
+    return;
+  }
+  const creds = credentials();
+  if (!creds) return;
+  await addSshHost(creds, host, refreshCurrentCredentials);
+  sshHosts.set(await listSshHosts(creds, refreshCurrentCredentials));
+}
+
+export async function deleteSshHost(id: string): Promise<void> {
+  if (connectionMode() === "demo") {
+    sshHosts.set(sshHosts().filter((h) => h.id !== id));
+    return;
+  }
+  const creds = credentials();
+  if (!creds) return;
+  await removeSshHost(creds, id, refreshCurrentCredentials);
+  sshHosts.set(await listSshHosts(creds, refreshCurrentCredentials));
+}
+
+export async function loadUsageSummary(): Promise<void> {
+  if (connectionMode() === "demo") {
+    quotaStatus.set({ ...DEMO_QUOTA });
+    usageHistorySummary.set({ total_tokens: 184_200, active_days: 7 });
+    return;
+  }
+  const creds = credentials();
+  if (!creds) return;
+  const [q, hist] = await Promise.all([
+    fetchQuotaStatus(creds, refreshCurrentCredentials).catch(() => null),
+    fetchPersonalUsageHistory(creds, 30, refreshCurrentCredentials),
+  ]);
+  if (q) quotaStatus.set(q);
+  usageHistorySummary.set(hist);
 }
 
 export async function openIssue(issueId: string): Promise<void> {
@@ -706,7 +1098,22 @@ export async function openIssue(issueId: string): Promise<void> {
   if (!creds) return;
   try {
     const detail = await fetchTeamIssueDetail(creds, issueId, refreshCurrentCredentials);
-    issuesById.set({ ...issuesById(), [issueId]: detail });
+    // ADR-0030: resolve display names against live space catalog by actor ID
+    const sp = detail.space_id || activeSpaceId();
+    const enriched: TeamIssueDetail = {
+      ...detail,
+      assignee_name: resolveActorName(
+        sp,
+        detail.assignee_type ?? "member",
+        detail.assignee_id,
+        detail.assignee_name,
+      ),
+      comments: detail.comments.map((c) => ({
+        ...c,
+        author_name: resolveActorName(sp, c.author_type, c.author_id, c.author_name),
+      })),
+    };
+    issuesById.set({ ...issuesById(), [issueId]: enriched });
   } catch (err) {
     teamError.set(err instanceof Error ? err.message : String(err));
   }

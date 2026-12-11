@@ -1,9 +1,10 @@
-import { Image, Scroll, Text, View } from "nsh";
+import { Image, Scroll, Text, View, signal } from "nsh";
 import { Button, Input, Select, TextView, type SelectItem } from "nsh/base";
 import { Mermaid } from "beatrice-native";
 import { tr } from "../../i18n";
 import {
   activeMessages,
+  activeModelsForSession,
   activeSession,
   activeSessionId,
   activeWorkspace,
@@ -11,14 +12,18 @@ import {
   composerComposing,
   composerDraft,
   createSoloSession,
+  createWorkspace,
   isStreaming,
   leftSidebarCollapsed,
   resolveApproval,
   selectWorkspace,
   sendSoloMessage,
   setSessionEngine,
+  setSessionModel,
   setSessionPermissionMode,
   stopStreaming,
+  togglePinSession,
+  toggleThinking,
   toggleToolCall,
   workspaceSessions,
   workspaces,
@@ -33,11 +38,61 @@ const ENGINE_ITEMS: SelectItem[] = [
 
 export function SoloWorkspace() {
   const tokens = () => activeTheme().tokens;
+  const newWsDraft = signal("");
+
   const permissionItems = (): SelectItem[] => [
     { value: "default", title: tr("solo.permDefault") },
     { value: "acceptEdits", title: tr("solo.permAcceptEdits") },
     { value: "plan", title: tr("solo.permPlan") },
+    { value: "auto", title: tr("solo.permAuto") },
+    { value: "bypassPermissions", title: tr("solo.permBypass") },
   ];
+
+  const modelItems = (): SelectItem[] => {
+    const models = activeModelsForSession();
+    if (models.length) {
+      return models.map((m) => ({ value: m.id, title: m.label }));
+    }
+    const cur = activeSession()?.model || "claude-sonnet-4-6";
+    return [{ value: cur, title: cur }];
+  };
+
+  const popupStyle = () => ({
+    backgroundColor: tokens().surfaceElevated,
+    borderWidth: 1,
+    borderColor: tokens().borderDefault,
+    borderRadius: 8,
+    padding: 4,
+  });
+
+  const itemStyle = () => ({
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 6,
+    fontSize: 12,
+    color: tokens().textPrimary,
+  });
+
+  function renderSelectTrigger(label: string) {
+    return (
+      <View
+        style={{
+          height: 30,
+          paddingHorizontal: 10,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          borderRadius: 6,
+          borderWidth: 1,
+          borderColor: tokens().borderDefault,
+          backgroundColor: tokens().surfaceCard,
+        }}
+      >
+        <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{label}</Text>
+        <Text style={{ fontSize: 10, color: tokens().textTertiary }}>▾</Text>
+      </View>
+    );
+  }
 
   function renderMermaidCustom(code: string) {
     try {
@@ -69,13 +124,20 @@ export function SoloWorkspace() {
     }
   }
 
+  async function handleCreateWorkspace(): Promise<void> {
+    const name = newWsDraft().trim();
+    if (!name) return;
+    newWsDraft.set("");
+    await createWorkspace(name);
+  }
+
   return (
     <View testID="solo-workspace" style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" }}>
       <If when={!leftSidebarCollapsed()}>
         <View
           testID="solo-left-sidebar"
           style={{
-            width: 248,
+            width: 260,
             minHeight: 0,
             borderRightWidth: 1,
             borderColor: tokens().sidebarBorder,
@@ -117,6 +179,47 @@ export function SoloWorkspace() {
                 </Button>
               )}
             </Each>
+
+            <View style={{ flexDirection: "row", gap: 4, alignItems: "center", marginTop: 2 }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  testID="solo-new-ws-input"
+                  value={newWsDraft()}
+                  placeholder={tr("solo.createWsPlaceholder")}
+                  onChange={({ value }) => newWsDraft.set(value)}
+                  onSubmit={() => {
+                    void handleCreateWorkspace();
+                  }}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 5,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: tokens().chatInputBorder,
+                    backgroundColor: tokens().chatInputBg,
+                    fontSize: 11,
+                    color: tokens().textPrimary,
+                    placeholderColor: tokens().textTertiary,
+                  }}
+                />
+              </View>
+              <Button
+                testID="solo-new-ws-btn"
+                onPress={() => {
+                  void handleCreateWorkspace();
+                }}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 5,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: tokens().borderSubtle,
+                  backgroundColor: tokens().surfaceCard,
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>+</Text>
+              </Button>
+            </View>
           </View>
 
           <View style={{ flex: 1, minHeight: 0, gap: 6 }}>
@@ -146,36 +249,61 @@ export function SoloWorkspace() {
               <View style={{ gap: 4 }}>
                 <Each of={workspaceSessions()} key={(sess) => sess.id}>
                   {(sess) => (
-                    <Button
-                      testID={`solo-session-${sess().id}`}
-                      onPress={() => activeSessionId.set(sess().id)}
+                    <View
                       style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 8,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
                         borderRadius: 7,
                         backgroundColor:
                           activeSession()?.id === sess().id ? tokens().sidebarItemActive : "transparent",
-                        alignItems: "flex-start",
+                        paddingRight: 4,
                       }}
                     >
-                      <View style={{ gap: 2 }}>
+                      <Button
+                        testID={`solo-session-${sess().id}`}
+                        onPress={() => activeSessionId.set(sess().id)}
+                        style={{
+                          flex: 1,
+                          paddingHorizontal: 10,
+                          paddingVertical: 8,
+                          borderRadius: 7,
+                          alignItems: "flex-start",
+                        }}
+                      >
+                        <View style={{ gap: 2 }}>
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: activeSession()?.id === sess().id ? "600" : "400",
+                              color:
+                                activeSession()?.id === sess().id
+                                  ? tokens().sidebarItemActiveFg
+                                  : tokens().textPrimary,
+                            }}
+                          >
+                            {sess().pinned ? `[★] ${sess().title}` : sess().title}
+                          </Text>
+                          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                            {`${sess().engine} · ${sess().model}`}
+                          </Text>
+                        </View>
+                      </Button>
+                      <Button
+                        testID={`solo-pin-${sess().id}`}
+                        onPress={() => togglePinSession(sess().id)}
+                        style={{ paddingHorizontal: 6, paddingVertical: 4, borderRadius: 5 }}
+                      >
                         <Text
                           style={{
-                            fontSize: 12,
-                            fontWeight: activeSession()?.id === sess().id ? "600" : "400",
-                            color:
-                              activeSession()?.id === sess().id
-                                ? tokens().sidebarItemActiveFg
-                                : tokens().textPrimary,
+                            fontSize: 10,
+                            color: sess().pinned ? tokens().warning : tokens().textTertiary,
                           }}
                         >
-                          {sess().title}
+                          {sess().pinned ? "★" : "☆"}
                         </Text>
-                        <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
-                          {`${sess().engine} · ${sess().model}`}
-                        </Text>
-                      </View>
-                    </Button>
+                      </Button>
+                    </View>
                   )}
                 </Each>
               </View>
@@ -217,91 +345,57 @@ export function SoloWorkspace() {
                 }
               }}
               offset={4}
-              popupStyle={{
-                backgroundColor: tokens().surfaceElevated,
-                borderWidth: 1,
-                borderColor: tokens().borderDefault,
-                borderRadius: 8,
-                padding: 4,
+              popupStyle={popupStyle()}
+              itemStyle={itemStyle()}
+              trigger={renderSelectTrigger(
+                ENGINE_ITEMS.find((it) => it.value === (activeSession()?.engine ?? "claude-code"))?.title ??
+                  "Claude Code",
+              )}
+            />
+            <Select
+              testID="solo-model-select"
+              items={modelItems()}
+              value={activeSession()?.model ?? "claude-sonnet-4-6"}
+              onChange={({ value }) => {
+                if (value) setSessionModel(value);
               }}
-              itemStyle={{
-                paddingHorizontal: 8,
-                paddingVertical: 6,
-                borderRadius: 6,
-                fontSize: 12,
-                color: tokens().textPrimary,
-              }}
-              trigger={
-                <View
-                  style={{
-                    height: 30,
-                    paddingHorizontal: 10,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: tokens().borderDefault,
-                    backgroundColor: tokens().surfaceCard,
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
-                    {ENGINE_ITEMS.find((it) => it.value === (activeSession()?.engine ?? "claude-code"))?.title ?? "Claude Code"}
-                  </Text>
-                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>▾</Text>
-                </View>
-              }
+              offset={4}
+              popupStyle={popupStyle()}
+              itemStyle={itemStyle()}
+              trigger={renderSelectTrigger(
+                modelItems().find((it) => it.value === activeSession()?.model)?.title ??
+                  activeSession()?.model ??
+                  "claude-sonnet-4-6",
+              )}
             />
             <Select
               testID="solo-permission-select"
               items={permissionItems()}
               value={activeSession()?.permissionMode ?? "default"}
               onChange={({ value }) => {
-                if (value === "default" || value === "acceptEdits" || value === "plan") {
+                if (
+                  value === "default" ||
+                  value === "acceptEdits" ||
+                  value === "plan" ||
+                  value === "auto" ||
+                  value === "bypassPermissions"
+                ) {
                   setSessionPermissionMode(value as PermissionMode);
                 }
               }}
               offset={4}
-              popupStyle={{
-                backgroundColor: tokens().surfaceElevated,
-                borderWidth: 1,
-                borderColor: tokens().borderDefault,
-                borderRadius: 8,
-                padding: 4,
-              }}
-              itemStyle={{
-                paddingHorizontal: 8,
-                paddingVertical: 6,
-                borderRadius: 6,
-                fontSize: 12,
-                color: tokens().textPrimary,
-              }}
-              trigger={
-                <View
-                  style={{
-                    height: 30,
-                    paddingHorizontal: 10,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: tokens().borderDefault,
-                    backgroundColor: tokens().surfaceCard,
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
-                    {permissionItems().find((it) => it.value === (activeSession()?.permissionMode ?? "default"))?.title ?? tr("solo.permDefault")}
-                  </Text>
-                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>▾</Text>
-                </View>
-              }
+              popupStyle={popupStyle()}
+              itemStyle={itemStyle()}
+              trigger={renderSelectTrigger(
+                permissionItems().find((it) => it.value === (activeSession()?.permissionMode ?? "default"))
+                  ?.title ?? tr("solo.permDefault"),
+              )}
             />
           </View>
         </View>
 
         <Scroll style={{ flex: 1, minHeight: 0, padding: 16 }}>
-          <View style={{ gap: 14, maxWidth: 860 }}>
+          <View style={{ gap: 14, maxWidth: 880 }}>
             <Each of={activeMessages()} key={(msg) => msg.id}>
               {(msg) => (
                 <View
@@ -329,6 +423,39 @@ export function SoloWorkspace() {
                       </Text>
                     </If>
                   </View>
+
+                  <If when={msg().thinking}>
+                    {(think) => (
+                      <View
+                        style={{
+                          padding: 10,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: tokens().borderSubtle,
+                          backgroundColor: tokens().surfaceCard,
+                          gap: 6,
+                        }}
+                      >
+                        <Button
+                          testID={`thinking-toggle-${msg().id}`}
+                          onPress={() => toggleThinking(msg().id)}
+                          style={{ alignItems: "flex-start" }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+                            {`${tr("solo.thinking")} ${msg().thinkingExpanded ? "▾" : "▸"}`}
+                          </Text>
+                        </Button>
+                        <If when={Boolean(msg().thinkingExpanded)}>
+                          <Text
+                            testID={`thinking-body-${msg().id}`}
+                            style={{ fontSize: 11, color: tokens().textTertiary }}
+                          >
+                            {think()}
+                          </Text>
+                        </If>
+                      </View>
+                    )}
+                  </If>
 
                   <TextView
                     testID={`solo-textview-${msg().id}`}
@@ -405,19 +532,25 @@ export function SoloWorkspace() {
                                 fontSize: 12,
                                 fontWeight: "600",
                                 color:
-                                  apr().status === "approved"
-                                    ? tokens().success
-                                    : tokens().destructive,
+                                  apr().status === "denied"
+                                    ? tokens().destructive
+                                    : tokens().success,
                               }}
                             >
-                              {apr().status === "approved" ? tr("solo.approved") : tr("solo.denied")}
+                              {apr().status === "approved_session"
+                                ? tr("solo.approvedSession")
+                                : apr().status === "approved"
+                                  ? tr("solo.approved")
+                                  : tr("solo.denied")}
                             </Text>
                           }
                         >
                           <View style={{ flexDirection: "row", gap: 8 }}>
                             <Button
                               testID="solo-approve-btn"
-                              onPress={() => resolveApproval(msg().id, "approved")}
+                              onPress={() => {
+                                void resolveApproval(msg().id, "approved");
+                              }}
                               style={{
                                 paddingHorizontal: 12,
                                 paddingVertical: 6,
@@ -430,8 +563,28 @@ export function SoloWorkspace() {
                               </Text>
                             </Button>
                             <Button
+                              testID="solo-approve-session-btn"
+                              onPress={() => {
+                                void resolveApproval(msg().id, "approved_session");
+                              }}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 6,
+                                borderRadius: 6,
+                                borderWidth: 1,
+                                borderColor: tokens().success,
+                                backgroundColor: tokens().surfaceElevated,
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, color: tokens().success }}>
+                                {tr("solo.approveSession")}
+                              </Text>
+                            </Button>
+                            <Button
                               testID="solo-deny-btn"
-                              onPress={() => resolveApproval(msg().id, "denied")}
+                              onPress={() => {
+                                void resolveApproval(msg().id, "denied");
+                              }}
                               style={{
                                 paddingHorizontal: 12,
                                 paddingVertical: 6,

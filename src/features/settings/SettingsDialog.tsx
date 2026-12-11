@@ -2,8 +2,13 @@ import { Scroll, Text, View, signal } from "nsh";
 import { Button, Dialog, Input, Tab, Tabs } from "nsh/base";
 import { currentLocale, tr } from "../../i18n";
 import {
+  capabilitiesByEngine,
   connectionMode,
+  createSshHost,
   credentials,
+  deleteSshHost,
+  loadUsageSummary,
+  quotaStatus,
   saveCustomTheme,
   selectTheme,
   setWallpaper,
@@ -11,7 +16,10 @@ import {
   settingsOpen,
   settingsTab,
   signOut,
+  sshHosts,
   switchLocale,
+  usageHistorySummary,
+  type SettingsTabId,
 } from "../../state/appStore";
 import {
   BUILTIN_THEMES,
@@ -24,12 +32,55 @@ import {
   wallpaperMode,
 } from "../../theme/themeStore";
 
-const SETTINGS_TABS = ["appearance", "language", "account"] as const;
+// Follows AWB-隐藏清单.md: excludes im-bot, voice-input, billing, ja/ko.
+const SETTINGS_TABS: readonly SettingsTabId[] = [
+  "appearance",
+  "providers",
+  "remote-control",
+  "usage",
+  "language",
+  "account",
+];
 const WALLPAPER_MODES = ["off", "static", "video"] as const;
 
 export function SettingsDialog() {
   const tokens = () => activeTheme().tokens;
   const customDraft = signal(customThemeJson());
+  const sshIdDraft = signal("");
+  const sshHostDraft = signal("");
+  const sshUserDraft = signal("deploy");
+  const sshSecretDraft = signal("");
+
+  const inputStyle = () => ({
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: tokens().chatInputBorder,
+    backgroundColor: tokens().chatInputBg,
+    fontSize: 12,
+    color: tokens().textPrimary,
+    placeholderColor: tokens().textTertiary,
+    caretColor: tokens().accentBg,
+  });
+
+  async function handleAddSshHost(): Promise<void> {
+    const id = sshIdDraft().trim();
+    const host = sshHostDraft().trim();
+    const user = sshUserDraft().trim() || "root";
+    if (!id || !host) return;
+    await createSshHost({
+      id,
+      host,
+      port: 22,
+      user,
+      auth: "key",
+      secret: sshSecretDraft(),
+    });
+    sshIdDraft.set("");
+    sshHostDraft.set("");
+    sshSecretDraft.set("");
+  }
 
   return (
     <Dialog
@@ -41,9 +92,9 @@ export function SettingsDialog() {
     >
       <View
         style={{
-          width: 640,
-          maxWidth: "92%",
-          maxHeight: 560,
+          width: 720,
+          maxWidth: "94%",
+          maxHeight: 600,
           borderRadius: 12,
           borderWidth: 1,
           borderColor: tokens().borderDefault,
@@ -70,15 +121,20 @@ export function SettingsDialog() {
           </Button>
         </View>
 
-        <Tabs orientation="horizontal" style={{ flexDirection: "row", gap: 6 }}>
+        <Tabs orientation="horizontal" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           <Each of={SETTINGS_TABS} key={(tab) => tab}>
             {(tab) => (
               <Tab
                 testID={`settings-tab-${tab()}`}
                 selected={settingsTab() === tab()}
-                onPress={() => settingsTab.set(tab())}
+                onPress={() => {
+                  settingsTab.set(tab());
+                  if (tab() === "usage") {
+                    void loadUsageSummary();
+                  }
+                }}
                 style={{
-                  paddingHorizontal: 12,
+                  paddingHorizontal: 10,
                   paddingVertical: 6,
                   borderRadius: 6,
                   backgroundColor:
@@ -99,7 +155,7 @@ export function SettingsDialog() {
           </Each>
         </Tabs>
 
-        <Scroll style={{ flex: 1 }}>
+        <Scroll style={{ flex: 1, minHeight: 0 }}>
           <If when={settingsTab() === "appearance"}>
             <View style={{ gap: 16 }}>
               <View style={{ gap: 8 }}>
@@ -212,19 +268,7 @@ export function SettingsDialog() {
                   value={customDraft()}
                   placeholder={'{"accentBg":"#d97706"}'}
                   onChange={({ value }) => customDraft.set(value)}
-                  style={{
-                    minHeight: 58,
-                    paddingHorizontal: 10,
-                    paddingVertical: 8,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    borderColor: tokens().chatInputBorder,
-                    backgroundColor: tokens().chatInputBg,
-                    fontSize: 12,
-                    color: tokens().textPrimary,
-                    placeholderColor: tokens().textTertiary,
-                    caretColor: tokens().accentBg,
-                  }}
+                  style={{ ...inputStyle(), minHeight: 58 }}
                 />
                 <If when={customThemeError()}>
                   {(err) => (
@@ -251,6 +295,172 @@ export function SettingsDialog() {
                     </Text>
                   </Button>
                 </View>
+              </View>
+            </View>
+          </If>
+
+          <If when={settingsTab() === "providers"}>
+            <View testID="settings-providers-panel" style={{ gap: 12 }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                {tr("settings.providersDesc")}
+              </Text>
+              {(["claude-code", "codex"] as const).map((engine) => {
+                const cap = () => capabilitiesByEngine()[engine];
+                return (
+                  <View
+                    style={{
+                      padding: 12,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: tokens().borderSubtle,
+                      backgroundColor: tokens().surfaceCard,
+                      gap: 6,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+                      {engine === "claude-code" ? "Claude Code" : "Codex"}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                      {`Default: ${cap()?.defaultModel ?? "-"} · Auth: ${cap()?.authMode ?? "server"}`}
+                    </Text>
+                    <View style={{ gap: 4 }}>
+                      <Each of={cap()?.availableModels ?? []} key={(m) => m.id}>
+                        {(m) => (
+                          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                            {`• ${m().label} (${m().id})`}
+                          </Text>
+                        )}
+                      </Each>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </If>
+
+          <If when={settingsTab() === "remote-control"}>
+            <View testID="settings-ssh-panel" style={{ gap: 12 }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
+                {tr("settings.sshTitle")}
+              </Text>
+              <If
+                when={sshHosts().length > 0}
+                else={<Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("settings.sshEmpty")}</Text>}
+              >
+                <View style={{ gap: 6 }}>
+                  <Each of={sshHosts()} key={(h) => h.id}>
+                    {(h) => (
+                      <View
+                        style={{
+                          padding: 10,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: tokens().borderSubtle,
+                          backgroundColor: tokens().surfaceCard,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                          {`${h().id} — ${h().user}@${h().host}:${h().port} (${h().auth})`}
+                        </Text>
+                        <Button
+                          testID={`ssh-remove-${h().id}`}
+                          onPress={() => {
+                            void deleteSshHost(h().id);
+                          }}
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 6,
+                            borderWidth: 1,
+                            borderColor: tokens().destructive,
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, color: tokens().destructive }}>删除</Text>
+                        </Button>
+                      </View>
+                    )}
+                  </Each>
+                </View>
+              </If>
+
+              <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                <View style={{ width: 110 }}>
+                  <Input
+                    testID="ssh-add-id"
+                    value={sshIdDraft()}
+                    placeholder="alias"
+                    onChange={({ value }) => sshIdDraft.set(value)}
+                    style={inputStyle()}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Input
+                    testID="ssh-add-host"
+                    value={sshHostDraft()}
+                    placeholder="192.168.1.10"
+                    onChange={({ value }) => sshHostDraft.set(value)}
+                    style={inputStyle()}
+                  />
+                </View>
+                <View style={{ width: 90 }}>
+                  <Input
+                    testID="ssh-add-user"
+                    value={sshUserDraft()}
+                    placeholder="user"
+                    onChange={({ value }) => sshUserDraft.set(value)}
+                    style={inputStyle()}
+                  />
+                </View>
+                <Button
+                  testID="ssh-add-submit"
+                  onPress={() => {
+                    void handleAddSshHost();
+                  }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    borderRadius: 7,
+                    backgroundColor: tokens().accentBg,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                    {tr("settings.sshAdd")}
+                  </Text>
+                </Button>
+              </View>
+            </View>
+          </If>
+
+          <If when={settingsTab() === "usage"}>
+            <View testID="settings-usage-panel" style={{ gap: 10 }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
+                {tr("settings.usageTitle")}
+              </Text>
+              <View
+                style={{
+                  padding: 12,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: tokens().borderSubtle,
+                  backgroundColor: tokens().surfaceCard,
+                  gap: 6,
+                }}
+              >
+                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                  {quotaStatus()
+                    ? `Quota: ${quotaStatus()!.used} / ${quotaStatus()!.limit ?? "Unlimited"} (exceeded: ${quotaStatus()!.exceeded})`
+                    : "Quota telemetry unavailable"}
+                </Text>
+                <If when={usageHistorySummary()}>
+                  {(hist) => (
+                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                      {JSON.stringify(hist())}
+                    </Text>
+                  )}
+                </If>
               </View>
             </View>
           </If>

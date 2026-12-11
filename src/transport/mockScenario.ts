@@ -1,11 +1,16 @@
 import type {
+  AgentCapabilitiesSummary,
   AwbSessionCredentials,
+  QuotaStatusInfo,
+  ReviewEvidenceResult,
   SoloMessage,
   SoloSessionItem,
   SoloWorkspaceItem,
+  SshHostItem,
   TeamInboxEntry,
   TeamIssueDetail,
   TeamSpaceItem,
+  WorkspaceFsEntry,
 } from "./types";
 
 export const DEMO_CREDENTIALS: AwbSessionCredentials = {
@@ -36,6 +41,81 @@ export const DEMO_WORKSPACES: SoloWorkspaceItem[] = [
   },
 ];
 
+export const DEMO_CAPABILITIES: Record<"claude-code" | "codex", AgentCapabilitiesSummary> = {
+  "claude-code": {
+    engine: "claude-code",
+    defaultModel: "claude-sonnet-4-6",
+    permissionModes: ["default", "acceptEdits", "plan", "auto", "bypassPermissions"],
+    hasFastMode: true,
+    effortLevels: ["low", "medium", "high"],
+    authMode: "anthropic_gateway",
+    availableModels: [
+      { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", engine: "claude-code", isDefault: true, supportsFastMode: true },
+      { id: "claude-opus-4-6", label: "Claude Opus 4.6", engine: "claude-code" },
+      { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", engine: "claude-code" },
+    ],
+  },
+  codex: {
+    engine: "codex",
+    defaultModel: "gpt-5.4",
+    permissionModes: ["default", "acceptEdits", "plan", "auto", "bypassPermissions"],
+    hasFastMode: false,
+    effortLevels: ["medium", "high"],
+    authMode: "openai_proxy",
+    availableModels: [
+      { id: "gpt-5.4", label: "GPT-5.4 (Codex)", engine: "codex", isDefault: true },
+      { id: "gpt-5.3-codex", label: "GPT-5.3 Codex", engine: "codex" },
+    ],
+  },
+};
+
+export const DEMO_QUOTA: QuotaStatusInfo = {
+  limit: 100,
+  used: 18.4,
+  resetsAt: Date.now() + 86_400_000,
+  exceeded: false,
+};
+
+export const DEMO_SSH_HOSTS: SshHostItem[] = [
+  { id: "dev-227", host: "192.0.2.11", port: 22, user: "deploy", auth: "key" },
+];
+
+export const DEMO_REVIEW_EVIDENCE: ReviewEvidenceResult = {
+  isGitRepo: true,
+  dirty: true,
+  branch: "main",
+  stagedFiles: ["src/agent/codexRuntime.ts"],
+  unstagedFiles: ["src/transport/wsAdapter.ts"],
+  untrackedFiles: [],
+  stagedDiff: `--- a/src/agent/codexRuntime.ts\n+++ b/src/agent/codexRuntime.ts\n@@ -1,2 +1,4 @@\n+// Codex /codex-app-server NDJSON runtime\n export function startCodexRuntime() {\n+  return { engine: "codex" };\n }`,
+  unstagedDiff: `--- a/src/transport/wsAdapter.ts\n+++ b/src/transport/wsAdapter.ts\n@@ -10,2 +10,2 @@\n // Single outstanding read\n-const first = await conn.read();\n+let pendingRead = conn.read();`,
+};
+
+export const DEMO_FS_TREE: Record<string, WorkspaceFsEntry[]> = {
+  "": [
+    { name: "src", path: "src", type: "dir", size: 0 },
+    { name: "ext", path: "ext", type: "dir", size: 0 },
+    { name: "nsh.json", path: "nsh.json", type: "file", size: 240 },
+    { name: "App.tsx", path: "App.tsx", type: "file", size: 1240 },
+  ],
+  src: [
+    { name: "agent", path: "src/agent", type: "dir", size: 0 },
+    { name: "protocol", path: "src/protocol", type: "dir", size: 0 },
+    { name: "transport", path: "src/transport", type: "dir", size: 0 },
+  ],
+  "src/protocol": [
+    { name: "awbProfile.ts", path: "src/protocol/awbProfile.ts", type: "file", size: 3200 },
+    { name: "sessionModelStale.ts", path: "src/protocol/sessionModelStale.ts", type: "file", size: 1100 },
+  ],
+};
+
+export const DEMO_FILE_CONTENTS: Record<string, string> = {
+  "nsh.json": '{\n  "name": "Beatrice",\n  "id": "ai.beatrice.client",\n  "version": "0.1.0"\n}',
+  "App.tsx": "// Beatrice NSH Desktop & Web Entry\nmount(() => <Window id=\"main\">{Root}</Window>);",
+  "src/protocol/awbProfile.ts": "export const AWB_REMOTE_HOST_ID = \"awb\";\nexport function isAwbBackedSession(...) { ... }",
+  "src/protocol/sessionModelStale.ts": "export function normalizeSessionModelId(raw) { ... }",
+};
+
 export const DEMO_SESSIONS: SoloSessionItem[] = [
   {
     id: "sess-demo-1",
@@ -44,6 +124,7 @@ export const DEMO_SESSIONS: SoloSessionItem[] = [
     engine: "claude-code",
     model: "claude-sonnet-4-6",
     permissionMode: "default",
+    pinned: true,
     updatedAt: Date.now(),
   },
   {
@@ -53,6 +134,7 @@ export const DEMO_SESSIONS: SoloSessionItem[] = [
     engine: "codex",
     model: "gpt-5.4",
     permissionMode: "acceptEdits",
+    pinned: false,
     updatedAt: Date.now() - 1800_000,
   },
 ];
@@ -69,6 +151,9 @@ export const DEMO_INITIAL_MESSAGES: SoloMessage[] = [
     id: "msg-demo-a1",
     sessionId: "sess-demo-1",
     role: "assistant",
+    thinking:
+      "1. 确认 `claude-code` (/cc-mgr) 与 `codex` (/codex-app-server) 双引擎事件格式均已统一映射到 `AgentEvent`。\n2. 核对 `awb://` 与 `ssh://` 路径翻译及 `/term` vs `/ssh-term`。",
+    thinkingExpanded: false,
     content: [
       "## Beatrice NSH Phase 1 核心能力验证",
       "",
