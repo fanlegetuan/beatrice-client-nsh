@@ -1,0 +1,167 @@
+# Beatrice NSH Client — 全量功能对齐与剩余迁移总规范（Full Parity Spec）
+
+> 本文档是 `beatrice-client-nsh` 与原版 Beatrice Electron 桌面端（及后端 Control Plane + Execution Node 全部可用接口）逐模块对比后的**全量差异清单与分波次执行规范**。
+> 所有接口路径、RPC 方法名与必选字段均已从原后端源码核实，云端 Agent 无需挂载 `/home/allengl/repos/beatrice` 即可独立推进。
+
+状态图例：
+- `[DONE]` 已完整迁移并通过测试与 Web 验证
+- `[PARTIAL]` 主链路已迁移，仍有二级交互/详情/边界功能待补齐
+- `[MISSING]` 原版已具备且适合 AWB 产品模式，NSH 客户端尚未实现
+- `[EXCLUDED]` 按原仓 `AWB-隐藏清单.md` 与 `ADR-0039` 明确隐藏或移除，**严禁迁移**
+- `[DEFERRED: WINDOWS]` 依赖 Windows 宿主机原生包装器/打包验证，Web/Linux 云端阶段暂不处理
+
+---
+
+## 一、全局模块对齐矩阵
+
+### 1. Solo 工作区、会话与运行链路
+| 能力域 | 当前状态 | 说明 / 缺口 | 波次 |
+|---|---|---|---|
+| 登录与会话生命周期（Real / Demo / Refresh / Revoked） | `[DONE]` | `LoginView.tsx`, `controlPlane.ts`, `appStore.ts` | - |
+| Claude Code (`/cc-mgr`) & Codex (`/codex-app-server`) 双引擎 | `[DONE]` | 流式 delta、思考链、工具卡片、权限模式、模型重连与 resume | - |
+| `awb://` 与 `ssh://` 双协议项目 & 终端 (`/term`, `/ssh-term`) | `[DONE]` | `awbProfile.ts`, `capabilityGates.ts`, `TerminalTab.tsx` | - |
+| 左栏项目树（置顶 / 归档 / 恢复 / 重命名 / 删除 / 拖拽调宽） | `[DONE]` | `SoloSidebarContent.tsx`, `AppShell.tsx` | - |
+| 任务标签（12 色板 / 会话点标 / 跨项目交集筛选） | `[DONE]` | `taskTagsStore.ts`, `TaskTagComponents.tsx` | - |
+| 页内查找（`Mod+F` / 大小写 / 上下步进 / 徽标清理） | `[DONE]` | `findInPageStore.ts`, `FindInPageBar.tsx` | - |
+| 工作区 `.zip` / 多文件导入（名规范化与重名分配） | `[DONE]` | `sanitizeWorkspaceName`, `allocateUniqueWorkspaceName`, `importFilesIntoNewWorkspace` | - |
+| 浮动输入框（`/` 与 `@` 面板、附件上传、worktree 分支） | `[PARTIAL]` | 缺实时运行中 Token/速率浮层（`RunningTokenCount`）；待加中断恢复与团队协同开关 | Wave A / D |
+| 工作区删除确认 | `[MISSING]` | 后端已有 `deleteNodeWorkspace` (`workspace_delete`)，侧栏工作区行缺删除入口与 `ConfirmDialog` | Wave A |
+| 中断任务恢复提示（Interrupted Tasks Resume） | `[MISSING]` | Node RPC `session_interrupted_resume_candidates` 与一键恢复列表未接 UI | Wave A |
+| 全局命令面板与跨模式检索（`Mod+K`） | `[MISSING]` | 搜索工作区/会话/标签/Team 实体/快捷命令的全局浮层未建 | Wave A |
+| 从当前会话提炼 Skill（Learn / Skill Extraction） | `[MISSING]` | 从对话提取 `SKILL.md` 草稿并调用 `installSkillAction` 安装 | Wave A |
+| Solo 内置 `team_solo` 协同附加开关 | `[MISSING]` | Node RPC `team_solo_attach` / `team_solo_detach` 未接入设置或工作区选项 | Wave D |
+| 自动化任务（Automations）与个人 Plugin / Skill 管理 | `[DONE]` | `AutomationsView.tsx`, `PluginsSkillsView.tsx`（含 Codex 页签与 `ssh://` 门禁） | - |
+
+### 2. 右侧栏（Right Sidebar）
+| 页签 / 能力 | 当前状态 | 说明 / 缺口 | 波次 |
+|---|---|---|---|
+| Terminal (`terminal`) | `[DONE]` | Real `/term` & `/ssh-term` + Demo PTY + UTF-8 分帧重组 | - |
+| Review Diff (`diff`) | `[PARTIAL]` | 已有 `review_evidence` staged/unstaged Diff；缺 `git_status` 文件树与 `git_exec` 分支切换弹窗（`awb://` 限定） | Wave A |
+| Workspace Files (`files`) | `[PARTIAL]` | 已有目录树与预览/上传/mkdir/解压；缺 `fs_grep` 内容检索、`fs_rename` 重命名、路径删除 (`fs_delete`) 与 `/fs/download` 下载 | Wave A |
+| Savepoints (`savepoints`) | `[PARTIAL]` | 已有捕获与恢复；缺预览变更清单（`savepoint_changed_paths` -> `RewindPreviewDialog`）与删除快照 (`savepoint_delete`) | Wave A |
+| WebView (`webview`) | `[DONE]` | URL 导航 + `hasOpenModal()` 隐藏保护 | - |
+| Subagents (`subagents`) | `[MISSING]` | 展示 Claude/Codex 子代理运行状态、输出与摘要，使用 `subagent_settings_*` | Wave A |
+| Background Tasks (`tasks`) | `[MISSING]` | 展示命令/Workflow 后台任务并支持停止；**必须过滤 `kind === "agent"`** | Wave A |
+| Side Chat (`sidechat`) | `[MISSING]` | 工作区快捷旁白问答，调用 `model_oneshot` RPC（不污染主会话） | Wave A |
+| 多页签栏自适应（8 页签不溢出） | `[MISSING]` | `RightSidebarPane.tsx` 需改成横向滚动 Tab 条（`<Scroll horizontal>`），适配 380px 宽度 | Wave A |
+
+### 3. Team 多人协作模式
+| 能力域 | 当前状态 | 说明 / 缺口 | 波次 |
+|---|---|---|---|
+| ModeSwitcher + 多空间切换 + SSE `display:changed` | `[PARTIAL]` | 支持切换空间与 `spaceCatalog` ID 解析；**缺「新建团队空间」入口**（`POST /team/v1/spaces`）与置顶空间 `PUT /team/v1/spaces/{id}/pin` | Wave B |
+| Inbox（收件箱：全部 / 未读 / 归档 / 已读） | `[DONE]` | `TeamWorkspace.tsx`, `markTeamInboxRead`, `archiveTeamInboxItem` | - |
+| My Issues（我的任务）& Issues 多视图（看板/列表/表格/泳道） | `[PARTIAL]` | 支持新建与基础筛选；缺批量操作（`batch` / `batch-delete`）、Issue 标签增删（`issues/{id}/labels`）、自定义属性、Quick Action 执行 | Wave C |
+| Issue Detail（属性、子任务、交接、评论 `@`/`/`、时间线、Runs） | `[PARTIAL]` | 缺创建子任务、Issue Wakeups 定时唤醒 CRUD、PR 关联（`issues/{id}/pull-requests`，不含 SVN）、Meta 键值编辑 | Wave C |
+| Goals / Projects / Autopilots 列表与创建 | `[PARTIAL]` | 已可创建与列表；缺详情抽屉（Goal pause/reopen/cancel/comment、Project 成员管理/progress/activity、Autopilot run 历史/stop/replay/cron-preview/webhook trigger） | Wave C |
+| Digital Employees / Squads / Skills 目录 | `[PARTIAL]` | 已有展示与 1:1 聊天；**缺新建数字员工表单**、员工详情管理（环境变量 `/env`、专属 SSH `/ssh-hosts`、MCP 分配 `/mcp-servers`、归档/恢复/复制）、Squad 成员增删与 Skill 文件/版本查看 | Wave B / C |
+| Team 空间设置（`settings` 路由） | `[MISSING]` | `TeamSidebarContent` `FOOTER_NAV` 缺 `settings`，需完整迁移：General（改名/slug/前缀/邀请链接）、Members、Labels CRUD、Workflows & Statuses、Quick Actions CRUD、MCP Servers 库 | Wave B |
+| Team 模板市场与预览安装（`templates`） | `[MISSING]` | `GET /team/v1/templates`, `/preview`, `/install`, `/undo` | Wave C |
+| Team 用量总览（`usage`） | `[PARTIAL]` | 已有列表展示，可按 `usage/employee-run-counts` 与多维度聚合补全趋势卡片 | Wave D |
+
+### 4. 全局设置与本地工具（11 个 AWB Tab）
+| 设置 Tab | 当前状态 | 说明 / 缺口 | 波次 |
+|---|---|---|---|
+| `general` / `appearance` / `language` / `account` / `builtin-tools` / `shortcuts` | `[DONE]` | 仅随 Wave A-D 增量补充新快捷键说明；禁止加入排除项 | - |
+| 个人设置搜索（`SettingsView.tsx`） | `[PARTIAL]` | 目前主要按 Tab 标题搜，需补齐跨分区关键词索引（且排除 `AWB-隐藏清单` 中藏掉的分区） | Wave D |
+| `personalization`（个性化：Prompt、Memory、流式过渡） | `[PARTIAL]` | 需接线 `memory` RPC 读取/编辑/清理，以及 `ChatLayoutSettings` 气泡/紧凑密度开关 | Wave D |
+| `providers`（模型目录 + Subagent 模型） | `[DONE]` | 只读 Server Catalog 与 `subagent_settings_*` | - |
+| `usage`（额度与订阅时间窗） | `[PARTIAL]` | 已有汇总与窗口，补齐 `operator_usage` 明细记录过滤与可视化分布条 | Wave D |
+| `remote-control`（Server SSH 主机管理） | `[PARTIAL]` | 已有增删与测试；补 `ssh_host_update` 编辑与公钥/密钥配置指引（不读本机 `~/.ssh`） | Wave D |
+| `about`（版本与脱敏诊断 JSON 复制 / `client_log_upload`） | `[DONE]` | `diagnosticsStore.ts`, `SettingsAdvancedPanels.tsx` | - |
+
+### 5. 明确排除与延后清单（红线）
+- `[EXCLUDED]`（来自 `AWB-隐藏清单.md` & `ADR-0039`，**严禁迁移**）：
+  - IM 机器人配置、语音输入与麦克风按钮、云端计费（Billing/Plans）、Keep-Awake 保持唤醒、实验性功能（LSP Beta）、智能通讯录、默认终端 Shell、读取用户桌面 `~/.ssh`、TapDB 埋点/服务条款/社交链接、我的设备（device-link）、飞书/微信/Slack 内置插件、本地插件市场/Ghost 插件页、日文/韩文语言选项、导出会话 `.cshare`、同步本地 Codex rollout、Codex 401 `codex login`/同步登录态按钮、**后台任务页里的 `kind === "agent"` 子代理条目**、团队项目 **SVN 仓库**、会话菜单“移动到项目”、Pi 引擎。
+- `[DEFERRED: WINDOWS]`：
+  - `nsh package --target windows` 安装包构建、Windows Pinyin/Sogou IME、WebView2 层级实机验收。
+
+---
+
+## 二、4 个执行波次（推荐云端按 Wave A -> B -> C -> D 逐批落地并验证）
+
+> **每完成一个 Wave**：跑一次 `nsh check` 与 `nsh test`，确认通过后再继续下一 Wave；全部完成后跑全套 6 项门禁与无头浏览器 Web 实机验收并提交到 **`master`**。
+
+### Wave A（P0）：导航中枢、右侧栏 8 页签完整化与 Solo 关键弹窗
+1. **全局命令面板与团队检索（`Mod+K`）**：
+   - `src/state/commandPaletteStore.ts` + `src/components/CommandPalette.tsx`（聚合 Workspace、Session、Task Tags、Team Issues/Goals/Projects/Employees/Squads/Skills 及快捷指令）。
+   - `src/state/appStore.ts` 将所有弹窗纳入 `hasOpenModal`；`src/app/shortcuts.ts` 绑定 `mod+k` 与分级 `escape` 关闭顺序；`TeamSidebarContent.tsx` 加入 `team-search-btn`；`SettingsAdvancedPanels.tsx` 补录快捷键条目。
+2. **右侧栏扩展 3 个页签 + 滚动 Tab 条**：
+   - 扩展 `RightSidebarTab`（`subagents`, `tasks`, `sidechat`），新建 `src/state/rightSidebarExtrasStore.ts` 与 `src/features/right-sidebar/SubagentsTasksSideChatTabs.tsx`。
+   - `visibleBackgroundTasks` 严格执行 `item.kind !== "agent"`；`sidechat` 调用 Execution Node `model_oneshot`（Demo 模式离线模拟）。
+   - `RightSidebarPane.tsx` 改为横向滚动 Tab 条以容纳全部 8 个页签。
+3. **右侧栏现有页签补齐 + 工作区删除 + Learn Skill + 中断恢复**：
+   - `FilesTab.tsx` 增加内容搜索（`fs_grep`）、重命名（`fs_rename`）、删除文件（`fs_delete` + `ConfirmDialog`）与下载（`GET /fs/download`）。
+   - `DiffTab.tsx` 增加分支/工作树状态查看（`git_status`, `git_exec`，严格按 `isWorktreeSupportedForWorkdir` 对 `ssh://` 门禁）。
+   - `SavepointsTab.tsx` 增加恢复前变更文件清单预览（`savepoint_changed_paths`）与删除快照（`savepoint_delete`）。
+   - `SoloSidebarContent.tsx` 为工作区行添加删除按钮与二次确认弹窗（`deleteNodeWorkspace`）。
+   - 新建 `src/features/solo/LearnSkillModal.tsx`（从活跃会话提炼 `SKILL.md` 草稿，调用 `m3Store.ts` 的 `installSkillAction` 安装）并在会话菜单添加触发项。
+   - 会话列表加载时支持查询 `session_interrupted_resume_candidates` 并在 `SoloWorkspace.tsx` 展示可关闭/恢复的提示条；会话流运行期间在顶栏或 Composer 展示实时 Token 计数胶囊（`RunningTokenCount`）。
+
+### Wave B（P1）：团队空间设置（`settings`）、新建空间与数字员工生命周期
+1. **Control Plane Team 接口扩充（`src/transport/teamClient.ts`）**：按附录真实字段契约补全 Space CRUD/pin、Members、Labels、Quick Actions、Space MCP Servers、Create/Manage Employee 接口。
+2. **团队空间设置页（`src/state/teamSpaceSettingsStore.ts` + `src/features/team/TeamSpaceSettingsView.tsx`）**：
+   - 在 `TeamSidebarContent.tsx` `FOOTER_NAV` 加入 `settings`（`team-nav-settings`），在 `TeamWorkspace.tsx` 路由到 `TeamSpaceSettingsView`。
+   - 6 个子页签：`general`（改名/描述/前缀/复制邀请链接）、`members`（成员角色列表与增删）、`labels`（标签 16 进制色值新建/删除）、`workflows`（流转状态列表与新增/排序）、`quick-actions`（快捷命令 CRUD）、`mcp`（空间 MCP Server JSON 配置 CRUD）。
+3. **新建团队空间与数字员工**：
+   - `ModeSwitcher.tsx`（Team 模式）添加 `+` `AppPopover`（`team-new-space-btn`，触发按钮不写冗余 `onPress`），自动生成小写连字符 `slug` 调用 `POST /team/v1/spaces` 并切换。
+   - `TeamAiDirectoryView.tsx` 在员工页添加新建数字员工表单（`name`、`engine`、`model` 必填、指令/描述），并添加员工详情侧面板支持 `/env`、`/ssh-hosts`、`/mcp-servers` 绑定与归档/恢复/复制。
+
+### Wave C（P1）：Team 任务与目录详情深度对齐
+1. **Issues 批量与高级字段 (`IssuesBoardView.tsx`, `IssueDetailPane.tsx`)**：
+   - 多选 Issue 批量改状态/优先级/删除（`issues/batch`, `issues/batch-delete`）。
+   - Issue 详情支持标签挂接/摘除（`issues/{id}/labels`）、自定义属性、子任务创建（`parent_issue_id`）、定时唤醒 CRUD（`issues/{id}/wakeups`）、Quick Actions 一键运行（`issues/{id}/quick-actions/{qa_id}/run`）、Pull Requests 链接（`issues/{id}/pull-requests`，不加 SVN）。
+2. **Goals / Projects / Autopilots / Squads 详情页**：
+   - Goals：详情弹窗展示 `/runs`，支持 `pause` / `reopen` / `cancel` / `resume` 与目标评论。
+   - Projects：展示进度 `/progress`、动态 `/activity` 与成员管理 `/members`。
+   - Autopilots：展示执行历史 `/autopilots/{id}/runs`，支持 `stop`、`replay`、`cron-preview` 与手动触发。
+   - Squads & Skills：小队成员增删/复制（`squads/{id}/members`），Skill 文件读取与版本回滚（`skills/{id}/files`, `/versions`）。
+3. **Team Chat 完善 & Space Templates**：
+   - 1:1 Chat 列表支持置顶 `/pin`、归档 `/archive`、删除、标为已读 `/read` 与重生标题 `/title/regenerate`。
+   - 团队目录提供空间模板浏览与预览安装（`/v1/templates` -> `/preview` -> `/install`）。
+
+### Wave D（P2）：设置深度搜索、内存记忆、用量报表与运维工具
+1. **全局设置关键词深搜**：在 `SettingsView.tsx` 为 11 个可见 Tab 建立二级分区与配置项关键词索引，搜索跳转高亮对应卡片（同时严格排除 `AWB-隐藏清单` 中隐藏的分区）。
+2. **个性化 Memory 与对话密度**：接入 Node RPC `memory`（查看/编辑/清除用户记忆条目），添加消息列表紧凑/舒适排版切换（持久化到 `Storage`）。
+3. **用量图表与明细**：`SettingsAdvancedPanels.tsx` Usage 面板接入 Node RPC `operator_usage` 与 Team `usage/employee-run-counts`，绘制 NSH 原生分组用量柱条。
+4. **工作区转录查看器与 SSH 编辑**：添加只读会话转录检查器（`transcript_list`, `transcript_read`）与存储统计（`personal_stat`）；`SettingsAdvancedPanels.tsx` 支持 `ssh_host_update` 编辑已配置主机；提供 `team_solo_attach` / `team_solo_detach` 开关。
+
+---
+
+## 三、附录：已核实的后端真实接口契约（严禁臆造字段）
+
+### 3.1 Execution Node JSON-RPC（`POST /rpc` via `nodeRpc`）
+已于 `awb_node/rpc.py` 核实存在且直接可用的方法名（客户端只需封装缺口方法，无需改服务端）：
+- **工作区与文件**：`workspace_list`, `workspace_create`, `workspace_get`, `workspace_delete`, `fs_list`, `fs_tree`, `fs_grep`, `fs_read`, `fs_write`, `fs_write_bytes`, `fs_mkdir`, `fs_rename`, `fs_delete`, `fs_extract_archive`, HTTP `POST /fs/upload`, HTTP `GET /fs/download?workspace=...&path=...`
+- **Git & Savepoint & Worktree**：`review_evidence`, `git_status`, `git_check_ignore`, `git_exec`, `savepoint_capture`, `savepoint_marker`, `savepoint_list`, `savepoint_changed_paths`, `savepoint_restore`, `savepoint_delete`, `worktree_detect`, `worktree_branches`, `worktree_suggest_name`, `worktree_create`, `worktree_remove`, `worktree_restore`
+- **会话与运行态**：`session_create`, `session_get`, `session_interrupted_resume_candidates`, `session_set_resume`, `session_set_engine`, `model_oneshot`, `workflow_progress_get`, `task_output_get`, `transcript_list`, `transcript_read`, `subagent_settings_get`, `subagent_settings_set`
+- **用量、记忆、协同与诊断**：`quota_status`, `operator_usage`, `claude_subscription_usage`, `codex_subscription_usage`, `memory`, `personal_stat`, `team_solo_attach`, `team_solo_detach`, `client_log_upload`
+- **SSH 主机与远程 FS**：`ssh_host_list`, `ssh_host_add`, `ssh_host_update`, `ssh_host_remove`, `ssh_host_test`, `ssh_host_secret`, `ssh_target_get`, `ssh_target_set`, `ssh_fs_list`, `ssh_fs_tree`, `ssh_fs_stat`, `ssh_fs_read`, `ssh_fs_read_chunk`, `ssh_fs_write`, `ssh_fs_write_chunk`, `ssh_fs_mkdir`, `ssh_fs_rename`, `ssh_fs_delete`
+
+### 3.2 Control Plane Team REST（经 `/team/...` 路由）
+已于 `awb_cp/team/*.py` 核实关键路径与必选字段：
+- **空间与成员 (`spaces.py`)**：
+  - `POST /team/v1/spaces` -> `{ name, slug, issue_prefix?, description? }`（**`slug` 必填**，仅 `[a-z0-9-]`）
+  - `PATCH /team/v1/spaces/{space_id}` -> `{ name?, description?, context?, issue_prefix?, icon?, settings? }`
+  - `PUT /team/v1/spaces/{space_id}/pin` -> `{ pinned: boolean }`
+  - `GET /team/v1/spaces/{space_id}/members`, `GET /team/v1/spaces/{space_id}/candidates?q=`, `POST /team/v1/spaces/{space_id}/members`, `PATCH/DELETE`
+- **数字员工 (`employees.py`)**：
+  - `POST /team/v1/spaces/{space_id}/employees` -> `{ name, engine: "claude-code" | "codex", model, description?, instructions?, effort?, access?: "private" | "space" | "members" }`（**`name` 与 `model` 必填**，注意不是 `display_name`/`role`）
+  - `PATCH /team/v1/employees/{employee_id}`, `POST .../archive`, `POST .../restore`, `POST .../copy`, `GET/PUT .../env`, `GET/POST/PUT/DELETE .../ssh-hosts`
+- **标签、状态与工作流 (`issues.py`, `workflows.py`)**：
+  - `POST /team/v1/spaces/{space_id}/labels` -> `{ name, color (#rrggbb), description?, resource_type?: "issue" | "skill" }`
+  - `PATCH/DELETE /team/v1/labels/{label_id}`, `POST/DELETE /team/v1/issues/{issue_id}/labels`
+  - `POST /team/v1/spaces/{space_id}/statuses`, `PATCH /team/v1/spaces/{space_id}/statuses/reorder`, `PATCH/DELETE /team/v1/statuses/{status_id}`
+  - `GET/POST /team/v1/spaces/{space_id}/workflows`, `PATCH/DELETE /team/v1/workflows/{workflow_id}`, `PUT /team/v1/workflows/{workflow_id}/handoffs/{status_key}`
+- **快捷动作、MCP 与模板 (`quick_actions.py`, `mcp.py`, `templates.py`)**：
+  - `POST /team/v1/spaces/{space_id}/quick-actions` -> `{ name, visibility: "private" | "public", target_type, target_id, prompt, description? }`（注意用的是 **`prompt` + `visibility` + `target_type` + `target_id`**）
+  - `PATCH/DELETE /team/v1/quick-actions/{qa_id}`, `POST /team/v1/issues/{issue_id}/quick-actions/{qa_id}/run`
+  - `POST /team/v1/spaces/{space_id}/mcp-servers` -> `{ name, config: Record<string, unknown> }`（注意用的是 **`config`** 对象），`PUT/DELETE /team/v1/spaces/{space_id}/mcp-servers/{server_id}`
+  - `GET /team/v1/templates`, `POST /team/v1/templates/{id}/preview`, `POST /team/v1/templates/{id}/install`, `POST /team/v1/template-installs/{install_id}/undo`
+- **任务增强、唤醒、目标/项目/自动任务详情 (`issues.py`, `wakeups.py`, `vcs.py`, `goals.py`, `projects.py`, `autopilots.py`, `squads.py`, `skills.py`, `chat.py`, `usage.py`)**：
+  - `POST /team/v1/spaces/{space_id}/issues/batch`, `POST .../issues/batch-delete`, `GET/POST/DELETE /team/v1/issues/{id}/wakeups`, `GET/POST/DELETE /team/v1/issues/{id}/pull-requests`
+  - `POST /team/v1/goals/{id}/{pause,reopen,cancel,resume,comments}`, `GET /team/v1/goals/{id}/runs`
+  - `GET /team/v1/projects/{id}/{progress,activity,members}`, `POST/DELETE /team/v1/projects/{id}/members`
+  - `GET /team/v1/autopilots/{id}/runs`, `POST /team/v1/autopilots/{id}/runs/{run_id}/{stop,replay}`, `POST /team/v1/spaces/{space_id}/autopilots/cron-preview`
+  - `GET/POST/PATCH/DELETE /team/v1/squads/{id}/members`
+  - `PATCH /team/v1/chats/{id}/{pin,archive}`, `DELETE /team/v1/chats/{id}`, `POST /team/v1/chats/{id}/read`, `POST /team/v1/chats/{id}/title/regenerate`
+  - `GET /team/v1/spaces/{space_id}/usage/employee-run-counts`

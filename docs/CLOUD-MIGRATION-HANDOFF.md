@@ -6,8 +6,9 @@
 
 ## 1. 当前仓库基线（快照）
 
-- **目标仓库**: `/home/allengl/repos/beatrice-client-nsh`（分支 `main`，最新提交 `a05eef0`）
+- **目标仓库**: `/home/allengl/repos/beatrice-client-nsh`（远端 `origin`: `https://github.com/fanlegetuan/beatrice-client-nsh.git`，默认分支 **`master`**）
 - **原版对照仓库**: `/home/allengl/repos/beatrice`（**严格只读，服务端代码不动，零修改**）
+- **全量功能对齐总清单**: 见 [FULL-PARITY-SPEC.md](./FULL-PARITY-SPEC.md)（含全部模块差距矩阵、`Wave A -> D` 执行顺序、以及从原后端核实过的完整 REST/RPC 字段契约）
 - **技术栈**: Native Shell (`nsh` + `nsh/base` + `nsh-icon` / `nsh-icon-lucide`) + Rust 原生扩展（`ext/beatrice-native`：SQLite、Mermaid SVG、NDJSON/JSON-RPC 解析、Codex `cwd` 转换、UTF-8 终端分帧重组）+ 本地代理（`tools/dev-proxy/proxy.mjs`）
 - **已完成里程碑**（详细条目见 [MIGRATION-ROADMAP.md](./MIGRATION-ROADMAP.md)）:
   - **Milestone 1 (`018183f` 等)**: 登录认证、Control Plane REST / Execution Node JSON-RPC & WS、Claude Code + Codex 双引擎运行时、`awb://` + `ssh://` 路径与终端、Solo 46px 顶栏/左栏/对话流/浮动输入框、右侧栏 5 个核心页签（终端、Diff、文件、快照、WebView）、AWB 11 页设置（含 11 套同步主题与壁纸）、全局快捷键。
@@ -128,7 +129,7 @@
 
 ## 4. 云端启动、全套门禁与 Web 实机验收命令
 
-> **推送提示**：目前本机仓库 `/home/allengl/repos/beatrice-client-nsh` **尚未配置 `git remote`**。请在本地给该仓库添加远端并 `git push -u origin main` 后，再到云端拉取。
+> 本仓库已绑定远端 `origin`（`https://github.com/fanlegetuan/beatrice-client-nsh.git`），默认分支为 **`master`**。云端拉取仓库后直接在其根目录操作即可，无需挂载原版仓。
 
 在 `/home/allengl/repos/beatrice-client-nsh` 根目录执行：
 
@@ -177,18 +178,14 @@ Browser 验收检查清单（`1280x800`，0 条控制台错误，0 条页面异�
 
 ---
 
-## 6. 可直接复制给云端 Agent 的启动指令
+## 6. 可直接复制给云端 Agent 的通用全量对齐指令
 
-把下面这段直接贴进云端会话（可配合 `/goal` 使用）：
+无需手动列举具体功能，直接把下面这段贴给云端会话（可配合 `/goal` 整晚自主运行）：
 
 ```text
-请先完整阅读仓库根目录的 `docs/CLOUD-MIGRATION-HANDOFF.md` 和 `docs/MIGRATION-ROADMAP.md`。
-按文档第 2 节的所有架构约束、AWB 产品模式隐藏清单与 NSH 避坑准则，依次实现第 3 节 Batch 3 的全部 4 个单元：
-1. Unit 1：全局命令面板与团队即时检索（Mod+K / team-search-btn）
-2. Unit 2：右侧栏扩展页签（subagents / tasks 过滤 kind=agent / sidechat）与 Learn Skill 提炼弹窗
-3. Unit 3：团队空间设置（常规 / 成员 / 标签 / 工作流 / 快捷动作 / MCP）、新建团队空间与新建数字员工（严格使用文档第 3 节核实过的 REST 字段契约）
-4. Unit 4：补全单测与 App.test.tsx 端到端用例，并更新 docs/MIGRATION-ROADMAP.md
+请先完整阅读仓库根目录的 `docs/CLOUD-MIGRATION-HANDOFF.md`、`docs/FULL-PARITY-SPEC.md` 和 `docs/MIGRATION-ROADMAP.md`。
+按 `CLOUD-MIGRATION-HANDOFF.md` 第 2 节的架构约束、AWB 隐藏清单与 NSH 避坑准则，对照 `FULL-PARITY-SPEC.md` 中的 `[MISSING]` / `[PARTIAL]` 项，按 Wave A -> Wave B -> Wave C -> Wave D 顺序逐批完成所有剩余功能的全量对齐（严格跳过 `[EXCLUDED]` 与 `[DEFERRED: WINDOWS]` 条目，所有真实接口请求严格使用文档核实过的 REST / JSON-RPC 字段契约）。
 
-所有新建 UI 中的产品名称统一调用 `tr("app.title")`，不要硬编码产品名，留待收尾统一换名。
-完成后在 Web 端跑通文档第 4 节的全部 6 项构建与测试门禁（暂不用打 Windows 包），并用无头浏览器打开本地 Web 预览页完成实机走查确认 0 报错、无界面遮挡，最后提交到 `main` 分支并汇报修改文件与实测数据。
+所有新建 UI 与文案中的产品名称统一调用 `tr("app.title")`，不要硬编码产品名，留待全部迁移完成后统一改名。
+每个 Wave 完成后运行 `nsh check` 与 `nsh test` 补全对应单测与 `App.test.tsx` 端到端断言；全部完成后同步更新 `docs/FULL-PARITY-SPEC.md` 与 `docs/MIGRATION-ROADMAP.md`，跑通全套 6 项构建/测试门禁（暂不用打 Windows 包），起本地 Web 预览页完成浏览器实机走查确认 0 报错、无界面重叠溢出，最后按 Wave 或整洁提交到当前 `master` 分支并汇报修改文件、完成矩阵与实测数据。
 ```
