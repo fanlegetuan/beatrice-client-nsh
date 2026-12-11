@@ -1,7 +1,7 @@
 import { Scroll, Text, View, signal } from "nsh";
-import { Button, Input, Select, Switch, type SelectItem } from "nsh/base";
+import { Button, Input, Select, type SelectItem } from "nsh/base";
 import { Icon } from "../../components/Icon";
-import { requestConfirm, showToast } from "../../components/ui";
+import { AppSwitch, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import { activeWorkspace, runAutomationInSolo, workspaces } from "../../state/appStore";
 import { createAutomationAction, soloAutomations } from "../../state/m3Store";
@@ -303,25 +303,15 @@ export function AutomationsView() {
                 </View>
 
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Switch
+                  <AppSwitch
                     testID={`auto-switch-${item().id}`}
                     checked={item().enabled}
                     accessibilityLabel={item().name}
-                    onChange={({ checked }) => {
+                    onChange={(checked) => {
                       soloAutomations.update((list) =>
                         list.map((a) => (a.id === item().id ? { ...a, enabled: checked } : a)),
                       );
                     }}
-                    trackStyle={{
-                      width: 40,
-                      height: 22,
-                      borderRadius: 11,
-                      padding: 2,
-                      backgroundColor: item().enabled ? tokens().success : tokens().surfaceChip,
-                      justifyContent: "center",
-                      alignItems: item().enabled ? "flex-end" : "flex-start",
-                    }}
-                    thumbStyle={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "#ffffff" }}
                   />
                   <Button
                     testID={`auto-run-${item().id}`}

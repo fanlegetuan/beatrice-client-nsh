@@ -1,7 +1,7 @@
 import { Image, Text, View, signal } from "nsh";
-import { Button, Input, Switch } from "nsh/base";
+import { Button, Input } from "nsh/base";
 import { BRAND_ASSETS, BrandLockup } from "../../components/BrandLockup";
-import { showToast } from "../../components/ui";
+import { AppSwitch, showToast } from "../../components/ui";
 import { currentLocale, tr } from "../../i18n";
 import { connectionMode, credentials, saveCustomTheme, selectTheme, setWallpaper, setWallpaperModePref, switchLocale } from "../../state/appStore";
 import {
@@ -89,21 +89,11 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
             {tr("settings.notificationsDesc")}
           </Text>
         </View>
-        <Switch
+        <AppSwitch
           testID="settings-notifications-switch"
           checked={notificationsEnabled()}
           accessibilityLabel={tr("settings.notificationsLabel")}
-          onChange={({ checked }) => setPersonalPref("notificationsEnabled", String(checked))}
-          trackStyle={{
-            width: 40,
-            height: 22,
-            borderRadius: 11,
-            padding: 2,
-            backgroundColor: notificationsEnabled() ? tokens().success : tokens().surfaceChip,
-            justifyContent: "center",
-            alignItems: notificationsEnabled() ? "flex-end" : "flex-start",
-          }}
-          thumbStyle={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "#ffffff" }}
+          onChange={(checked) => setPersonalPref("notificationsEnabled", String(checked))}
         />
       </View>
 
@@ -177,7 +167,7 @@ export function SettingsAppearancePanel(props: {
                   testID={`theme-option-${item().id}`}
                   onPress={() => {
                     selectTheme(item().id);
-                    showToast({ title: tr("toast.themeApplied"), description: item().name, tone: "success" });
+                    showToast({ id: "theme-applied", title: tr("toast.themeApplied"), description: item().name, tone: "success" });
                   }}
                   hoverStyle={{ backgroundColor: tokens().surfaceHover }}
                   style={{
@@ -280,7 +270,7 @@ export function SettingsAppearancePanel(props: {
             testID="settings-apply-custom-theme"
             onPress={() => {
               if (saveCustomTheme(customDraft())) {
-                showToast({ title: tr("toast.themeApplied"), tone: "success" });
+                showToast({ id: "theme-applied", title: tr("toast.themeApplied"), tone: "success" });
               }
             }}
             style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
@@ -325,21 +315,11 @@ export function SettingsPersonalizationPanel(props: {
             {tr("settings.memoryDesc")}
           </Text>
         </View>
-        <Switch
+        <AppSwitch
           testID="settings-memory-switch"
           checked={memoryEnabled()}
           accessibilityLabel={tr("settings.memoryLabel")}
-          onChange={({ checked }) => setPersonalPref("memoryEnabled", String(checked))}
-          trackStyle={{
-            width: 40,
-            height: 22,
-            borderRadius: 11,
-            padding: 2,
-            backgroundColor: memoryEnabled() ? tokens().success : tokens().surfaceChip,
-            justifyContent: "center",
-            alignItems: memoryEnabled() ? "flex-end" : "flex-start",
-          }}
-          thumbStyle={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "#ffffff" }}
+          onChange={(checked) => setPersonalPref("memoryEnabled", String(checked))}
         />
       </View>
 
@@ -352,21 +332,11 @@ export function SettingsPersonalizationPanel(props: {
             {tr("settings.streamFadeDesc")}
           </Text>
         </View>
-        <Switch
+        <AppSwitch
           testID="settings-streamfade-switch"
           checked={streamFadeEnabled()}
           accessibilityLabel={tr("settings.streamFadeLabel")}
-          onChange={({ checked }) => setPersonalPref("streamFadeEnabled", String(checked))}
-          trackStyle={{
-            width: 40,
-            height: 22,
-            borderRadius: 11,
-            padding: 2,
-            backgroundColor: streamFadeEnabled() ? tokens().success : tokens().surfaceChip,
-            justifyContent: "center",
-            alignItems: streamFadeEnabled() ? "flex-end" : "flex-start",
-          }}
-          thumbStyle={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "#ffffff" }}
+          onChange={(checked) => setPersonalPref("streamFadeEnabled", String(checked))}
         />
       </View>
     </View>

@@ -1,6 +1,7 @@
 import { Text, View, signal } from "nsh";
-import { Button, Input, Switch } from "nsh/base";
+import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { AppSwitch } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeTeamNav,
@@ -100,23 +101,13 @@ export function TeamAutopilotsUsageView(props: {
                     <Icon name="play" size={11} color={tokens().textPrimary} />
                     <Text style={{ fontSize: 11, color: tokens().textPrimary }}>触发</Text>
                   </Button>
-                  <Switch
+                  <AppSwitch
                     testID={`autopilot-switch-${ap().id}`}
                     accessibilityLabel={ap().name}
                     checked={ap().enabled}
-                    onChange={({ checked }) => {
+                    onChange={(checked) => {
                       void toggleAutopilotInSpace(ap().id, checked);
                     }}
-                    trackStyle={{
-                      width: 40,
-                      height: 22,
-                      borderRadius: 11,
-                      padding: 2,
-                      backgroundColor: ap().enabled ? tokens().success : tokens().surfaceChip,
-                      justifyContent: "center",
-                      alignItems: ap().enabled ? "flex-end" : "flex-start",
-                    }}
-                    thumbStyle={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "#ffffff" }}
                   />
                 </View>
               </View>

@@ -49,16 +49,16 @@ export function SoloMessageStream() {
 
   return (
     <Scroll
-      style={{ flex: 1, minHeight: 0 }}
+      style={{ flex: 1, minHeight: 0, minWidth: 0 }}
       contentStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 16 }}
     >
-      <View style={{ width: "100%", maxWidth: 860, alignSelf: "center", gap: 20 }}>
+      <View style={{ width: "100%", maxWidth: 860, minWidth: 0, alignSelf: "center", gap: 20 }}>
         <Each of={activeMessages()} key={(msg) => msg.id}>
           {(msg) => (
             <If
               when={msg().role === "user"}
               else={
-                <View testID="solo-msg-assistant" style={{ gap: 10 }}>
+                <View testID="solo-msg-assistant" style={{ width: "100%", minWidth: 0, gap: 10 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <View
                       style={{
@@ -132,7 +132,9 @@ export function SoloMessageStream() {
                     extensions={[{ name: "mermaid", language: "mermaid" }]}
                     renderCustom={(node) => renderMermaidCustom(node.text ?? "")}
                     selectable
+                    codeBlockScrollbar
                     codeBlockActions={[{ id: "copy" }]}
+                    style={{ width: "100%", minWidth: 0 }}
                   />
 
                   <If when={Boolean(msg().toolCalls?.length)}>

@@ -133,17 +133,21 @@ export function SoloWorkspace() {
                     onPress={startRename}
                     hoverStyle={{ backgroundColor: tokens().surfaceHover }}
                     style={{
+                      flexShrink: 1,
+                      minWidth: 0,
                       paddingHorizontal: 6,
                       paddingVertical: 3,
                       borderRadius: 6,
                       flexDirection: "row",
                       alignItems: "center",
                       gap: 6,
-                      maxWidth: 320,
+                      maxWidth: 280,
                     }}
                   >
                     <Text
                       style={{
+                        flexShrink: 1,
+                        minWidth: 0,
                         fontSize: 14,
                         fontWeight: "600",
                         color: tokens().textPrimary,
@@ -188,6 +192,7 @@ export function SoloWorkspace() {
               <If when={activeWorkspace()}>
                 {(ws) => (
                   <View
+                    testID="solo-ws-uri-pill"
                     style={{
                       height: 22,
                       paddingHorizontal: 8,
@@ -197,6 +202,9 @@ export function SoloWorkspace() {
                       borderColor: tokens().borderSubtle,
                       flexDirection: "row",
                       alignItems: "center",
+                      flexShrink: 1,
+                      minWidth: 0,
+                      maxWidth: 220,
                       gap: 5,
                     }}
                   >
@@ -205,7 +213,16 @@ export function SoloWorkspace() {
                       size={11}
                       color={tokens().textTertiary}
                     />
-                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                    <Text
+                      style={{
+                        flexShrink: 1,
+                        minWidth: 0,
+                        fontSize: 11,
+                        color: tokens().textTertiary,
+                        numberOfLines: 1,
+                        textOverflow: "ellipsis",
+                      }}
+                    >
                       {ws().rootUri}
                     </Text>
                   </View>
@@ -223,6 +240,7 @@ export function SoloWorkspace() {
                       backgroundColor: tokens().accentSoft,
                       flexDirection: "row",
                       alignItems: "center",
+                      flexShrink: 0,
                       gap: 4,
                     }}
                   >
@@ -237,7 +255,7 @@ export function SoloWorkspace() {
           </If>
         </View>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
           <If when={soloView() === "chat"}>
             <AppPopover
               testID="solo-goal-popover"

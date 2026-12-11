@@ -1,8 +1,8 @@
 import { Image, Scroll, Text, View, signal } from "nsh";
-import { Button, Input, Switch, Tab, Tabs, TextView } from "nsh/base";
+import { Button, Input, Tab, Tabs, TextView } from "nsh/base";
 import { BRAND_ASSETS } from "../../components/BrandLockup";
 import { Icon } from "../../components/Icon";
-import { requestConfirm, showToast } from "../../components/ui";
+import { AppSwitch, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import { connectionMode, credentials, refreshCurrentCredentials } from "../../state/appStore";
 import {
@@ -251,11 +251,11 @@ export function PluginsSkillsView() {
                   </View>
 
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Switch
+                    <AppSwitch
                       testID={`plugin-switch-${plugin().name}`}
                       checked={plugin().enabled}
                       accessibilityLabel={plugin().name}
-                      onChange={({ checked }) => {
+                      onChange={(checked) => {
                         void togglePluginAction(
                           connectionMode(),
                           credentials(),
@@ -266,16 +266,6 @@ export function PluginsSkillsView() {
                           refreshCurrentCredentials,
                         );
                       }}
-                      trackStyle={{
-                        width: 40,
-                        height: 22,
-                        borderRadius: 11,
-                        padding: 2,
-                        backgroundColor: plugin().enabled ? tokens().success : tokens().surfaceChip,
-                        justifyContent: "center",
-                        alignItems: plugin().enabled ? "flex-end" : "flex-start",
-                      }}
-                      thumbStyle={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "#ffffff" }}
                     />
                     <Button
                       testID={`plugin-uninstall-${plugin().name}`}
@@ -382,11 +372,11 @@ export function PluginsSkillsView() {
                       </Text>
                     </Button>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <Switch
+                      <AppSwitch
                         testID={`skill-switch-${sk().name}`}
                         checked={sk().enabled}
                         accessibilityLabel={sk().name}
-                        onChange={({ checked }) => {
+                        onChange={(checked) => {
                           void toggleSkillAction(
                             connectionMode(),
                             credentials(),
@@ -395,16 +385,6 @@ export function PluginsSkillsView() {
                             refreshCurrentCredentials,
                           );
                         }}
-                        trackStyle={{
-                          width: 40,
-                          height: 22,
-                          borderRadius: 11,
-                          padding: 2,
-                          backgroundColor: sk().enabled ? tokens().success : tokens().surfaceChip,
-                          justifyContent: "center",
-                          alignItems: sk().enabled ? "flex-end" : "flex-start",
-                        }}
-                        thumbStyle={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "#ffffff" }}
                       />
                       <Button
                         testID={`skill-uninstall-${sk().name}`}
