@@ -24,8 +24,10 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
   - Space dictionary aggregation (`members`, `employees`, `squads`, `statuses`, `labels`, `projects`) and `resolveActorName`.
   - 1s coalesced refresh on `display:changed` SSE + real `session:revoked`, `issue:*`, `comment:*`, `inbox:*` routing.
 - **UI Shell, Solo, Right Sidebar & AWB Settings**:
-  - `46px` shell chrome with ModeSwitcher (Solo + joined Team spaces) and quota badge.
-  - Solo sidebar (`260px`) with pinned/archived sessions, workspace creation/SSH project entry, Lucide SVG vector icon suite (`src/components/Icon.tsx`), collapsible Thinking cards, floating Composer (`/` & `@` palettes, attachments, `[branch | worktree]` toggle, Server model picker bucketed by engine, permission modes, effort & fast toggle), and single/session approval buttons.
+  - `46px` shell chrome with ModeSwitcher (Solo + joined Team spaces), quota badge, and draggable `ResizablePanelGroup` sidebars (`leftSidebarWidth` `[200, 380]`, `rightSidebarWidth` `[300, 640]`, persisted via `Storage`/SQLite).
+  - Beatrice UI primitives (`src/components/ui/` on `nsh/base` + synced tokens): `ConfirmDialog` (coupled to `hasOpenModal` WebView guard), `AppToastHost` (`ToastManager`/`ToastStack` + `Overlay`), `beatriceTooltip`, `AppPopover`, and `AppMenu`.
+  - On-demand bundled Lucide vector icons (`nsh-icon` + `nsh-icon-lucide` via `src/components/Icon.tsx`).
+  - Solo sidebar (`260px` default, resizable) with pinned/archived sessions, workspace creation/SSH project entry, collapsible Thinking cards, floating Composer (`/` & `@` palettes, attachments, `[branch | worktree]` toggle, Server model picker bucketed by engine, permission modes, effort & fast toggle), and single/session approval buttons.
   - Right Sidebar 5 real tabs: Terminal (`/term` & `/ssh-term`), Review Diff (`review_evidence` staged/unstaged tabs), real interactive Files tree (`fs_list`/`ssh_fs_list` + `fs_read`/`ssh_fs_read` + upload/mkdir/extract), Savepoints (`savepoint_*` for `awb://`), and WebView with `hasOpenModal()` hiding guard.
   - Full-page 2-column Settings with live search and 11 tabs strictly obeying `AWB-隐藏清单.md`: `general`, `appearance` (`BrandLockup` + 11 synced themes + static/video wallpapers + custom JSON), `personalization`, `providers` (read-only Server Model Catalog + subagent model), `usage` (subscription windows), `shortcuts` (global `keymap.bind`), `remote-control` (Server SSH Hosts CRUD + test), `builtin-tools`, `language` (`zh-CN` / `en-US`), `account`, `about`.
 

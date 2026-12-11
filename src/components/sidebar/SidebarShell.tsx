@@ -5,6 +5,7 @@ import { leftSidebarCollapsed } from "../../state/appStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import { BRAND_ASSETS } from "../BrandLockup";
 import { Icon } from "../Icon";
+import { beatriceTooltip } from "../ui";
 import { ModeSwitcher } from "./ModeSwitcher";
 import { SidebarFooter } from "./SidebarFooter";
 
@@ -17,10 +18,10 @@ export function SidebarShell(props: { testID?: string; children?: JSX.Element })
     <View
       testID={props.testID ?? "beatrice-sidebar"}
       style={{
-        width: 260,
+        flex: 1,
+        width: "100%",
         minHeight: 0,
-        borderRightWidth: 1,
-        borderColor: tokens().sidebarBorder,
+        minWidth: 0,
         backgroundColor: withBackdropAlpha(tokens().sidebarBg, wallpaperMode(), "e6"),
       }}
     >
@@ -56,6 +57,7 @@ export function SidebarShell(props: { testID?: string; children?: JSX.Element })
 
         <Button
           testID="toggle-left-sidebar-btn"
+          tooltip={beatriceTooltip(tr("tooltip.collapseSidebar"), "Mod+B")}
           onPress={() => leftSidebarCollapsed.set(true)}
           hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
           style={{

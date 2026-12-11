@@ -262,9 +262,10 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
     platform: "windows",
   });
 
-  // 1. Explicit Local Interactive Demo entry
+  // 1. Explicit Local Interactive Demo entry + ResizablePanelGroup layout
   await app.press("id:login-demo-btn");
   await app.waitFor("id:solo-workspace");
+  expect(app.shows("id:app-resizable-layout")).toBe(true);
   expect(app.shows("id:mermaid-diagram-card")).toBe(true);
 
   // 2. Collapsible Thinking Card + ToolCall + Approval (Allow for session)
@@ -333,7 +334,25 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.type("id:skill-new-content", "# NSH Custom Skill\nVerify dual-engine parity.");
   await app.press("id:skill-new-submit");
   expect(app.shows("id:skill-card-nsh-custom-skill")).toBe(true);
+  await app.waitFor("id:app-toast-stack");
+
+  // 4c. ConfirmDialog cancels cleanly & confirms destructive Skill uninstall
+  await app.press("id:skill-uninstall-nsh-custom-skill");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-cancel");
+  expect(app.shows("id:confirm-dialog")).toBe(false);
+  expect(app.shows("id:skill-card-nsh-custom-skill")).toBe(true);
+
+  await app.press("id:skill-uninstall-nsh-custom-skill");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  expect(app.shows("id:skill-card-nsh-custom-skill")).toBe(false);
+
   await app.press("id:solo-session-sess-demo-1");
+  await app.waitFor("id:solo-session-more-btn");
+  await app.press("id:solo-session-more-btn");
+  await app.waitFor("id:solo-menu-pin");
+  await app.press("id:solo-menu-pin");
 
   // 5. Right sidebar: Diff, Savepoints capture/preview/restore, Files mkdir, and WebView modal guard
   await app.press("id:rsb-tab-diff");
@@ -358,6 +377,19 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   expect(app.shows("id:rsb-file-App.tsx")).toBe(true);
 
   await app.press("id:rsb-tab-webview");
+  expect(app.shows("id:right-sidebar-webview")).toBe(true);
+
+  // ConfirmDialog also hides WebView overlay via hasOpenModal()
+  await app.press("id:rsb-tab-savepoints");
+  await app.press("id:rsb-tab-webview");
+  expect(app.shows("id:right-sidebar-webview")).toBe(true);
+  await app.press("id:solo-session-more-btn");
+  await app.waitFor("id:solo-menu-delete");
+  await app.press("id:solo-menu-delete");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.shows("id:webview-modal-hidden-notice")).toBe(true);
+  expect(app.shows("id:right-sidebar-webview")).toBe(false);
+  await app.press("id:confirm-dialog-cancel");
   expect(app.shows("id:right-sidebar-webview")).toBe(true);
 
   // 6. Full-page Settings + Search + AWB-visible tabs, NO Cindy-hidden tabs

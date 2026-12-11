@@ -1,16 +1,28 @@
 import { Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import {
+  AppMenu,
+  AppMenuItem,
+  AppMenuSeparator,
+  AppPopover,
+  beatriceTooltip,
+  requestConfirm,
+  showToast,
+} from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeMessages,
   activeSession,
   activeWorkspace,
+  archiveSoloSession,
+  deleteSoloSession,
   leftSidebarCollapsed,
   renameSession,
   rightSidebarOpen,
   rightSidebarTab,
   setSessionGoal,
+  togglePinSession,
 } from "../../state/appStore";
 import { soloView } from "../../state/m3Store";
 import { activeTheme } from "../../theme/themeStore";
@@ -44,17 +56,26 @@ export function SoloWorkspace() {
     editingTitle.set(false);
   }
 
-  function startGoalEdit(): void {
-    goalDraft.set(activeSession()?.goal?.objective ?? "");
-    editingGoal.set(!editingGoal());
-  }
-
   function commitGoal(): void {
     const cur = activeSession();
     if (cur && goalDraft().trim()) {
       setSessionGoal(cur.id, goalDraft(), "active");
     }
     editingGoal.set(false);
+  }
+
+  async function handleMenuDeleteSession(): Promise<void> {
+    const cur = activeSession();
+    if (!cur) return;
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("dialog.deleteSessionTitle"),
+      description: `${cur.title} — ${tr("dialog.deleteSessionDesc")}`,
+      destructive: true,
+    });
+    if (!ok) return;
+    deleteSoloSession(cur.id);
+    showToast({ title: `${tr("toast.sessionDeleted")}: ${cur.title}`, tone: "info" });
   }
 
   return (
@@ -75,6 +96,7 @@ export function SoloWorkspace() {
           <If when={leftSidebarCollapsed()}>
             <Button
               testID="toggle-left-sidebar-btn"
+              tooltip={beatriceTooltip(tr("tooltip.expandSidebar"), "Mod+B")}
               onPress={() => leftSidebarCollapsed.set(false)}
               hoverStyle={{ backgroundColor: tokens().surfaceHover }}
               style={{
@@ -217,25 +239,150 @@ export function SoloWorkspace() {
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <If when={soloView() === "chat"}>
-            <Button
-              testID="solo-goal-btn"
-              onPress={startGoalEdit}
-              hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-              style={{
-                height: 28,
-                paddingHorizontal: 8,
-                borderRadius: 7,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 5,
+            <AppPopover
+              testID="solo-goal-popover"
+              open={editingGoal()}
+              placement="bottom"
+              align="end"
+              onOpenChange={({ open }) => {
+                if (open) {
+                  goalDraft.set(activeSession()?.goal?.objective ?? "");
+                }
+                editingGoal.set(open);
               }}
+              trigger={
+                <Button
+                  testID="solo-goal-btn"
+                  hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                  style={{
+                    height: 28,
+                    paddingHorizontal: 8,
+                    borderRadius: 7,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                  }}
+                >
+                  <Icon
+                    name="target"
+                    size={14}
+                    color={activeSession()?.goal ? tokens().accentBg : tokens().textSecondary}
+                  />
+                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                    {tr("solo.goalAction")}
+                  </Text>
+                </Button>
+              }
             >
-              <Icon name="target" size={14} color={activeSession()?.goal ? tokens().accentBg : tokens().textSecondary} />
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("solo.goalAction")}</Text>
-            </Button>
+              <View testID="solo-goal-editor" style={{ width: 290, gap: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Icon name="target" size={14} color={tokens().accentBg} />
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    {tr("solo.goalAction")}
+                  </Text>
+                </View>
+                <Input
+                  testID="solo-goal-input"
+                  value={goalDraft()}
+                  placeholder={tr("solo.goalPlaceholder")}
+                  onChange={({ value }) => goalDraft.set(value)}
+                  onSubmit={commitGoal}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 7,
+                    borderWidth: 1,
+                    borderColor: tokens().chatInputBorder,
+                    backgroundColor: tokens().chatInputBg,
+                    fontSize: 12,
+                    color: tokens().textPrimary,
+                  }}
+                />
+                <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 6 }}>
+                  <Button
+                    testID="solo-goal-save-btn"
+                    onPress={commitGoal}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 5,
+                      borderRadius: 7,
+                      backgroundColor: tokens().accentBg,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                      {tr("solo.goalSave")}
+                    </Text>
+                  </Button>
+                </View>
+              </View>
+            </AppPopover>
+
+            <If when={activeSession()}>
+              {(cur) => (
+                <AppMenu
+                  testID="solo-session-more-menu"
+                  placement="bottom"
+                  align="end"
+                  trigger={
+                    <Button
+                      testID="solo-session-more-btn"
+                      tooltip={beatriceTooltip(tr("tooltip.sessionActions"))}
+                      hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 7,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Icon name="more-horizontal" size={15} color={tokens().textSecondary} />
+                    </Button>
+                  }
+                >
+                  <AppMenuItem
+                    testID="solo-menu-rename"
+                    icon="pencil"
+                    label={tr("solo.menu.rename")}
+                    onSelect={startRename}
+                  />
+                  <AppMenuItem
+                    testID="solo-menu-pin"
+                    icon="pin"
+                    label={cur().pinned ? tr("solo.menu.unpin") : tr("solo.menu.pin")}
+                    onSelect={() => togglePinSession(cur().id)}
+                  />
+                  <AppMenuItem
+                    testID="solo-menu-archive"
+                    icon={cur().archived ? "refresh-cw" : "archive"}
+                    label={cur().archived ? tr("solo.menu.restore") : tr("solo.menu.archive")}
+                    onSelect={() => {
+                      const next = !cur().archived;
+                      archiveSoloSession(cur().id, next);
+                      showToast({
+                        title: next ? tr("toast.sessionArchived") : tr("toast.sessionRestored"),
+                        description: cur().title,
+                        tone: "info",
+                      });
+                    }}
+                  />
+                  <AppMenuSeparator />
+                  <AppMenuItem
+                    testID="solo-menu-delete"
+                    icon="trash-2"
+                    label={tr("solo.menu.delete")}
+                    destructive
+                    onSelect={() => {
+                      void handleMenuDeleteSession();
+                    }}
+                  />
+                </AppMenu>
+              )}
+            </If>
 
             <Button
               testID="solo-savepoints-btn"
+              tooltip={beatriceTooltip(tr("tooltip.savepoints"))}
               onPress={() => {
                 rightSidebarTab.set("savepoints");
                 rightSidebarOpen.set(true);
@@ -254,6 +401,7 @@ export function SoloWorkspace() {
           </If>
 
           <Button
+            tooltip={beatriceTooltip(tr("tooltip.terminal"))}
             onPress={() => {
               rightSidebarTab.set("terminal");
               rightSidebarOpen.set(true);
@@ -271,6 +419,7 @@ export function SoloWorkspace() {
           </Button>
           <Button
             testID="toggle-right-sidebar-btn"
+            tooltip={beatriceTooltip(tr("tooltip.toggleRightSidebar"), "Mod+J")}
             onPress={() => rightSidebarOpen.set(!rightSidebarOpen())}
             hoverStyle={{ backgroundColor: tokens().surfaceHover }}
             style={{
@@ -289,57 +438,6 @@ export function SoloWorkspace() {
           </Button>
         </View>
       </View>
-
-      <If when={soloView() === "chat" && editingGoal()}>
-        <View
-          testID="solo-goal-editor"
-          style={{
-            paddingHorizontal: 16,
-            paddingVertical: 8,
-            borderBottomWidth: 1,
-            borderColor: tokens().borderSubtle,
-            backgroundColor: tokens().surfaceCard,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <Icon name="target" size={14} color={tokens().accentBg} />
-          <View style={{ flex: 1 }}>
-            <Input
-              testID="solo-goal-input"
-              value={goalDraft()}
-              placeholder={tr("solo.goalPlaceholder")}
-              onChange={({ value }) => goalDraft.set(value)}
-              onSubmit={commitGoal}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 7,
-                borderWidth: 1,
-                borderColor: tokens().chatInputBorder,
-                backgroundColor: tokens().chatInputBg,
-                fontSize: 12,
-                color: tokens().textPrimary,
-              }}
-            />
-          </View>
-          <Button
-            testID="solo-goal-save-btn"
-            onPress={commitGoal}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 5,
-              borderRadius: 7,
-              backgroundColor: tokens().accentBg,
-            }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
-              {tr("solo.goalSave")}
-            </Text>
-          </Button>
-        </View>
-      </If>
 
       <If when={soloView() === "chat" ? activeSession()?.goal : null}>
         {(g) => (

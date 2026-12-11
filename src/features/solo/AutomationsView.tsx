@@ -1,6 +1,7 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input, Select, Switch, type SelectItem } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import { activeWorkspace, runAutomationInSolo, workspaces } from "../../state/appStore";
 import { createAutomationAction, soloAutomations } from "../../state/m3Store";
@@ -41,8 +42,9 @@ export function AutomationsView() {
 
   function handleCreate(): void {
     formError.set(null);
+    const createdName = formName().trim();
     const res = createAutomationAction({
-      name: formName(),
+      name: createdName,
       workspaceUri: formWsUri(),
       engine: formEngine(),
       mode: formMode(),
@@ -55,6 +57,19 @@ export function AutomationsView() {
     }
     formName.set("");
     formPrompt.set("");
+    showToast({ title: tr("toast.automationCreated"), description: createdName, tone: "success" });
+  }
+
+  async function handleConfirmDeleteAutomation(id: string, name: string): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("dialog.removeAutomationTitle"),
+      description: name,
+      destructive: true,
+    });
+    if (!ok) return;
+    soloAutomations.update((list) => list.filter((a) => a.id !== id));
+    showToast({ title: tr("toast.automationRemoved"), description: name, tone: "info" });
   }
 
   return (
@@ -311,6 +326,7 @@ export function AutomationsView() {
                   <Button
                     testID={`auto-run-${item().id}`}
                     onPress={() => {
+                      showToast({ title: tr("toast.automationStarted"), description: item().name, tone: "info" });
                       void runAutomationInSolo(item());
                     }}
                     style={{
@@ -331,8 +347,9 @@ export function AutomationsView() {
                     </Text>
                   </Button>
                   <Button
+                    testID={`auto-delete-${item().id}`}
                     onPress={() => {
-                      soloAutomations.update((list) => list.filter((a) => a.id !== item().id));
+                      void handleConfirmDeleteAutomation(item().id, item().name);
                     }}
                     style={{
                       width: 28,

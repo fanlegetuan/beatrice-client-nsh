@@ -1,5 +1,7 @@
 import { effect, View } from "nsh";
+import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { SidebarShell } from "../components/sidebar/SidebarShell";
+import { ConfirmDialogHost } from "../components/ui";
 import { RightSidebarPane } from "../features/right-sidebar/RightSidebarPane";
 import { SettingsView } from "../features/settings/SettingsView";
 import { SoloSidebarContent } from "../features/solo/SoloSidebarContent";
@@ -9,13 +11,19 @@ import { TeamWorkspace } from "../features/team/TeamWorkspace";
 import {
   appMode,
   leftSidebarCollapsed,
+  leftSidebarWidth,
   rightSidebarOpen,
+  rightSidebarWidth,
+  setLeftSidebarWidth,
+  setRightSidebarWidth,
   settingsOpen,
 } from "../state/appStore";
+import { activeTheme } from "../theme/themeStore";
 import { registerAppShortcuts } from "./shortcuts";
 
-/** Full-height Beatrice Desktop Shell: left SidebarShell + main Workspace + RightSidebar + full-page SettingsView overlay. */
+/** Full-height Beatrice Desktop Shell: resizable SidebarShell + main Workspace + RightSidebar + global Settings/Confirm hosts. */
 export function AppShell() {
+  const tokens = () => activeTheme().tokens;
   effect(() => registerAppShortcuts());
 
   return (
@@ -25,31 +33,75 @@ export function AppShell() {
         flex: 1,
         minHeight: 0,
         minWidth: 0,
-        flexDirection: "row",
         position: "relative",
       }}
     >
-      <If when={!leftSidebarCollapsed()}>
-        <SidebarShell>
-          <If when={appMode() === "solo"} else={<TeamSidebarContent />}>
-            <SoloSidebarContent />
+      <ResizablePanelGroup
+        testID="app-resizable-layout"
+        axis="horizontal"
+        handleAccessibilityLabel="Resize panels"
+        handleStyle={{
+          width: 1,
+          backgroundColor: tokens().borderSubtle,
+        }}
+        handleThumbStyle={{
+          width: 3,
+          height: 28,
+          borderRadius: 2,
+          backgroundColor: tokens().textTertiary,
+        }}
+        style={{ flex: 1, minHeight: 0, minWidth: 0 }}
+      >
+        <ResizablePanel
+          testID="left-resizable-panel"
+          fixed
+          size={leftSidebarWidth()}
+          minSize={200}
+          maxSize={380}
+          visible={!leftSidebarCollapsed()}
+          onResize={({ size }) => setLeftSidebarWidth(size)}
+          style={{ minHeight: 0, minWidth: 0 }}
+        >
+          <If when={!leftSidebarCollapsed()}>
+            <SidebarShell>
+              <If when={appMode() === "solo"} else={<TeamSidebarContent />}>
+                <SoloSidebarContent />
+              </If>
+            </SidebarShell>
           </If>
-        </SidebarShell>
-      </If>
+        </ResizablePanel>
 
-      <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-        <If when={appMode() === "solo"} else={<TeamWorkspace />}>
-          <SoloWorkspace />
-        </If>
-      </View>
+        <ResizablePanel
+          testID="main-resizable-panel"
+          minSize={380}
+          style={{ flex: 1, minHeight: 0, minWidth: 0 }}
+        >
+          <If when={appMode() === "solo"} else={<TeamWorkspace />}>
+            <SoloWorkspace />
+          </If>
+        </ResizablePanel>
 
-      <If when={rightSidebarOpen()}>
-        <RightSidebarPane />
-      </If>
+        <ResizablePanel
+          testID="right-resizable-panel"
+          fixed
+          size={rightSidebarWidth()}
+          minSize={300}
+          maxSize={640}
+          visible={rightSidebarOpen()}
+          onResize={({ size }) => setRightSidebarWidth(size)}
+          style={{ minHeight: 0, minWidth: 0 }}
+        >
+          <If when={rightSidebarOpen()}>
+            <RightSidebarPane />
+          </If>
+        </ResizablePanel>
+      </ResizablePanelGroup>
 
       <If when={settingsOpen()}>
         <SettingsView />
       </If>
+
+      <ConfirmDialogHost />
     </View>
   );
 }

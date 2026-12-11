@@ -1,6 +1,7 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { beatriceTooltip, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeSession,
@@ -34,6 +35,19 @@ export function SoloSidebarContent() {
     if (!name) return;
     newWsDraft.set("");
     await createWorkspace(name);
+    showToast({ title: `${tr("toast.workspaceCreated")}: ${name}`, tone: "success" });
+  }
+
+  async function handleConfirmDeleteSession(session: SoloSessionItem): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("dialog.deleteSessionTitle"),
+      description: `${session.title} — ${tr("dialog.deleteSessionDesc")}`,
+      destructive: true,
+    });
+    if (!ok) return;
+    deleteSoloSession(session.id);
+    showToast({ title: `${tr("toast.sessionDeleted")}: ${session.title}`, tone: "info" });
   }
 
   function renderSessionRow(sess: () => SoloSessionItem, indented: boolean) {
@@ -93,6 +107,7 @@ export function SoloSidebarContent() {
 
         <Button
           testID={indented ? `solo-pin-${sess().id}` : `solo-unpin-${sess().id}`}
+          tooltip={beatriceTooltip(tr("tooltip.pinSession"))}
           onPress={() => togglePinSession(sess().id)}
           hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
           style={{
@@ -113,7 +128,16 @@ export function SoloSidebarContent() {
         <If when={indented}>
           <Button
             testID={`solo-archive-${sess().id}`}
-            onPress={() => archiveSoloSession(sess().id, !sess().archived)}
+            tooltip={beatriceTooltip(tr("tooltip.archiveSession"))}
+            onPress={() => {
+              const nextArchived = !sess().archived;
+              archiveSoloSession(sess().id, nextArchived);
+              showToast({
+                title: nextArchived ? tr("toast.sessionArchived") : tr("toast.sessionRestored"),
+                description: sess().title,
+                tone: "info",
+              });
+            }}
             hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
             style={{
               width: 20,
@@ -132,7 +156,10 @@ export function SoloSidebarContent() {
           <If when={Boolean(sess().archived)}>
             <Button
               testID={`solo-delete-${sess().id}`}
-              onPress={() => deleteSoloSession(sess().id)}
+              tooltip={beatriceTooltip(tr("tooltip.deleteSession"))}
+              onPress={() => {
+                void handleConfirmDeleteSession(sess());
+              }}
               hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
               style={{
                 width: 20,

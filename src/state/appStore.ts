@@ -10,6 +10,7 @@ import {
 import type { AgentEvent } from "../agent/types";
 import { currentLocale, initI18n, setAppLocale, tr, type AppLocale } from "../i18n";
 import { buildSshProjectWorkingDir } from "../protocol/awbProfile";
+import { hasPendingConfirm } from "../components/ui/ConfirmDialog";
 import {
   clearDisplayRefreshTimers,
   resolveActorName,
@@ -173,11 +174,25 @@ export const loginPassword = signal("");
 // --- Shell navigation & UI signals ---
 export const appMode = signal<AppMode>("solo");
 export const leftSidebarCollapsed = signal(false);
+export const leftSidebarWidth = signal<number>(260);
 export const rightSidebarOpen = signal(true);
+export const rightSidebarWidth = signal<number>(380);
 export const rightSidebarTab = signal<RightSidebarTab>("terminal");
 export const settingsOpen = signal(false);
 export const settingsTab = signal<SettingsTabId>("appearance");
-export const hasOpenModal = computed(() => settingsOpen());
+export const hasOpenModal = computed(() => settingsOpen() || hasPendingConfirm());
+
+export function setLeftSidebarWidth(width: number): void {
+  const clamped = Math.round(Math.min(380, Math.max(200, width)));
+  leftSidebarWidth.set(clamped);
+  savePreference("leftSidebarWidth", String(clamped));
+}
+
+export function setRightSidebarWidth(width: number): void {
+  const clamped = Math.round(Math.min(640, Math.max(300, width)));
+  rightSidebarWidth.set(clamped);
+  savePreference("rightSidebarWidth", String(clamped));
+}
 export const sidebarSearchQuery = signal("");
 export const collapsedWorkspaceIds = signal<Record<string, boolean>>({});
 
@@ -342,6 +357,14 @@ export function bootstrapApp(): void {
   const savedLocale = loadPreference("locale") as AppLocale | null;
   if (savedLocale === "zh-CN" || savedLocale === "en-US") {
     setAppLocale(savedLocale);
+  }
+  const savedLeftW = Number(loadPreference("leftSidebarWidth"));
+  if (Number.isFinite(savedLeftW) && savedLeftW >= 200 && savedLeftW <= 380) {
+    leftSidebarWidth.set(savedLeftW);
+  }
+  const savedRightW = Number(loadPreference("rightSidebarWidth"));
+  if (Number.isFinite(savedRightW) && savedRightW >= 300 && savedRightW <= 640) {
+    rightSidebarWidth.set(savedRightW);
   }
   loadPersonalPrefsFromStorage();
 

@@ -2,6 +2,7 @@ import { Image, Text, View } from "nsh";
 import { Button, Input, Select, type SelectItem } from "nsh/base";
 import { BRAND_ASSETS } from "../../components/BrandLockup";
 import { Icon } from "../../components/Icon";
+import { beatriceTooltip } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeModelsForSession,
@@ -216,6 +217,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
           >
             <Button
               testID="composer-attach-btn"
+              tooltip={beatriceTooltip(tr("tooltip.attachFiles"), undefined, "top")}
               onPress={() => {
                 void attachFilesToComposer();
               }}
@@ -236,6 +238,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
 
             <Button
               testID="composer-slash-btn"
+              tooltip={beatriceTooltip(tr("tooltip.slashCommands"), undefined, "top")}
               onPress={() => {
                 composerMentionOpen.set(false);
                 composerSlashOpen.set(!composerSlashOpen());
@@ -546,6 +549,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
             else={
               <Button
                 testID="solo-send-btn"
+                tooltip={beatriceTooltip(tr("solo.send"), undefined, "top")}
                 accessibilityLabel={tr("solo.send")}
                 onPress={() => {
                   composerSlashOpen.set(false);
@@ -567,6 +571,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
           >
             <Button
               testID="solo-stop-btn"
+              tooltip={beatriceTooltip(tr("solo.stop"), undefined, "top")}
               accessibilityLabel={tr("solo.stop")}
               onPress={() => stopStreaming()}
               style={{

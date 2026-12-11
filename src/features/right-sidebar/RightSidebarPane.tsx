@@ -1,6 +1,7 @@
 import { Picker, Scroll, Text, View, WebView, effect, signal, type WebViewRef } from "nsh";
 import { Button, DiffView, Input, Tab, Tabs, Terminal, type TerminalRef } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
+import { showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeWorkspace,
@@ -176,12 +177,14 @@ export function RightSidebarPane() {
         { name: clean, path: target, type: "dir", size: 0 },
         ...list.filter((e) => e.path !== target),
       ]);
+      showToast({ title: `${tr("rsb.mkdir")}: ${clean}`, tone: "success" });
       return;
     }
     const creds = credentials();
     const ws = activeWorkspace();
     if (!creds || !ws) return;
     await createWorkspaceDir(creds, ws.rootUri, target, refreshCurrentCredentials);
+    showToast({ title: `${tr("rsb.mkdir")}: ${clean}`, tone: "success" });
     await navigateFilesDir(filesDirPath());
   }
 
@@ -190,19 +193,23 @@ export function RightSidebarPane() {
     if (!rel.toLowerCase().endsWith(".zip")) return;
     if (connectionMode() === "demo") {
       archiveMsg.set(`已模拟解压 ${rel}`);
+      showToast({ title: `已模拟解压 ${rel}`, tone: "info" });
       return;
     }
     const creds = credentials();
     const ws = activeWorkspace();
     if (!creds || !ws) return;
     const res = await extractWorkspaceArchive(creds, ws.rootUri, rel, "", refreshCurrentCredentials);
-    archiveMsg.set(`已解压 ${res.files_extracted ?? 0} 个文件`);
+    const msg = `已解压 ${res.files_extracted ?? 0} 个文件`;
+    archiveMsg.set(msg);
+    showToast({ title: msg, tone: "success" });
     await navigateFilesDir(filesDirPath());
   }
 
   async function handleUploadToWorkspace(): Promise<void> {
     const picked = await Picker.pickFiles({ multiple: true }).catch(() => []);
     if (!picked.length) return;
+    let uploaded = 0;
     for (const item of picked) {
       if (!item.file || item.status === "tooLarge") continue;
       if (connectionMode() === "demo") {
@@ -210,6 +217,7 @@ export function RightSidebarPane() {
           { name: item.name, path: `uploads/${item.name}`, type: "file", size: item.size },
           ...list,
         ]);
+        uploaded += 1;
         continue;
       }
       const creds = credentials();
@@ -217,6 +225,10 @@ export function RightSidebarPane() {
       if (!creds || !ws) continue;
       const buf = new Uint8Array(await item.file.arrayBuffer());
       await uploadWorkspaceFile(creds, ws.rootUri, item.name, buf, item.type, refreshCurrentCredentials);
+      uploaded += 1;
+    }
+    if (uploaded > 0) {
+      showToast({ title: `${tr("rsb.upload")} (${uploaded})`, tone: "success" });
     }
     if (connectionMode() === "real") {
       await navigateFilesDir(filesDirPath());
@@ -227,11 +239,10 @@ export function RightSidebarPane() {
     <View
       testID="right-sidebar"
       style={{
-        width: 380,
-        minWidth: 300,
+        flex: 1,
+        width: "100%",
+        minWidth: 0,
         minHeight: 0,
-        borderLeftWidth: 1,
-        borderColor: tokens().borderDefault,
         backgroundColor: withBackdropAlpha(tokens().surfaceElevated, wallpaperMode(), "e0"),
       }}
     >

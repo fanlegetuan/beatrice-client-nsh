@@ -1,6 +1,7 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import { isSavepointSupportedForWorkdir } from "../../protocol/capabilityGates";
 import {
@@ -30,8 +31,22 @@ export function SavepointsTab() {
   };
 
   async function handleCapture(): Promise<void> {
-    await captureActiveSavepoint(labelDraft());
+    const label = labelDraft().trim();
+    await captureActiveSavepoint(label);
     labelDraft.set("");
+    showToast({ title: tr("toast.savepointCaptured"), description: label || undefined, tone: "success" });
+  }
+
+  async function handleConfirmRestore(commit: string, label?: string | null): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("dialog.restoreSavepointTitle"),
+      description: `${label || commit} — ${tr("dialog.restoreSavepointDesc")}`,
+      destructive: true,
+    });
+    if (!ok) return;
+    await restoreActiveSavepoint(commit);
+    showToast({ title: tr("toast.savepointRestored"), description: label || commit, tone: "warning" });
   }
 
   return (
@@ -154,7 +169,7 @@ export function SavepointsTab() {
                     <Button
                       testID={`savepoint-restore-${sp().commit}`}
                       onPress={() => {
-                        void restoreActiveSavepoint(sp().commit);
+                        void handleConfirmRestore(sp().commit, sp().label);
                       }}
                       style={{
                         paddingHorizontal: 8,

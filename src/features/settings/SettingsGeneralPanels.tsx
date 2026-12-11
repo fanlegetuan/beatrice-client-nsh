@@ -1,6 +1,7 @@
 import { Image, Text, View, signal } from "nsh";
 import { Button, Input, Switch } from "nsh/base";
 import { BRAND_ASSETS, BrandLockup } from "../../components/BrandLockup";
+import { showToast } from "../../components/ui";
 import { currentLocale, tr } from "../../i18n";
 import { connectionMode, credentials, saveCustomTheme, selectTheme, setWallpaper, setWallpaperModePref, switchLocale } from "../../state/appStore";
 import {
@@ -174,7 +175,10 @@ export function SettingsAppearancePanel(props: {
               return (
                 <Button
                   testID={`theme-option-${item().id}`}
-                  onPress={() => selectTheme(item().id)}
+                  onPress={() => {
+                    selectTheme(item().id);
+                    showToast({ title: tr("toast.themeApplied"), description: item().name, tone: "success" });
+                  }}
                   hoverStyle={{ backgroundColor: tokens().surfaceHover }}
                   style={{
                     width: 176,
@@ -274,7 +278,11 @@ export function SettingsAppearancePanel(props: {
         <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
           <Button
             testID="settings-apply-custom-theme"
-            onPress={() => saveCustomTheme(customDraft())}
+            onPress={() => {
+              if (saveCustomTheme(customDraft())) {
+                showToast({ title: tr("toast.themeApplied"), tone: "success" });
+              }
+            }}
             style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
           >
             <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>

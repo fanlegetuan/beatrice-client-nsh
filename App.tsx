@@ -2,6 +2,7 @@ import { ErrorBoundary, Text, View, mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppShell } from "./src/app/AppShell";
 import { WallpaperBackdrop } from "./src/components/WallpaperBackdrop";
+import { AppToastHost } from "./src/components/ui";
 import { LoginView } from "./src/features/auth/LoginView";
 import { bootstrapApp, credentials } from "./src/state/appStore";
 
@@ -38,6 +39,7 @@ function Root() {
             <AppShell />
           </If>
         </View>
+        <AppToastHost />
       </View>
     </ErrorBoundary>
   );

@@ -2,6 +2,7 @@ import { Image, Scroll, Text, View, signal } from "nsh";
 import { Button, Input, Switch, Tab, Tabs, TextView } from "nsh/base";
 import { BRAND_ASSETS } from "../../components/BrandLockup";
 import { Icon } from "../../components/Icon";
+import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import { connectionMode, credentials, refreshCurrentCredentials } from "../../state/appStore";
 import {
@@ -58,17 +59,50 @@ export function PluginsSkillsView() {
   });
 
   async function handleInstallSkill(): Promise<void> {
-    if (!newSkillName().trim() || !newSkillMd().trim()) return;
+    const skillName = newSkillName().trim();
+    if (!skillName || !newSkillMd().trim()) return;
     await installSkillAction(
       connectionMode(),
       credentials(),
-      newSkillName(),
+      skillName,
       newSkillMd(),
       refreshCurrentCredentials,
     );
-    selectedSkillName.set(newSkillName().trim());
+    selectedSkillName.set(skillName);
     newSkillName.set("");
     newSkillMd.set("");
+    showToast({ title: tr("toast.skillInstalled"), description: skillName, tone: "success" });
+  }
+
+  async function handleConfirmUninstallPlugin(name: string, marketplace?: string): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("dialog.removePluginTitle"),
+      description: name,
+      destructive: true,
+    });
+    if (!ok) return;
+    await uninstallPluginAction(
+      connectionMode(),
+      credentials(),
+      activeTab() === "codex" ? "codex" : "claude-code",
+      name,
+      marketplace,
+      refreshCurrentCredentials,
+    );
+    showToast({ title: tr("toast.pluginRemoved"), description: name, tone: "info" });
+  }
+
+  async function handleConfirmUninstallSkill(name: string): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("dialog.removeSkillTitle"),
+      description: name,
+      destructive: true,
+    });
+    if (!ok) return;
+    await uninstallSkillAction(connectionMode(), credentials(), name, refreshCurrentCredentials);
+    showToast({ title: tr("toast.skillRemoved"), description: name, tone: "info" });
   }
 
   return (
@@ -246,14 +280,7 @@ export function PluginsSkillsView() {
                     <Button
                       testID={`plugin-uninstall-${plugin().name}`}
                       onPress={() => {
-                        void uninstallPluginAction(
-                          connectionMode(),
-                          credentials(),
-                          activeTab() === "codex" ? "codex" : "claude-code",
-                          plugin().name,
-                          plugin().marketplace,
-                          refreshCurrentCredentials,
-                        );
+                        void handleConfirmUninstallPlugin(plugin().name, plugin().marketplace);
                       }}
                       style={{
                         width: 28,
@@ -382,12 +409,7 @@ export function PluginsSkillsView() {
                       <Button
                         testID={`skill-uninstall-${sk().name}`}
                         onPress={() => {
-                          void uninstallSkillAction(
-                            connectionMode(),
-                            credentials(),
-                            sk().name,
-                            refreshCurrentCredentials,
-                          );
+                          void handleConfirmUninstallSkill(sk().name);
                         }}
                         style={{
                           width: 28,

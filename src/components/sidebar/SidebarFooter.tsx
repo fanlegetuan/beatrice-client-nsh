@@ -11,6 +11,7 @@ import {
 import { activeTheme } from "../../theme/themeStore";
 import { BRAND_ASSETS } from "../BrandLockup";
 import { Icon } from "../Icon";
+import { beatriceTooltip } from "../ui";
 
 /** Bottom sidebar quota progress bar and UserInfoSettings capsule. */
 export function SidebarFooter() {
@@ -151,6 +152,7 @@ export function SidebarFooter() {
 
         <Button
           testID="open-settings-btn"
+          tooltip={beatriceTooltip(tr("settings.title"), "Mod+,")}
           accessibilityLabel={tr("settings.title")}
           onPress={() => openSettingsAt(settingsTab())}
           hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}

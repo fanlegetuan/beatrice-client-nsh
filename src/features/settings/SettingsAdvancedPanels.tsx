@@ -2,6 +2,7 @@ import { Image, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { BRAND_ASSETS, BrandLockup } from "../../components/BrandLockup";
 import { Icon } from "../../components/Icon";
+import { requestConfirm, showToast } from "../../components/ui";
 import { currentLocale, tr } from "../../i18n";
 import {
   addSshProject,
@@ -250,7 +251,17 @@ export function SettingsRemoteAndToolsPanels(props: {
                       <Button
                         testID={`ssh-remove-${h().id}`}
                         onPress={() => {
-                          void deleteSshHost(h().id);
+                          void requestConfirm({
+                            testID: "confirm-dialog",
+                            title: tr("dialog.removeSshTitle"),
+                            description: `${h().id} — ${tr("dialog.removeSshDesc")}`,
+                            destructive: true,
+                          }).then((ok) => {
+                            if (!ok) return;
+                            return deleteSshHost(h().id).then(() => {
+                              showToast({ title: tr("toast.sshRemoved"), description: h().id, tone: "info" });
+                            });
+                          });
                         }}
                         style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().destructive }}
                       >

@@ -12,6 +12,7 @@ import {
   type SelectItem,
 } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { beatriceTooltip } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeIssue,
@@ -186,6 +187,7 @@ export function IssueDetailPane() {
                   />
                   <Button
                     testID="team-issue-pin-btn"
+                    tooltip={beatriceTooltip(tr("tooltip.pinSession"))}
                     onPress={() =>
                       togglePinTeamItem({
                         id: issue().id,

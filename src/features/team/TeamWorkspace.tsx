@@ -1,6 +1,7 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { beatriceTooltip } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeIssueId,
@@ -44,6 +45,7 @@ export function TeamWorkspace() {
           <If when={leftSidebarCollapsed()}>
             <Button
               testID="toggle-left-sidebar-btn"
+              tooltip={beatriceTooltip(tr("tooltip.expandSidebar"), "Mod+B")}
               onPress={() => leftSidebarCollapsed.set(false)}
               hoverStyle={{ backgroundColor: tokens().surfaceHover }}
               style={{
@@ -69,6 +71,7 @@ export function TeamWorkspace() {
 
         <Button
           testID="toggle-right-sidebar-btn"
+          tooltip={beatriceTooltip(tr("tooltip.toggleRightSidebar"), "Mod+J")}
           onPress={() => rightSidebarOpen.set(!rightSidebarOpen())}
           hoverStyle={{ backgroundColor: tokens().surfaceHover }}
           style={{
