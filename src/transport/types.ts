@@ -2,7 +2,8 @@ export type AppMode = "solo" | "team";
 export type ConnectionMode = "real" | "demo";
 export type AgentEngine = "claude-code" | "codex";
 export type PermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
-export type RightSidebarTab = "terminal" | "diff" | "files" | "webview";
+export type RightSidebarTab = "terminal" | "diff" | "files" | "savepoints" | "webview";
+export type SoloViewMode = "chat" | "automations" | "plugins";
 export type TeamNavPage =
   | "inbox"
   | "my-issues"
@@ -13,7 +14,8 @@ export type TeamNavPage =
   | "autopilots"
   | "employees"
   | "squads"
-  | "skills";
+  | "skills"
+  | "usage";
 
 export type AwbSignedOutReason = "expired" | "account-unavailable" | "session-revoked";
 
@@ -137,6 +139,12 @@ export interface SoloMessage {
   createdAt: number;
 }
 
+export interface SoloGoalInfo {
+  objective: string;
+  status: "active" | "achieved" | "paused";
+  updatedAt: number;
+}
+
 export interface SoloSessionItem {
   id: string;
   workspaceId: string;
@@ -145,9 +153,95 @@ export interface SoloSessionItem {
   model: string;
   permissionMode: PermissionMode;
   pinned?: boolean;
+  archived?: boolean;
+  worktreeBranch?: string | null;
+  worktreePath?: string | null;
+  goal?: SoloGoalInfo | null;
+  effort?: string;
+  fastMode?: boolean;
   serverSessionId?: string | null;
   resumeId?: string | null;
   updatedAt: number;
+}
+
+export interface ComposerAttachment {
+  id: string;
+  name: string;
+  remotePath: string;
+  size: number;
+  mimeType: string;
+}
+
+export interface WorktreeDetectResult {
+  gitInstalled: boolean;
+  isGitRepo: boolean;
+  isInsideWorktree: boolean;
+  repoRel?: string;
+}
+
+export interface SavepointEntry {
+  commit: string;
+  kind: string;
+  label: string;
+  created_at: string;
+  anchor?: string | null;
+}
+
+export interface SavepointChangedPaths {
+  paths: string[];
+  insertions: number;
+  deletions: number;
+}
+
+export interface AwbPluginItem {
+  name: string;
+  marketplace?: string;
+  description?: string;
+  version?: string;
+  enabled: boolean;
+  sourceUrl?: string;
+}
+
+export interface AwbSkillItem {
+  name: string;
+  scope: "user" | "project";
+  description?: string;
+  content?: string;
+  enabled: boolean;
+}
+
+export interface SoloAutomationItem {
+  id: string;
+  name: string;
+  workspaceUri: string;
+  engine: AgentEngine;
+  mode: "agent" | "script";
+  cron: string;
+  prompt: string;
+  enabled: boolean;
+  lastRunAt?: string | null;
+}
+
+export interface SubagentSettings {
+  defaultModel?: string;
+}
+
+export interface SubscriptionUsageWindow {
+  label: string;
+  utilization: number;
+  resetsAt?: string | null;
+}
+
+export interface TeamUsageOverview {
+  totalRuns: number;
+  completedRuns: number;
+  activeEmployees: number;
+  avgDurationSec: number;
+  employeeActivity: Array<{
+    employeeId: string;
+    employeeName: string;
+    runs: number;
+  }>;
 }
 
 export interface TeamSpaceItem {

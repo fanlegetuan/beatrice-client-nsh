@@ -2,7 +2,8 @@ import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
 import { tr } from "../../i18n";
-import { activeTeamNav, sseState, teamInbox } from "../../state/appStore";
+import { activeTeamNav, openIssue, sseState, teamInbox } from "../../state/appStore";
+import { pinnedTeamItems } from "../../state/teamStore";
 import { activeTheme } from "../../theme/themeStore";
 import type { TeamNavPage } from "../../transport/types";
 
@@ -23,6 +24,10 @@ const AI_TEAM_NAV: ReadonlyArray<{ page: TeamNavPage; icon: IconName }> = [
   { page: "employees", icon: "bot" },
   { page: "squads", icon: "users" },
   { page: "skills", icon: "book-open" },
+];
+
+const FOOTER_NAV: ReadonlyArray<{ page: TeamNavPage; icon: IconName }> = [
+  { page: "usage", icon: "bar-chart-3" },
 ];
 
 /** Team mode left sidebar navigation inside SidebarShell, aligned with Multica / TeamLayout. */
@@ -94,7 +99,7 @@ export function TeamSidebarContent() {
                     style={{
                       fontSize: 10,
                       fontWeight: "700",
-                      color: isActive() ? tokens().accentFg : tokens().textPrimary,
+                      color: tokens().accentFg,
                     }}
                   >
                     {String(unreadInboxCount())}
@@ -110,7 +115,84 @@ export function TeamSidebarContent() {
 
   return (
     <View testID="team-left-sidebar" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+      <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+        <Button
+          testID="team-sidebar-new-issue-btn"
+          onPress={() => activeTeamNav.set("issues")}
+          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          style={{
+            height: 32,
+            paddingHorizontal: 10,
+            borderRadius: 16,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Icon name="circle-plus" size={15} color={tokens().textSecondary} />
+            <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>
+              {tr("team.newIssue")}
+            </Text>
+          </View>
+          <View
+            style={{
+              paddingHorizontal: 5,
+              paddingVertical: 1,
+              borderRadius: 4,
+              borderWidth: 1,
+              borderColor: tokens().borderSubtle,
+              backgroundColor: tokens().surfaceCard,
+            }}
+          >
+            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>C</Text>
+          </View>
+        </Button>
+      </View>
+
       <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: 12, paddingBottom: 10, gap: 14 }}>
+        <If when={pinnedTeamItems().length > 0}>
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 10 }}>
+              {tr("solo.pinned")}
+            </Text>
+            <Each of={pinnedTeamItems()} key={(p) => p.id}>
+              {(p) => (
+                <Button
+                  testID={`team-pin-nav-${p().id}`}
+                  onPress={() => {
+                    void openIssue(p().id);
+                    activeTeamNav.set("issues");
+                  }}
+                  hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+                  style={{
+                    height: 30,
+                    paddingHorizontal: 10,
+                    borderRadius: 15,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <Icon name="pin" size={12} color={tokens().warning} />
+                  <Text
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 12,
+                      color: tokens().textPrimary,
+                      numberOfLines: 1,
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {`${p().identifier} ${p().title}`}
+                  </Text>
+                </Button>
+              )}
+            </Each>
+          </View>
+        </If>
+
         <View style={{ gap: 2 }}>{renderNavList(TOP_NAV)}</View>
 
         <View style={{ gap: 2 }}>
@@ -126,6 +208,8 @@ export function TeamSidebarContent() {
           </Text>
           {renderNavList(AI_TEAM_NAV)}
         </View>
+
+        <View style={{ gap: 2 }}>{renderNavList(FOOTER_NAV)}</View>
 
         <View style={{ paddingHorizontal: 10, paddingTop: 2 }}>
           <Text

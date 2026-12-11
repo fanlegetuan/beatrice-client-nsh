@@ -27,8 +27,8 @@ export const BRAND_ASSETS = {
 export function BrandLockup(props: { size?: "default" | "sm"; testID?: string }) {
   const dark = () => activeTheme().type === "dark";
   const iconSize = () => (props.size === "sm" ? 36 : 50);
-  const logoWidth = () => (props.size === "sm" ? 114 : 157);
-  const logoHeight = () => (props.size === "sm" ? 28 : 38);
+  const logoWidth = () => (props.size === "sm" ? 126 : 168);
+  const logoHeight = () => (props.size === "sm" ? 30 : 40);
 
   return (
     <View
@@ -43,6 +43,7 @@ export function BrandLockup(props: { size?: "default" | "sm"; testID?: string })
         style={{
           width: iconSize(),
           height: iconSize(),
+          flexShrink: 0,
           borderRadius: iconSize() / 2,
           overflow: "hidden",
           borderWidth: 1,
@@ -54,14 +55,24 @@ export function BrandLockup(props: { size?: "default" | "sm"; testID?: string })
           style={{ width: iconSize(), height: iconSize(), objectFit: "cover" }}
         />
       </View>
-      <Image
-        src={dark() ? logoDark : logoLight}
+      <View
         style={{
           width: logoWidth(),
           height: logoHeight(),
-          objectFit: "contain",
+          flexShrink: 0,
+          alignItems: "center",
+          justifyContent: "center",
         }}
-      />
+      >
+        <Image
+          src={dark() ? logoDark : logoLight}
+          style={{
+            width: logoWidth(),
+            height: logoHeight(),
+            objectFit: "contain",
+          }}
+        />
+      </View>
     </View>
   );
 }

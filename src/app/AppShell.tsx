@@ -1,4 +1,4 @@
-import { View } from "nsh";
+import { effect, View } from "nsh";
 import { SidebarShell } from "../components/sidebar/SidebarShell";
 import { RightSidebarPane } from "../features/right-sidebar/RightSidebarPane";
 import { SettingsView } from "../features/settings/SettingsView";
@@ -12,9 +12,12 @@ import {
   rightSidebarOpen,
   settingsOpen,
 } from "../state/appStore";
+import { registerAppShortcuts } from "./shortcuts";
 
 /** Full-height Beatrice Desktop Shell: left SidebarShell + main Workspace + RightSidebar + full-page SettingsView overlay. */
 export function AppShell() {
+  effect(() => registerAppShortcuts());
+
   return (
     <View
       testID="app-shell"

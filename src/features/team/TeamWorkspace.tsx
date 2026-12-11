@@ -6,12 +6,14 @@ import {
   activeIssueId,
   activeSpace,
   activeTeamNav,
+  archiveTeamInbox,
   leftSidebarCollapsed,
   openIssue,
   rightSidebarOpen,
   teamError,
   teamInbox,
 } from "../../state/appStore";
+import { inboxFilter } from "../../state/teamStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import { EmployeeChatView } from "./EmployeeChatView";
 import { IssueDetailPane } from "./IssueDetailPane";
@@ -21,6 +23,8 @@ import { TeamDirectoryViews } from "./TeamDirectoryViews";
 /** Team workspace main pane: slim 46px ContentHeader + active Team route content. */
 export function TeamWorkspace() {
   const tokens = () => activeTheme().tokens;
+  const visibleInbox = () =>
+    inboxFilter() === "unread" ? teamInbox().filter((item) => item.unread) : teamInbox();
 
   return (
     <View testID="team-workspace" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
@@ -106,18 +110,42 @@ export function TeamWorkspace() {
                 gap: 8,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
-                {tr("team.nav.inbox")}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
+                  {tr("team.nav.inbox")}
+                </Text>
+                <View style={{ flexDirection: "row", gap: 4 }}>
+                  <Button
+                    testID="team-inbox-filter-all"
+                    onPress={() => inboxFilter.set("all")}
+                    style={{
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                      borderRadius: 6,
+                      backgroundColor: inboxFilter() === "all" ? tokens().accentSoft : "transparent",
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, color: tokens().textPrimary }}>全部</Text>
+                  </Button>
+                  <Button
+                    testID="team-inbox-filter-unread"
+                    onPress={() => inboxFilter.set("unread")}
+                    style={{
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                      borderRadius: 6,
+                      backgroundColor: inboxFilter() === "unread" ? tokens().accentSoft : "transparent",
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, color: tokens().textPrimary }}>未读</Text>
+                  </Button>
+                </View>
+              </View>
               <Scroll style={{ flex: 1, minHeight: 0 }}>
                 <View style={{ gap: 6 }}>
-                  <Each of={teamInbox()} key={(entry) => entry.issue_id}>
+                  <Each of={visibleInbox()} key={(entry) => entry.issue_id}>
                     {(entry) => (
-                      <Button
-                        testID={`team-inbox-item-${entry().issue_id}`}
-                        onPress={() => {
-                          void openIssue(entry().issue_id);
-                        }}
+                      <View
                         style={{
                           padding: 10,
                           borderRadius: 8,
@@ -130,26 +158,41 @@ export function TeamWorkspace() {
                             activeIssueId() === entry().issue_id
                               ? tokens().accentSoft
                               : tokens().surfaceCard,
-                          alignItems: "flex-start",
+                          gap: 4,
                         }}
                       >
-                        <View style={{ gap: 4 }}>
-                          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 6 }}>
-                            <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
-                              {entry().identifier}
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                          <Button
+                            testID={`team-inbox-item-${entry().issue_id}`}
+                            onPress={() => {
+                              void openIssue(entry().issue_id);
+                            }}
+                            style={{ flex: 1, alignItems: "flex-start", gap: 4 }}
+                          >
+                            <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", gap: 6 }}>
+                              <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
+                                {entry().identifier}
+                              </Text>
+                              <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                                {entry().status_name}
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                              {entry().title}
                             </Text>
-                            <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
-                              {entry().status_name}
+                            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                              {entry().summary}
                             </Text>
-                          </View>
-                          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-                            {entry().title}
-                          </Text>
-                          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                            {entry().summary}
-                          </Text>
+                          </Button>
+                          <Button
+                            testID={`team-inbox-archive-${entry().issue_id}`}
+                            onPress={() => archiveTeamInbox(entry().id)}
+                            style={{ padding: 4 }}
+                          >
+                            <Icon name="archive" size={12} color={tokens().textTertiary} />
+                          </Button>
                         </View>
-                      </Button>
+                      </View>
                     )}
                   </Each>
                 </View>

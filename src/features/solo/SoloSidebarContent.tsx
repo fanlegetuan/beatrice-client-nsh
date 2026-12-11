@@ -5,11 +5,12 @@ import { tr } from "../../i18n";
 import {
   activeSession,
   activeWorkspaceId,
+  archiveSoloSession,
   collapsedWorkspaceIds,
   createSoloSession,
   createSoloSessionInWorkspace,
   createWorkspace,
-  openSettingsAt,
+  deleteSoloSession,
   pinnedSessionsList,
   selectSoloSession,
   selectWorkspace,
@@ -19,10 +20,11 @@ import {
   toggleWorkspaceCollapsed,
   workspaces,
 } from "../../state/appStore";
+import { showArchivedSessions, soloView } from "../../state/m3Store";
 import { activeTheme } from "../../theme/themeStore";
 import type { SoloSessionItem } from "../../transport/types";
 
-/** Beatrice Solo left sidebar content: SidebarTopNav + Pinned + collapsible Project tree. */
+/** Beatrice Solo left sidebar matching SidebarTopNav + Pinned + collapsible Project tree. */
 export function SoloSidebarContent() {
   const tokens = () => activeTheme().tokens;
   const newWsDraft = signal("");
@@ -35,7 +37,7 @@ export function SoloSidebarContent() {
   }
 
   function renderSessionRow(sess: () => SoloSessionItem, indented: boolean) {
-    const isSelected = () => activeSession()?.id === sess().id;
+    const isSelected = () => soloView() === "chat" && activeSession()?.id === sess().id;
     const engineTag = () => (sess().engine === "codex" ? "CX" : "CC");
     return (
       <View
@@ -44,9 +46,9 @@ export function SoloSidebarContent() {
           alignItems: "center",
           height: 30,
           borderRadius: 15,
-          paddingLeft: indented ? 8 : 6,
+          paddingLeft: indented ? 6 : 6,
           paddingRight: 4,
-          gap: 4,
+          gap: 3,
           backgroundColor: isSelected() ? tokens().sidebarItemActive : "transparent",
           borderWidth: 1,
           borderColor: isSelected() ? tokens().borderDefault : "transparent",
@@ -60,14 +62,17 @@ export function SoloSidebarContent() {
             flex: 1,
             minWidth: 0,
             height: 28,
-            paddingHorizontal: 8,
+            paddingHorizontal: 6,
             borderRadius: 14,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: 6,
+            gap: 5,
           }}
         >
+          <If when={Boolean(sess().worktreeBranch)}>
+            <Icon name="git-branch" size={11} color={tokens().info} />
+          </If>
           <Text
             style={{
               flex: 1,
@@ -79,7 +84,7 @@ export function SoloSidebarContent() {
               textOverflow: "ellipsis",
             }}
           >
-            {sess().title}
+            {sess().archived ? `[归档] ${sess().title}` : sess().title}
           </Text>
           <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>
             {engineTag()}
@@ -91,19 +96,56 @@ export function SoloSidebarContent() {
           onPress={() => togglePinSession(sess().id)}
           hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
           style={{
-            width: 22,
-            height: 22,
-            borderRadius: 11,
+            width: 20,
+            height: 20,
+            borderRadius: 10,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
           <Icon
             name="pin"
-            size={12}
+            size={11}
             color={sess().pinned ? tokens().warning : tokens().textTertiary}
           />
         </Button>
+
+        <If when={indented}>
+          <Button
+            testID={`solo-archive-${sess().id}`}
+            onPress={() => archiveSoloSession(sess().id, !sess().archived)}
+            hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+            style={{
+              width: 20,
+              height: 20,
+              borderRadius: 10,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon
+              name={sess().archived ? "refresh-cw" : "archive"}
+              size={11}
+              color={tokens().textTertiary}
+            />
+          </Button>
+          <If when={Boolean(sess().archived)}>
+            <Button
+              testID={`solo-delete-${sess().id}`}
+              onPress={() => deleteSoloSession(sess().id)}
+              hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: 10,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="trash-2" size={11} color={tokens().destructive} />
+            </Button>
+          </If>
+        </If>
       </View>
     );
   }
@@ -121,13 +163,27 @@ export function SoloSidebarContent() {
             borderRadius: 16,
             flexDirection: "row",
             alignItems: "center",
-            gap: 8,
+            justifyContent: "space-between",
           }}
         >
-          <Icon name="circle-plus" size={15} color={tokens().textSecondary} />
-          <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>
-            {tr("solo.newSession")}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Icon name="circle-plus" size={15} color={tokens().textSecondary} />
+            <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>
+              {tr("solo.newSession")}
+            </Text>
+          </View>
+          <View
+            style={{
+              paddingHorizontal: 5,
+              paddingVertical: 1,
+              borderRadius: 4,
+              borderWidth: 1,
+              borderColor: tokens().borderSubtle,
+              backgroundColor: tokens().surfaceCard,
+            }}
+          >
+            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>C</Text>
+          </View>
         </Button>
 
         <View
@@ -164,43 +220,82 @@ export function SoloSidebarContent() {
         </View>
 
         <Button
-          onPress={() => openSettingsAt("providers")}
-          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          testID="solo-nav-automations"
+          onPress={() => soloView.set("automations")}
+          hoverStyle={
+            soloView() === "automations" ? undefined : { backgroundColor: tokens().sidebarItemHover }
+          }
           style={{
-            height: 30,
+            height: 32,
             paddingHorizontal: 10,
-            borderRadius: 15,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: soloView() === "automations" ? tokens().borderDefault : "transparent",
+            backgroundColor:
+              soloView() === "automations" ? tokens().sidebarItemActive : "transparent",
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
           }}
         >
-          <Icon name="boxes" size={14} color={tokens().textSecondary} />
-          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-            {tr("settings.tab.providers")}
+          <Icon
+            name="timer"
+            size={15}
+            color={
+              soloView() === "automations" ? tokens().sidebarItemActiveFg : tokens().textSecondary
+            }
+          />
+          <Text
+            style={{
+              fontSize: 13,
+              fontWeight: soloView() === "automations" ? "600" : "400",
+              color:
+                soloView() === "automations" ? tokens().sidebarItemActiveFg : tokens().textPrimary,
+            }}
+          >
+            {tr("solo.nav.automations")}
           </Text>
         </Button>
 
         <Button
-          onPress={() => openSettingsAt("remote-control")}
-          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          testID="solo-nav-plugins"
+          onPress={() => soloView.set("plugins")}
+          hoverStyle={
+            soloView() === "plugins" ? undefined : { backgroundColor: tokens().sidebarItemHover }
+          }
           style={{
-            height: 30,
+            height: 32,
             paddingHorizontal: 10,
-            borderRadius: 15,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: soloView() === "plugins" ? tokens().borderDefault : "transparent",
+            backgroundColor: soloView() === "plugins" ? tokens().sidebarItemActive : "transparent",
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
           }}
         >
-          <Icon name="server" size={14} color={tokens().textSecondary} />
-          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-            {tr("settings.tab.remote-control")}
+          <Icon
+            name="plug"
+            size={15}
+            color={soloView() === "plugins" ? tokens().sidebarItemActiveFg : tokens().textSecondary}
+          />
+          <Text
+            style={{
+              fontSize: 13,
+              fontWeight: soloView() === "plugins" ? "600" : "400",
+              color: soloView() === "plugins" ? tokens().sidebarItemActiveFg : tokens().textPrimary,
+            }}
+          >
+            {tr("solo.nav.plugins")}
           </Text>
         </Button>
       </View>
 
-      <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: 12, paddingBottom: 10, gap: 12 }}>
+      <Scroll
+        style={{ flex: 1, minHeight: 0 }}
+        contentStyle={{ paddingHorizontal: 12, paddingBottom: 10, gap: 12 }}
+      >
         <If when={pinnedSessionsList().length > 0}>
           <View style={{ gap: 3 }}>
             <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 8 }}>
@@ -213,9 +308,21 @@ export function SoloSidebarContent() {
         </If>
 
         <View style={{ gap: 4 }}>
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 8 }}>
-            {tr("solo.projects")}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 }}>
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary }}>
+              {tr("solo.projects")}
+            </Text>
+            <Button
+              testID="solo-toggle-archived-btn"
+              onPress={() => showArchivedSessions.set(!showArchivedSessions())}
+              hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}
+            >
+              <Text style={{ fontSize: 10, color: showArchivedSessions() ? tokens().accentBg : tokens().textTertiary }}>
+                {showArchivedSessions() ? tr("solo.hideArchived") : tr("solo.showArchived")}
+              </Text>
+            </Button>
+          </View>
 
           <Each of={workspaces()} key={(ws) => ws.id}>
             {(ws) => {
@@ -304,7 +411,7 @@ export function SoloSidebarContent() {
                   </View>
 
                   <If when={!isCollapsed() && childSessions().length > 0}>
-                    <View style={{ paddingLeft: 14, gap: 2 }}>
+                    <View style={{ paddingLeft: 12, gap: 2 }}>
                       <Each of={childSessions()} key={(sess) => sess.id}>
                         {(sess) => renderSessionRow(sess, true)}
                       </Each>

@@ -20,6 +20,7 @@ import type {
   TeamSquadDetail,
   TeamSquadEntry,
   TeamStatusEntry,
+  TeamUsageOverview,
 } from "./types";
 
 export type TeamEventFrame =
@@ -592,4 +593,194 @@ export function startTeamEventStream(
     stopped = true;
     controller?.abort();
   };
+}
+
+export async function createSpaceGoal(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { title: string; summary?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamGoalItem> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/goals`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `goal-${Date.now()}`),
+    title: String(raw.title ?? payload.title),
+    status: (raw.status as TeamGoalItem["status"]) ?? "active",
+    progress: Number(raw.progress ?? 0),
+    owner_name: String(raw.owner_name ?? creds.displayName),
+    summary: String(raw.summary ?? payload.summary ?? ""),
+  };
+}
+
+export async function createSpaceProject(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { name: string; summary?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamProjectDetail> {
+  // Per ADR-0039: zero SVN resource fields
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/projects`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `proj-${Date.now()}`),
+    name: String(raw.name ?? payload.name),
+    status: String(raw.status ?? "active"),
+    lead_name: String(raw.lead_name ?? creds.displayName),
+    open_issues: Number(raw.open_issues ?? 0),
+    summary: String(raw.summary ?? payload.summary ?? ""),
+  };
+}
+
+export async function createSpaceAutopilot(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { name: string; schedule: string; prompt?: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamAutopilotItem> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/autopilots`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `ap-${Date.now()}`),
+    name: String(raw.name ?? payload.name),
+    schedule: String(raw.schedule ?? payload.schedule),
+    enabled: Boolean(raw.enabled ?? true),
+    last_run_status: String(raw.last_run_status ?? "pending"),
+    employee_name: String(raw.employee_name ?? "Amadeus"),
+  };
+}
+
+export async function triggerSpaceAutopilot(
+  creds: AwbSessionCredentials,
+  autopilotId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/autopilots/${encodeURIComponent(autopilotId)}/trigger`,
+    {},
+    refreshToken,
+  );
+}
+
+export async function createSpaceSquad(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { name: string; description?: string; member_ids?: string[] },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamSquadDetail> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/squads`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `sq-${Date.now()}`),
+    name: String(raw.name ?? payload.name),
+    description: String(raw.description ?? payload.description ?? ""),
+    member_ids: Array.isArray(raw.member_ids) ? raw.member_ids.map(String) : (payload.member_ids ?? []),
+  };
+}
+
+export async function createSpaceSkill(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  payload: { name: string; description: string; content: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamSkillItem> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/skills`,
+    payload,
+    refreshToken,
+  );
+  return {
+    id: String(raw.id ?? `sk-${Date.now()}`),
+    name: String(raw.name ?? payload.name),
+    description: String(raw.description ?? payload.description),
+    content: String(raw.content ?? payload.content),
+    updated_at: String(raw.updated_at ?? "刚刚"),
+  };
+}
+
+export async function fetchSpaceUsageOverview(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamUsageOverview | null> {
+  try {
+    const raw = await teamRequest<Record<string, unknown>>(
+      creds,
+      "GET",
+      `/team/v1/spaces/${encodeURIComponent(spaceId)}/usage/overview`,
+      undefined,
+      refreshToken,
+    );
+    const activity = Array.isArray(raw.employee_activity) ? raw.employee_activity : [];
+    return {
+      totalRuns: Number(raw.total_runs ?? 0),
+      completedRuns: Number(raw.completed_runs ?? 0),
+      activeEmployees: Number(raw.active_employees ?? activity.length),
+      avgDurationSec: Number(raw.avg_duration_sec ?? 0),
+      employeeActivity: activity.map((item) => {
+        const obj = item as Record<string, unknown>;
+        return {
+          employeeId: String(obj.employee_id ?? ""),
+          employeeName: String(obj.employee_name ?? obj.employee_id ?? "Employee"),
+          runs: Number(obj.runs ?? 0),
+        };
+      }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function archiveTeamInboxItem(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  inboxId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/inbox/${encodeURIComponent(inboxId)}/archive`,
+    {},
+    refreshToken,
+  );
+}
+
+export async function markTeamInboxRead(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  inboxId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/inbox/${encodeURIComponent(inboxId)}/read`,
+    {},
+    refreshToken,
+  );
 }

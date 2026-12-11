@@ -19,7 +19,7 @@ import {
   type BeatriceSocketHandle,
 } from "./wsAdapter";
 
-function buildNodeFetchTarget(
+export function buildNodeFetchTarget(
   nodeUrl: string,
   path: string,
 ): { url: string; extraHeaders: Record<string, string> } {

@@ -1,4 +1,4 @@
-import { Scroll, Text, View, WebView, effect, signal, type WebViewRef } from "nsh";
+import { Picker, Scroll, Text, View, WebView, effect, signal, type WebViewRef } from "nsh";
 import { Button, DiffView, Input, Tab, Tabs, Terminal, type TerminalRef } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
 import { tr } from "../../i18n";
@@ -11,6 +11,7 @@ import {
   hasOpenModal,
   navigateFilesDir,
   openWorkspaceFile,
+  refreshCurrentCredentials,
   refreshReviewEvidence,
   reviewDiffScope,
   reviewEvidence,
@@ -21,19 +22,28 @@ import {
   webviewUrl,
   webviewUrlDraft,
 } from "../../state/appStore";
+import {
+  createWorkspaceDir,
+  extractWorkspaceArchive,
+  uploadWorkspaceFile,
+} from "../../transport/nodeM3Client";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import { openNodeTermSession } from "../../transport/nodeClient";
+import { SavepointsTab } from "./SavepointsTab";
 
-const RIGHT_TABS: ReadonlyArray<{ id: "terminal" | "diff" | "files" | "webview"; key: string; icon: IconName }> = [
+const RIGHT_TABS: ReadonlyArray<{ id: "terminal" | "diff" | "files" | "savepoints" | "webview"; key: string; icon: IconName }> = [
   { id: "terminal", key: "rsb.tab.terminal", icon: "terminal" },
   { id: "diff", key: "rsb.tab.diff", icon: "git-compare" },
   { id: "files", key: "rsb.tab.files", icon: "file-code" },
+  { id: "savepoints", key: "rsb.tab.savepoints", icon: "history" },
   { id: "webview", key: "rsb.tab.webview", icon: "globe" },
 ];
 
 export function RightSidebarPane() {
   const tokens = () => activeTheme().tokens;
   const termNode = signal<TerminalRef | null>(null);
+  const newDirDraft = signal("");
+  const archiveMsg = signal<string | null>(null);
   let webviewRef: WebViewRef | null = null;
   let lineBuffer = "";
   let remoteTerm: {
@@ -154,6 +164,63 @@ export function RightSidebarPane() {
     const parts = cur.split("/").filter(Boolean);
     parts.pop();
     void navigateFilesDir(parts.join("/"));
+  }
+
+  async function handleMkdir(): Promise<void> {
+    const clean = newDirDraft().trim().replace(/^\/+|\/+$/g, "");
+    if (!clean) return;
+    const target = filesDirPath() ? `${filesDirPath()}/${clean}` : clean;
+    newDirDraft.set("");
+    if (connectionMode() === "demo") {
+      filesEntries.update((list) => [
+        { name: clean, path: target, type: "dir", size: 0 },
+        ...list.filter((e) => e.path !== target),
+      ]);
+      return;
+    }
+    const creds = credentials();
+    const ws = activeWorkspace();
+    if (!creds || !ws) return;
+    await createWorkspaceDir(creds, ws.rootUri, target, refreshCurrentCredentials);
+    await navigateFilesDir(filesDirPath());
+  }
+
+  async function handleExtractSelected(): Promise<void> {
+    const rel = selectedFilePath();
+    if (!rel.toLowerCase().endsWith(".zip")) return;
+    if (connectionMode() === "demo") {
+      archiveMsg.set(`已模拟解压 ${rel}`);
+      return;
+    }
+    const creds = credentials();
+    const ws = activeWorkspace();
+    if (!creds || !ws) return;
+    const res = await extractWorkspaceArchive(creds, ws.rootUri, rel, "", refreshCurrentCredentials);
+    archiveMsg.set(`已解压 ${res.files_extracted ?? 0} 个文件`);
+    await navigateFilesDir(filesDirPath());
+  }
+
+  async function handleUploadToWorkspace(): Promise<void> {
+    const picked = await Picker.pickFiles({ multiple: true }).catch(() => []);
+    if (!picked.length) return;
+    for (const item of picked) {
+      if (!item.file || item.status === "tooLarge") continue;
+      if (connectionMode() === "demo") {
+        filesEntries.update((list) => [
+          { name: item.name, path: `uploads/${item.name}`, type: "file", size: item.size },
+          ...list,
+        ]);
+        continue;
+      }
+      const creds = credentials();
+      const ws = activeWorkspace();
+      if (!creds || !ws) continue;
+      const buf = new Uint8Array(await item.file.arrayBuffer());
+      await uploadWorkspaceFile(creds, ws.rootUri, item.name, buf, item.type, refreshCurrentCredentials);
+    }
+    if (connectionMode() === "real") {
+      await navigateFilesDir(filesDirPath());
+    }
   }
 
   return (
@@ -395,6 +462,24 @@ export function RightSidebarPane() {
                   </Button>
                 </If>
                 <Button
+                  testID="rsb-files-upload-btn"
+                  onPress={() => {
+                    void handleUploadToWorkspace();
+                  }}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                    backgroundColor: tokens().surfaceCard,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  <Icon name="upload" size={12} color={tokens().textPrimary} />
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.upload")}</Text>
+                </Button>
+                <Button
                   testID="rsb-files-refresh-btn"
                   onPress={() => {
                     void navigateFilesDir(filesDirPath());
@@ -464,10 +549,52 @@ export function RightSidebarPane() {
               </View>
             </Scroll>
 
+            <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  testID="rsb-files-mkdir-input"
+                  value={newDirDraft()}
+                  placeholder={tr("rsb.mkdirPlaceholder")}
+                  onChange={({ value }) => newDirDraft.set(value)}
+                  onSubmit={() => {
+                    void handleMkdir();
+                  }}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 5,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: tokens().chatInputBorder,
+                    backgroundColor: tokens().chatInputBg,
+                    fontSize: 11,
+                    color: tokens().textPrimary,
+                  }}
+                />
+              </View>
+              <Button
+                testID="rsb-files-mkdir-btn"
+                onPress={() => {
+                  void handleMkdir();
+                }}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 5,
+                  borderRadius: 6,
+                  backgroundColor: tokens().surfaceCard,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                <Icon name="folder-plus" size={12} color={tokens().textPrimary} />
+                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.mkdir")}</Text>
+              </Button>
+            </View>
+
             <View
               testID="rsb-file-preview"
               style={{
-                height: 180,
+                height: 165,
                 padding: 10,
                 borderRadius: 8,
                 borderWidth: 1,
@@ -476,9 +603,27 @@ export function RightSidebarPane() {
                 gap: 6,
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
-                {selectedFilePath()}
-              </Text>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  {selectedFilePath()}
+                </Text>
+                <If when={selectedFilePath().toLowerCase().endsWith(".zip")}>
+                  <Button
+                    testID="rsb-files-extract-btn"
+                    onPress={() => {
+                      void handleExtractSelected();
+                    }}
+                    style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+                  >
+                    <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                      {tr("rsb.extractZip")}
+                    </Text>
+                  </Button>
+                </If>
+              </View>
+              <If when={archiveMsg()}>
+                {(m) => <Text style={{ fontSize: 10, color: tokens().success }}>{m()}</Text>}
+              </If>
               <Scroll style={{ flex: 1, minHeight: 0 }}>
                 <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
                   {selectedFileContent()}
@@ -486,6 +631,10 @@ export function RightSidebarPane() {
               </Scroll>
             </View>
           </View>
+        </If>
+
+        <If when={rightSidebarTab() === "savepoints"}>
+          <SavepointsTab />
         </If>
 
         <If when={rightSidebarTab() === "webview"}>

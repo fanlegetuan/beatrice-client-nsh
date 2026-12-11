@@ -11,14 +11,17 @@ import {
   toggleMark,
   type SelectItem,
 } from "nsh/base";
+import { Icon } from "../../components/Icon";
 import { tr } from "../../i18n";
 import {
   activeIssue,
   activeSpaceId,
+  assignActiveIssue,
   patchActiveIssue,
   postTeamComment,
   teamCommentComposing,
 } from "../../state/appStore";
+import { pinnedTeamItems, togglePinTeamItem } from "../../state/teamStore";
 import { getSpaceCatalog, resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { TeamIssueSummary } from "../../transport/types";
@@ -75,6 +78,24 @@ export function IssueDetailPane() {
     color: tokens().textPrimary,
   });
 
+  const assigneeItems = (): SelectItem[] => {
+    const cat = getSpaceCatalog(activeSpaceId());
+    return [
+      ...Object.values(cat.employees).map((e) => ({
+        value: `employee:${e.id}`,
+        title: `${e.display_name || e.name} (数字员工)`,
+      })),
+      ...Object.values(cat.members).map((m) => ({
+        value: `member:${m.id}`,
+        title: m.display_name || m.name,
+      })),
+      ...Object.values(cat.squads).map((s) => ({
+        value: `squad:${s.id}`,
+        title: `${s.name} (小队)`,
+      })),
+    ];
+  };
+
   function renderPillTrigger(label: string) {
     return (
       <View
@@ -91,7 +112,7 @@ export function IssueDetailPane() {
         }}
       >
         <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{label}</Text>
-        <Text style={{ fontSize: 9, color: tokens().textTertiary }}>▾</Text>
+        <Icon name="chevron-down" size={11} color={tokens().textTertiary} />
       </View>
     );
   }
@@ -102,7 +123,7 @@ export function IssueDetailPane() {
         {(issue) => (
           <View testID="team-issue-detail" style={{ gap: 14, maxWidth: 800 }}>
             <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
                   {`${issue().identifier} · ${resolveActorName(
                     issue().space_id || activeSpaceId(),
@@ -111,7 +132,32 @@ export function IssueDetailPane() {
                     issue().assignee_name,
                   )}`}
                 </Text>
-                <View style={{ flexDirection: "row", gap: 6 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                  <Select
+                    testID="team-issue-assignee-select"
+                    items={assigneeItems()}
+                    value={`${issue().assignee_type ?? "member"}:${issue().assignee_id ?? ""}`}
+                    onChange={({ value }) => {
+                      if (!value) return;
+                      const [kind, ...rest] = value.split(":");
+                      const id = rest.join(":");
+                      const aType = kind === "employee" || kind === "squad" ? kind : "member";
+                      const title =
+                        assigneeItems().find((it) => it.value === value)?.title ?? id;
+                      void assignActiveIssue(id, aType, title);
+                    }}
+                    offset={4}
+                    popupStyle={popupStyle()}
+                    itemStyle={itemStyle()}
+                    trigger={renderPillTrigger(
+                      resolveActorName(
+                        issue().space_id || activeSpaceId(),
+                        issue().assignee_type ?? "member",
+                        issue().assignee_id,
+                        issue().assignee_name,
+                      ),
+                    )}
+                  />
                   <Select
                     testID="team-issue-status-select"
                     items={STATUS_ITEMS}
@@ -138,6 +184,36 @@ export function IssueDetailPane() {
                     itemStyle={itemStyle()}
                     trigger={renderPillTrigger(issue().priority)}
                   />
+                  <Button
+                    testID="team-issue-pin-btn"
+                    onPress={() =>
+                      togglePinTeamItem({
+                        id: issue().id,
+                        identifier: issue().identifier,
+                        title: issue().title,
+                      })
+                    }
+                    style={{
+                      height: 26,
+                      width: 26,
+                      borderRadius: 6,
+                      borderWidth: 1,
+                      borderColor: tokens().borderDefault,
+                      backgroundColor: tokens().surfaceCard,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Icon
+                      name="pin"
+                      size={12}
+                      color={
+                        pinnedTeamItems().some((p) => p.id === issue().id)
+                          ? tokens().warning
+                          : tokens().textTertiary
+                      }
+                    />
+                  </Button>
                 </View>
               </View>
               <Text style={{ fontSize: 18, fontWeight: "700", color: tokens().textPrimary }}>

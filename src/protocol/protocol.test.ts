@@ -13,6 +13,12 @@ import {
   sshScratchWorkspaceName,
 } from "./awbProfile";
 import { liveSessionNeedsModelRebuild, normalizeSessionModelId } from "./sessionModelStale";
+import {
+  assertRequiredAgentEngine,
+  isSavepointSupportedForWorkdir,
+  isWorktreeSupportedForWorkdir,
+  validateAutomationConfig,
+} from "./capabilityGates";
 
 test("awbProfile handles awb:// and ssh:// projects identically to desktop rules", () => {
   expect(parseSshProjectWorkingDir("ssh://dev-227/srv/app")).toEqual({
@@ -121,4 +127,40 @@ test("spaceCatalog resolves ADR-0030 actor display names by ID over stale snapsh
   expect(resolveActorName("sp-test", "employee", "deleted-emp", "Deleted Bot")).toBe(
     "Deleted Bot",
   );
+});
+
+test("capabilityGates enforce dual-scheme ssh:// vs awb:// rules and dual-engine validation", () => {
+  expect(isWorktreeSupportedForWorkdir("awb://beatrice-client-nsh").supported).toBe(true);
+  expect(isWorktreeSupportedForWorkdir("awb://default").supported).toBe(false);
+  expect(isWorktreeSupportedForWorkdir("ssh://dev-227/srv/app").supported).toBe(false);
+
+  expect(isSavepointSupportedForWorkdir("awb://beatrice-client-nsh").supported).toBe(true);
+  expect(isSavepointSupportedForWorkdir("ssh://dev-227/srv/app").supported).toBe(false);
+
+  expect(assertRequiredAgentEngine("claude-code")).toEqual({ ok: true, engine: "claude-code" });
+  expect(assertRequiredAgentEngine("codex")).toEqual({ ok: true, engine: "codex" });
+  expect(assertRequiredAgentEngine("pi").ok).toBe(false);
+  expect(assertRequiredAgentEngine("").ok).toBe(false);
+
+  expect(
+    validateAutomationConfig({
+      name: "ssh script check",
+      workspaceUri: "ssh://dev-227/srv/app",
+      engine: "claude-code",
+      mode: "script",
+      cron: "0 * * * *",
+      prompt: "echo hi",
+    }).ok,
+  ).toBe(false);
+
+  expect(
+    validateAutomationConfig({
+      name: "ssh agent check",
+      workspaceUri: "ssh://dev-227/srv/app",
+      engine: "codex",
+      mode: "agent",
+      cron: "0 * * * *",
+      prompt: "check logs",
+    }),
+  ).toEqual({ ok: true, engine: "codex" });
 });

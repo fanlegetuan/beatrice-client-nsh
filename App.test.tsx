@@ -288,7 +288,19 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   expect(app.shows("id:solo-ws-ws-new-nsh")).toBe(true);
   await app.press("id:solo-ws-ws-beatrice");
 
-  // 4. IME composition indicator + Solo streaming message
+  // 4. Solo Goal Banner + Worktree Toggle + Slash Palette + IME composition + Streaming
+  await app.press("id:solo-goal-btn");
+  await app.type("id:solo-goal-input", "验证 M3 目标卡与快照链路");
+  await app.press("id:solo-goal-save-btn");
+  await app.waitFor("id:solo-goal-banner");
+
+  await app.press("id:composer-slash-btn");
+  expect(app.shows("id:composer-slash-palette")).toBe(true);
+  await app.press("id:composer-slash-item-plan");
+  await app.clear("id:solo-composer-input");
+
+  await app.press("id:composer-worktree-toggle");
+
   await app.compose("id:solo-composer-input", "nihao");
   expect(app.shows("id:solo-ime-indicator")).toBe(true);
   await app.compose("id:solo-composer-input", "");
@@ -301,13 +313,44 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
     timeout: 5000,
   });
 
-  // 5. Right sidebar: Diff staged/unstaged, Files nested navigation, and WebView modal guard
+  // 4b. Automations & Plugins/Skills Views (including SSH script-mode gate)
+  await app.press("id:solo-nav-automations");
+  await app.waitFor("id:solo-automations-view");
+  await app.press("id:auto-new-mode-script");
+  await app.type("id:auto-new-name", "SSH Gate Test");
+  await app.type("id:auto-new-prompt", "ls -la");
+  await app.press("id:auto-new-ws");
+  await app.press("text:ssh://dev-227/srv/beatrice (ssh)");
+  await app.press("id:auto-new-submit");
+  expect(app.shows("id:auto-form-error")).toBe(true);
+
+  await app.press("id:solo-nav-plugins");
+  await app.waitFor("id:solo-plugins-view");
+  await app.press("id:plugins-tab-codex");
+  expect(app.texts().join("\n")).toContain("codex-refactor-kit");
+  await app.press("id:plugins-tab-skills");
+  await app.type("id:skill-new-name", "nsh-custom-skill");
+  await app.type("id:skill-new-content", "# NSH Custom Skill\nVerify dual-engine parity.");
+  await app.press("id:skill-new-submit");
+  expect(app.shows("id:skill-card-nsh-custom-skill")).toBe(true);
+  await app.press("id:solo-session-sess-demo-1");
+
+  // 5. Right sidebar: Diff, Savepoints capture/preview/restore, Files mkdir, and WebView modal guard
   await app.press("id:rsb-tab-diff");
   expect(app.shows("id:right-sidebar-diff")).toBe(true);
   await app.press("id:rsb-diff-staged-btn");
   expect(app.shows("id:right-sidebar-diff")).toBe(true);
 
+  await app.press("id:rsb-tab-savepoints");
+  await app.waitFor("id:right-sidebar-savepoints");
+  await app.type("id:savepoint-label-input", "M3 Before Refactor");
+  await app.press("id:savepoint-capture-btn");
+  expect(app.texts().join("\n")).toContain("M3 Before Refactor");
+
   await app.press("id:rsb-tab-files");
+  await app.type("id:rsb-files-mkdir-input", "tmp-nsh-dir");
+  await app.press("id:rsb-files-mkdir-btn");
+  expect(app.shows("id:rsb-file-tmp-nsh-dir")).toBe(true);
   await app.press("id:rsb-file-src");
   await app.waitFor("id:rsb-files-up-btn");
   expect(app.shows("id:rsb-file-protocol")).toBe(true);
@@ -317,7 +360,7 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:rsb-tab-webview");
   expect(app.shows("id:right-sidebar-webview")).toBe(true);
 
-  // 6. Settings Dialog: WebView hides, AWB tabs (providers / remote-control / usage / language), NO Cindy-hidden tabs
+  // 6. Full-page Settings + Search + AWB-visible tabs, NO Cindy-hidden tabs
   await app.press("id:open-settings-btn");
   await app.waitFor("id:settings-dialog");
   expect(app.shows("id:webview-modal-hidden-notice")).toBe(true);
@@ -326,6 +369,21 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   expect(app.shows("id:settings-tab-voice-input")).toBe(false);
   expect(app.shows("id:settings-tab-billing")).toBe(false);
 
+  await app.press("id:settings-tab-general");
+  expect(app.shows("id:settings-general-panel")).toBe(true);
+  await app.press("id:settings-tab-personalization");
+  expect(app.shows("id:settings-personalization-panel")).toBe(true);
+  await app.press("id:settings-tab-shortcuts");
+  expect(app.shows("id:settings-shortcuts-panel")).toBe(true);
+  await app.press("id:settings-tab-builtin-tools");
+  expect(app.shows("id:settings-builtin-tools-panel")).toBe(true);
+  await app.press("id:settings-tab-about");
+  expect(app.shows("id:settings-about-panel")).toBe(true);
+
+  await app.type("id:settings-search-input", "ssh");
+  expect(app.shows("id:settings-tab-remote-control")).toBe(true);
+  await app.clear("id:settings-search-input");
+
   await app.press("id:settings-tab-providers");
   expect(app.shows("id:settings-providers-panel")).toBe(true);
   expect(app.texts().join("\n")).toContain("GPT-5.4 (Codex)");
@@ -333,6 +391,8 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:settings-tab-remote-control");
   expect(app.shows("id:settings-ssh-panel")).toBe(true);
   expect(app.texts().join("\n")).toContain("dev-227");
+  await app.press("id:ssh-test-dev-227");
+  await app.waitFor("id:ssh-test-result");
 
   await app.press("id:settings-tab-usage");
   await app.waitFor("id:settings-usage-panel");
@@ -352,12 +412,14 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:settings-close-btn");
   expect(app.shows("id:right-sidebar-webview")).toBe(true);
 
-  // 7. Full Team M2 Parity: Inbox, Multi-view Issues, RichEditor @mention + /done, 1:1 Chat & Directory routes
+  // 7. Full Team M2/M3 Parity: Inbox, Pin, Multi-view Issues, RichEditor, Goals/Projects/Autopilots/Usage CRUD
   await app.press("id:mode-switch-team");
   await app.waitFor("id:team-workspace");
   await app.press("id:team-inbox-item-iss-102");
   expect(app.texts().join("\n")).toContain("BEA-102");
   await app.press("id:team-inbox-item-iss-101");
+  await app.press("id:team-issue-pin-btn");
+  expect(app.shows("id:team-pin-nav-iss-101")).toBe(true);
 
   await app.press("id:team-comment-seed-btn");
   await app.press("id:team-comment-submit-btn");
@@ -385,14 +447,27 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
 
   await app.press("id:team-nav-goals");
   await app.waitFor("id:team-goals-list");
+  await app.type("id:team-new-goal-title", "Milestone 3 验收闭环");
+  await app.press("id:team-new-goal-submit");
+  expect(app.texts().join("\n")).toContain("Milestone 3 验收闭环");
   await app.press("id:team-goal-toggle-goal-1");
 
   await app.press("id:team-nav-projects");
   await app.waitFor("id:team-projects-list");
+  await app.type("id:team-new-project-name", "NSH Native Packaging");
+  await app.press("id:team-new-project-submit");
+  expect(app.texts().join("\n")).toContain("NSH Native Packaging");
 
   await app.press("id:team-nav-autopilots");
   await app.waitFor("id:team-autopilots-list");
+  await app.type("id:team-new-autopilot-name", "Nightly NSH Check");
+  await app.press("id:team-new-autopilot-submit");
+  expect(app.texts().join("\n")).toContain("Nightly NSH Check");
   await app.press("id:autopilot-switch-ap-1");
+
+  await app.press("id:team-nav-usage");
+  await app.waitFor("id:team-usage-panel");
+  expect(app.texts().join("\n")).toContain("Amadeus (数字员工)");
 
   await app.press("id:team-nav-squads");
   await app.waitFor("id:team-squads-list");

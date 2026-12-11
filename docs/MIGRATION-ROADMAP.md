@@ -7,7 +7,7 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
 
 ---
 
-## Milestone 1: Real Protocol Core, Dual-Engine Solo & AWB Foundation *(Active)*
+## Milestone 1: Real Protocol Core, Dual-Engine Solo & AWB Foundation *(Completed)*
 
 - **Protocol Helpers (`src/protocol/`)**:
   - `awbProfile.ts`: `awb://` vs `ssh://` parsing, scratch workspace slugging (`ssh-<slug>`), attachment workdir resolution, `isAwbBackedSession`, and resume ID normalization (`claudeResumeSessionId`).
@@ -25,24 +25,24 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
   - 1s coalesced refresh on `display:changed` SSE + real `session:revoked`, `issue:*`, `comment:*`, `inbox:*` routing.
 - **UI Shell, Solo, Right Sidebar & AWB Settings**:
   - `46px` shell chrome with ModeSwitcher (Solo + joined Team spaces) and quota badge.
-  - Solo sidebar (`260px`) with pinned sessions, workspace creation/SSH project entry, collapsible Thinking cards, Server model picker bucketed by engine, permission modes, and single/session approval buttons.
-  - Right Sidebar real data: Terminal (`/term` & `/ssh-term`), Review Diff (`review_evidence` staged/unstaged tabs), real interactive Files tree (`fs_list`/`ssh_fs_list` + `fs_read`/`ssh_fs_read`), WebView with `hasOpenModal()` hiding guard.
-  - Settings strictly obeying `AWB-隐藏清单.md`: `appearance`, `providers` (read-only Server Model Catalog), `remote-control` (Server SSH Hosts CRUD), `usage`, `language` (`zh-CN` / `en-US`), `account`.
+  - Solo sidebar (`260px`) with pinned/archived sessions, workspace creation/SSH project entry, Lucide SVG vector icon suite (`src/components/Icon.tsx`), collapsible Thinking cards, floating Composer (`/` & `@` palettes, attachments, `[branch | worktree]` toggle, Server model picker bucketed by engine, permission modes, effort & fast toggle), and single/session approval buttons.
+  - Right Sidebar 5 real tabs: Terminal (`/term` & `/ssh-term`), Review Diff (`review_evidence` staged/unstaged tabs), real interactive Files tree (`fs_list`/`ssh_fs_list` + `fs_read`/`ssh_fs_read` + upload/mkdir/extract), Savepoints (`savepoint_*` for `awb://`), and WebView with `hasOpenModal()` hiding guard.
+  - Full-page 2-column Settings with live search and 11 tabs strictly obeying `AWB-隐藏清单.md`: `general`, `appearance` (`BrandLockup` + 11 synced themes + static/video wallpapers + custom JSON), `personalization`, `providers` (read-only Server Model Catalog + subagent model), `usage` (subscription windows), `shortcuts` (global `keymap.bind`), `remote-control` (Server SSH Hosts CRUD + test), `builtin-tools`, `language` (`zh-CN` / `en-US`), `account`, `about`.
 
 ---
 
-## Milestone 2: Full Team Mode Parity
+## Milestone 2: Full Team Mode Parity *(Completed)*
 
-- Multi-view Issue workspace (`board`, `list`, `table`, `swimlanes`) with status/priority/label/assignee filters & inline edits.
-- Full Issue Detail: properties editor, sub-issues tree, workflow handoffs, timeline filter, quick actions, runs & wakeups panels.
+- Multi-view Issue workspace (`board`, `list`, `table`, `swimlanes`) with status/priority/label/assignee filters, inline edits, pinned sidebar items, and quick New Issue creator.
+- Full Issue Detail: properties editor (assignee/status/priority/pin), sub-issues tree, workflow handoffs, timeline filter, quick actions, runs & wakeups panels, and Inbox All/Unread filter + archive.
 - Rich `CommentEditor` extensions (`@` member/employee/squad/issue mentions, `/` skill & quick-action palette, inline attachment uploads via `/team/v1/spaces/{id}/blobs`).
-- Dedicated Team pages: **Goals** (`goals`, goal ledger & acceptance checks), **Projects** (members, workflow, files — keeping SVN hidden per ADR-0039), **Digital Employees** (roster, skills, workspace, channels), **Squads**, **Skills** library, and **1:1 Employee Chat** (`/team/v1/chats/{id}/events` replay).
+- Dedicated Team pages: **Goals** (`goals`, goal creation/progress, goal ledger & acceptance checks), **Projects** (creation, members, workflow, files — keeping SVN hidden per ADR-0039), **Autopilots** (create/trigger), **Digital Employees** (roster, skills, workspace, channels), **Squads**, **Skills** library, **Usage** overview, and **1:1 Employee Chat** (`/team/v1/chats/{id}/events` replay).
 
 ---
 
-## Milestone 3: Advanced Solo Capabilities & Windows Native Release
+## Milestone 3: Advanced Solo Capabilities & Windows Native Release *(Web/Core Completed; Windows Native Packaging Pending Windows Host)*
 
 - Local file/folder zip upload to `awb://` workspaces (`POST /fs/upload`, `fs_extract_archive`) and download streaming (`GET /fs/download`).
-- Git Worktree management (`worktree_*` for `awb://`, gated off for `ssh://`) & Savepoints / Turn Rewind (`savepoint_*`, `query/rewindFiles`).
-- Skills & Claude Plugin Manager (`skill_*`, `plugin_*` per `AwbClaudePluginPage` rules) + Script/Agent Autopilots.
-- Windows native CI artifacts (`nsh package --target windows`) and full sign-off on `docs/WINDOWS-VERIFY-CHECKLIST.md` (Microsoft Pinyin/Sogou IME, WebView2 z-order, `.mp4` wallpapers, live Server `/cc-mgr`, `/codex-app-server`, `/term`, `/ssh-term`, and cold-start/memory benchmarks).
+- Git Worktree management (`worktree_*` for `awb://`, explicitly gated off for `ssh://`) & Savepoints / Turn Rewind (`savepoint_*`, `query/rewindFiles`).
+- Skills & Engine-Scoped Plugin Manager (`skill_*`, `plugin_*` for `claude-code` & `codex` per `AwbClaudePluginPage` rules, zero internal market) + Script/Agent Autopilots (`ssh://` gated for script mode).
+- Windows native CI artifacts (`nsh package --target windows`) and full sign-off on `docs/WINDOWS-VERIFY-CHECKLIST.md` (Microsoft Pinyin/Sogou IME, WebView2 z-order, `.mp4` wallpapers, live Server `/cc-mgr`, `/codex-app-server`, `/term`, `/ssh-term`, and cold-start/memory benchmarks) remain pending on the Windows host.

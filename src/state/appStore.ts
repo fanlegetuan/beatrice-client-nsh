@@ -17,12 +17,19 @@ import {
   setSpaceCatalog,
 } from "../team/spaceCatalog";
 import {
+  createGoalAction,
   createIssueAction,
+  createProjectAction,
+  createAutopilotAction,
+  createSquadAction,
+  createTeamSkillAction,
   loadRealTeamDomain,
   patchIssueAction,
+  runAutopilotAction,
   seedDemoTeamDomain,
   selectOrStartEmployeeChat,
   sendChatMessageAction,
+  spaceIssues,
   toggleAutopilotAction,
   triggerGoalActionInStore,
 } from "./teamStore";
@@ -74,6 +81,22 @@ import {
   removeSshHost,
   setNodeSessionEngine,
 } from "../transport/nodeClient";
+import { testSshHost } from "../transport/nodeM3Client";
+import {
+  attachLocalFilesAction,
+  captureSavepointAction,
+  composerAttachments,
+  createManagedWorktreeForSession,
+  loadPersonalPrefsFromStorage,
+  previewSavepointAction,
+  refreshM3RealState,
+  refreshWorktreeForWorkspace,
+  restoreSavepointAction,
+  seedDemoM3State,
+  showArchivedSessions,
+  soloView,
+  worktreeEnabled,
+} from "./m3Store";
 import {
   fetchPersonalUsageHistory,
   fetchSpaceCatalog,
@@ -113,12 +136,17 @@ const STORAGE_CREDS_KEY = "beatrice.awb.credentials";
 const STORAGE_CP_URL_KEY = "beatrice.awb.cpUrl";
 
 export type SettingsTabId =
+  | "general"
   | "appearance"
+  | "personalization"
   | "providers"
-  | "remote-control"
   | "usage"
+  | "shortcuts"
+  | "remote-control"
+  | "builtin-tools"
   | "language"
-  | "account";
+  | "account"
+  | "about";
 
 let nativeStore: BeatriceStore | null = null;
 function getNativeStore(): BeatriceStore | null {
@@ -315,6 +343,7 @@ export function bootstrapApp(): void {
   if (savedLocale === "zh-CN" || savedLocale === "en-US") {
     setAppLocale(savedLocale);
   }
+  loadPersonalPrefsFromStorage();
 
   void hydrateAsyncPreferences();
 }
@@ -385,7 +414,7 @@ function handleAuthExpired(reason: AwbSignedOutReason): void {
   void Storage.removeItem(STORAGE_CREDS_KEY).catch(() => undefined);
 }
 
-async function refreshCurrentCredentials(): Promise<AwbSessionCredentials> {
+export async function refreshCurrentCredentials(): Promise<AwbSessionCredentials> {
   const cur = credentials();
   if (!cur) {
     throw new ControlPlaneError("Not signed in", "not_signed_in", 401);
@@ -512,6 +541,7 @@ export function enterDemoMode(): void {
   activeIssueId.set(DEMO_TEAM_INBOX[0].issue_id);
   sseState.set("demo");
   teamError.set(null);
+  seedDemoM3State();
 }
 
 async function loadSpaceDictionary(creds: AwbSessionCredentials, spaceId: string): Promise<void> {
@@ -569,6 +599,7 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
 
     void navigateFilesDir("");
     void refreshReviewEvidence();
+    void refreshM3RealState(creds, activeList[0].rootUri, refreshCurrentCredentials);
   } catch (err) {
     teamError.set(err instanceof Error ? err.message : String(err));
   }
@@ -666,9 +697,10 @@ export async function signOut(): Promise<void> {
 }
 
 export function selectWorkspace(id: string): void {
+  soloView.set("chat");
   activeWorkspaceId.set(id);
   collapsedWorkspaceIds.update((prev) => (prev[id] ? { ...prev, [id]: false } : prev));
-  const matching = sessions().find((s) => s.workspaceId === id);
+  const matching = sessions().find((s) => s.workspaceId === id && !s.archived);
   if (matching) {
     activeSessionId.set(matching.id);
   } else {
@@ -676,11 +708,13 @@ export function selectWorkspace(id: string): void {
   }
   void navigateFilesDir("");
   void refreshReviewEvidence();
+  void refreshActiveWorktreeInfo();
 }
 
 export function selectSoloSession(sessionId: string): void {
   const target = sessions().find((s) => s.id === sessionId);
   if (!target) return;
+  soloView.set("chat");
   const changedWorkspace = target.workspaceId !== activeWorkspaceId();
   activeSessionId.set(target.id);
   if (changedWorkspace) {
@@ -690,13 +724,16 @@ export function selectSoloSession(sessionId: string): void {
     );
     void navigateFilesDir("");
     void refreshReviewEvidence();
+    void refreshActiveWorktreeInfo();
   }
 }
 
 export function sessionsForWorkspace(workspaceId: string): SoloSessionItem[] {
   const q = sidebarSearchQuery().trim().toLowerCase();
+  const includeArchived = showArchivedSessions();
   return sessions()
     .filter((s) => s.workspaceId === workspaceId)
+    .filter((s) => includeArchived || !s.archived)
     .filter((s) => !q || s.title.toLowerCase().includes(q) || s.model.toLowerCase().includes(q))
     .sort((a, b) => {
       if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
@@ -706,13 +743,15 @@ export function sessionsForWorkspace(workspaceId: string): SoloSessionItem[] {
 
 export function pinnedSessionsList(): SoloSessionItem[] {
   const q = sidebarSearchQuery().trim().toLowerCase();
+  const includeArchived = showArchivedSessions();
   return sessions()
-    .filter((s) => s.pinned)
+    .filter((s) => s.pinned && (includeArchived || !s.archived))
     .filter((s) => !q || s.title.toLowerCase().includes(q))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export function createSoloSessionInWorkspace(workspaceId: string): void {
+  soloView.set("chat");
   activeWorkspaceId.set(workspaceId);
   collapsedWorkspaceIds.update((prev) =>
     prev[workspaceId] ? { ...prev, [workspaceId]: false } : prev,
@@ -757,6 +796,7 @@ export function addSshProject(host: string, dir: string): void {
 }
 
 export function createSoloSession(workspaceId?: string): void {
+  soloView.set("chat");
   const wsId = workspaceId ?? activeWorkspace()?.id ?? "ws-beatrice";
   const defaultModel = capabilitiesByEngine()["claude-code"]?.defaultModel || "claude-sonnet-4-6";
   const next: SoloSessionItem = {
@@ -778,6 +818,119 @@ export function togglePinSession(sessionId: string): void {
   sessions.set(
     sessions().map((s) => (s.id === sessionId ? { ...s, pinned: !s.pinned } : s)),
   );
+}
+
+export function archiveSoloSession(sessionId: string, archived = true): void {
+  sessions.set(
+    sessions().map((s) => (s.id === sessionId ? { ...s, archived, updatedAt: Date.now() } : s)),
+  );
+  if (archived && activeSessionId() === sessionId) {
+    const next = sessions().find((s) => s.id !== sessionId && !s.archived);
+    if (next) activeSessionId.set(next.id);
+  }
+}
+
+export function deleteSoloSession(sessionId: string): void {
+  sessions.set(sessions().filter((s) => s.id !== sessionId));
+  if (activeSessionId() === sessionId) {
+    const next = sessions().find((s) => !s.archived);
+    if (next) activeSessionId.set(next.id);
+    else createSoloSession(activeWorkspaceId() || "ws-beatrice");
+  }
+}
+
+export function setSessionGoal(
+  sessionId: string,
+  objective: string | null,
+  status: "active" | "achieved" | "paused" = "active",
+): void {
+  sessions.set(
+    sessions().map((s) =>
+      s.id === sessionId
+        ? {
+            ...s,
+            goal: objective && objective.trim() ? { objective: objective.trim(), status, updatedAt: Date.now() } : null,
+          }
+        : s,
+    ),
+  );
+}
+
+export function setSessionEffort(effort: string): void {
+  const sess = activeSession();
+  if (!sess) return;
+  sessions.set(sessions().map((s) => (s.id === sess.id ? { ...s, effort } : s)));
+}
+
+export function toggleSessionFastMode(): void {
+  const sess = activeSession();
+  if (!sess) return;
+  sessions.set(sessions().map((s) => (s.id === sess.id ? { ...s, fastMode: !s.fastMode } : s)));
+}
+
+export async function attachFilesToComposer(): Promise<void> {
+  const ws = activeWorkspace();
+  if (!ws) return;
+  await attachLocalFilesAction(connectionMode(), credentials(), ws.rootUri, refreshCurrentCredentials);
+}
+
+export async function refreshActiveWorktreeInfo(): Promise<void> {
+  const ws = activeWorkspace();
+  if (!ws) return;
+  await refreshWorktreeForWorkspace(connectionMode(), credentials(), ws.rootUri, refreshCurrentCredentials);
+}
+
+export async function captureActiveSavepoint(label: string): Promise<void> {
+  const ws = activeWorkspace();
+  const sess = activeSession();
+  if (!ws || !sess) return;
+  await captureSavepointAction(connectionMode(), credentials(), ws.rootUri, sess.id, label, refreshCurrentCredentials);
+}
+
+export async function previewActiveSavepoint(commit: string): Promise<void> {
+  const ws = activeWorkspace();
+  if (!ws) return;
+  await previewSavepointAction(connectionMode(), credentials(), ws.rootUri, commit, refreshCurrentCredentials);
+}
+
+export async function restoreActiveSavepoint(commit: string): Promise<void> {
+  const ws = activeWorkspace();
+  const sess = activeSession();
+  if (!ws || !sess) return;
+  await restoreSavepointAction(connectionMode(), credentials(), ws.rootUri, sess.id, commit, refreshCurrentCredentials);
+}
+
+export async function testSshHostConnection(hostId: string): Promise<{ ok: boolean; message: string }> {
+  if (connectionMode() === "demo" || !credentials()) {
+    return { ok: true, message: `SSH 主机 ${hostId} 连通性验证通过（18ms）` };
+  }
+  try {
+    const res = await testSshHost(credentials()!, hostId, refreshCurrentCredentials);
+    return { ok: res.ok, message: res.message || (res.ok ? `连接成功 (${res.latencyMs ?? 0}ms)` : "连接失败") };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function runAutomationInSolo(auto: {
+  name: string;
+  workspaceUri: string;
+  engine: AgentEngine;
+  prompt: string;
+}): Promise<void> {
+  const targetWs = workspaces().find((w) => w.rootUri === auto.workspaceUri) ?? activeWorkspace();
+  const wsId = targetWs?.id ?? activeWorkspaceId();
+  createSoloSession(wsId);
+  const sess = activeSession();
+  if (sess) {
+    sessions.set(
+      sessions().map((s) =>
+        s.id === sess.id ? { ...s, title: auto.name, engine: auto.engine } : s,
+      ),
+    );
+  }
+  soloView.set("chat");
+  await sendSoloMessage(auto.prompt);
 }
 
 export function renameSession(sessionId: string, title: string): void {
@@ -942,17 +1095,45 @@ function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEv
 }
 
 export async function sendSoloMessage(overrideText?: string): Promise<void> {
-  const text = (overrideText ?? composerDraft()).trim();
-  const sess = activeSession();
+  const rawText = (overrideText ?? composerDraft()).trim();
+  let sess = activeSession();
   const ws = activeWorkspace();
-  if (!text || !sess || !ws || isStreaming()) return;
+  if (!rawText || !sess || !ws || isStreaming()) return;
+
+  const atts = composerAttachments();
+  const attPrefix = atts.length
+    ? `${atts.map((a) => `[附件: ${a.remotePath} (${a.size} B)]`).join(" ")}\n\n`
+    : "";
+  const outgoingText = `${attPrefix}${rawText}`;
+
+  if (worktreeEnabled() && !sess.worktreeBranch && ws.kind === "awb" && ws.rootUri !== "awb://default") {
+    try {
+      const wt = await createManagedWorktreeForSession(
+        connectionMode(),
+        credentials(),
+        ws.rootUri,
+        refreshCurrentCredentials,
+      );
+      sessions.set(
+        sessions().map((item) =>
+          item.id === sess!.id
+            ? { ...item, worktreeBranch: wt.branch, worktreePath: wt.rel }
+            : item,
+        ),
+      );
+      sess = activeSession()!;
+    } catch {
+      // Keep running in workspace root if worktree creation fails gracefully
+    }
+  }
 
   composerDraft.set("");
+  composerAttachments.set([]);
   appendMessage(sess.id, {
     id: `msg-u-${Date.now()}`,
     sessionId: sess.id,
     role: "user",
-    content: text,
+    content: outgoingText,
     createdAt: Date.now(),
   });
 
@@ -976,7 +1157,7 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
         session: sess,
         workspaceRootUri: ws.rootUri,
         catalogIds,
-        text,
+        text: outgoingText,
         refreshToken: refreshCurrentCredentials,
         onSessionBound: (patch) => {
           sessions.set(
@@ -1001,7 +1182,7 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   }
 
   // Demo mode: true character-slice streaming via timer into <TextView options={{ streaming: true }}>
-  const fullText = `${DEMO_STREAM_REPLY}\n\n> 你的输入：\`${text}\`（工作区 \`${ws.rootUri}\` · 引擎 \`${sess.engine}\` · 模型 \`${sess.model}\`）`;
+  const fullText = `${DEMO_STREAM_REPLY}\n\n> 你的输入：\`${outgoingText}\`（工作区 \`${ws.rootUri}\` · 引擎 \`${sess.engine}\` · 模型 \`${sess.model}\`）`;
   appendMessage(sess.id, {
     id: assistantId,
     sessionId: sess.id,
@@ -1340,4 +1521,106 @@ export async function sendActiveTeamChatMessage(chatId: string, content: string)
     content,
     refreshToken: refreshCurrentCredentials,
   });
+}
+
+export async function assignActiveIssue(
+  assigneeId: string,
+  assigneeType: "member" | "employee" | "squad",
+  assigneeName: string,
+): Promise<void> {
+  const issue = activeIssue();
+  if (!issue) return;
+  const updated = {
+    ...issue,
+    assignee_id: assigneeId,
+    assignee_type: assigneeType,
+    assignee_name: assigneeName,
+  };
+  issuesById.set({ ...issuesById(), [issue.id]: updated });
+  spaceIssues.set(
+    spaceIssues().map((it) =>
+      it.id === issue.id
+        ? { ...it, assignee_id: assigneeId, assignee_type: assigneeType, assignee_name: assigneeName }
+        : it,
+    ),
+  );
+  if (connectionMode() === "real" && credentials()) {
+    await teamRequest(
+      credentials()!,
+      "PATCH",
+      `/team/v1/issues/${encodeURIComponent(issue.id)}`,
+      { assignee_id: assigneeId, assignee_type: assigneeType },
+      refreshCurrentCredentials,
+    ).catch(() => undefined);
+  }
+}
+
+export async function createGoalInSpace(title: string, summary?: string): Promise<void> {
+  await createGoalAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    spaceId: activeSpaceId() || "space-eng",
+    title,
+    summary,
+    refreshToken: refreshCurrentCredentials,
+  });
+}
+
+export async function createProjectInSpace(name: string, summary?: string): Promise<void> {
+  await createProjectAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    spaceId: activeSpaceId() || "space-eng",
+    name,
+    summary,
+    refreshToken: refreshCurrentCredentials,
+  });
+}
+
+export async function createAutopilotInSpace(name: string, schedule: string, prompt?: string): Promise<void> {
+  await createAutopilotAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    spaceId: activeSpaceId() || "space-eng",
+    name,
+    schedule,
+    prompt,
+    refreshToken: refreshCurrentCredentials,
+  });
+}
+
+export async function triggerAutopilotInSpace(autopilotId: string): Promise<void> {
+  await runAutopilotAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    autopilotId,
+    refreshToken: refreshCurrentCredentials,
+  });
+}
+
+export async function createSquadInSpace(name: string, description?: string): Promise<void> {
+  await createSquadAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    spaceId: activeSpaceId() || "space-eng",
+    name,
+    description,
+    refreshToken: refreshCurrentCredentials,
+  });
+}
+
+export async function createSkillInSpace(name: string, description: string, content: string): Promise<void> {
+  await createTeamSkillAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    spaceId: activeSpaceId() || "space-eng",
+    name,
+    description,
+    content,
+    refreshToken: refreshCurrentCredentials,
+  });
+}
+
+export function archiveTeamInbox(inboxId: string): void {
+  teamInbox.set(teamInbox().filter((item) => item.id !== inboxId));
 }

@@ -1,8 +1,12 @@
 import type {
   AgentCapabilitiesSummary,
+  AwbPluginItem,
   AwbSessionCredentials,
+  AwbSkillItem,
   QuotaStatusInfo,
   ReviewEvidenceResult,
+  SavepointEntry,
+  SoloAutomationItem,
   SoloMessage,
   SoloSessionItem,
   SoloWorkspaceItem,
@@ -10,6 +14,7 @@ import type {
   TeamInboxEntry,
   TeamIssueDetail,
   TeamSpaceItem,
+  TeamUsageOverview,
   WorkspaceFsEntry,
 } from "./types";
 
@@ -501,5 +506,92 @@ export const DEMO_TEAM_CHAT_MESSAGES: Record<
       content: "你好！Milestone 2 团队协作模块已就绪，可以直接在这里与数字员工 1:1 对话。",
       created_at: "5 分钟前",
     },
+  ],
+};
+
+export const DEMO_PLUGINS_BY_ENGINE: Record<"claude-code" | "codex", AwbPluginItem[]> = {
+  "claude-code": [
+    {
+      name: "beatrice-code-review",
+      marketplace: "beatrice-local",
+      description: "自动按前端/架构规范检查 PR 与未提交 Diff。",
+      version: "1.2.0",
+      enabled: true,
+    },
+    {
+      name: "security-audit-kit",
+      marketplace: "beatrice-local",
+      description: "扫描凭证泄露、路径越界与权限矩阵漏洞。",
+      version: "0.9.4",
+      enabled: false,
+    },
+  ],
+  codex: [
+    {
+      name: "codex-refactor-kit",
+      marketplace: "beatrice-local",
+      description: "Codex App-Server 专用结构化重构与测试补全插件。",
+      version: "1.1.0",
+      enabled: true,
+    },
+  ],
+};
+
+export const DEMO_PERSONAL_SKILLS: AwbSkillItem[] = [
+  {
+    name: "rust-gpui-audit",
+    scope: "user",
+    description: "审计 GPUI Rust 扩展中的 UTF-8 解码、内存零拷贝与 wasm32 兼容性。",
+    content: "# rust-gpui-audit\n\n检查 `ext/beatrice-native/src/*.rs` 是否存在未受控 unwrap 与非 wasm32 API 调用。",
+    enabled: true,
+  },
+  {
+    name: "release-checklist",
+    scope: "user",
+    description: "Beatrice 客户端多平台发版前检查清单。",
+    content: "# release-checklist\n\n1. 全量 Rust/TSX 单测通过\n2. 验证三端安装包签名与变更记录",
+    enabled: true,
+  },
+];
+
+export const DEMO_SOLO_AUTOMATIONS: SoloAutomationItem[] = [
+  {
+    id: "auto-1",
+    name: "每日依赖与协议回归巡检",
+    workspaceUri: "awb://beatrice-client-nsh",
+    engine: "claude-code",
+    mode: "agent",
+    cron: "0 9 * * 1-5",
+    prompt: "检查 ext/beatrice-native 与 src/protocol 下协议单测是否全部通过并汇总改动摘要。",
+    enabled: true,
+    lastRunAt: "今天 09:00",
+  },
+];
+
+export const DEMO_SAVEPOINTS: Record<string, SavepointEntry[]> = {
+  "sess-demo-1": [
+    {
+      commit: "sp-9a4e12c",
+      kind: "manual",
+      label: "Phase 2 视觉重构前基线",
+      created_at: "10 分钟前",
+    },
+    {
+      commit: "sp-3f18b01",
+      kind: "turn",
+      label: "完成 NSH Mermaid 降级与主题同步",
+      created_at: "35 分钟前",
+    },
+  ],
+};
+
+export const DEMO_TEAM_USAGE_OVERVIEW: TeamUsageOverview = {
+  totalRuns: 48,
+  completedRuns: 45,
+  activeEmployees: 2,
+  avgDurationSec: 42,
+  employeeActivity: [
+    { employeeId: "emp-amadeus", employeeName: "Amadeus (数字员工)", runs: 31 },
+    { employeeId: "emp-codex", employeeName: "Codex Worker", runs: 17 },
   ],
 };
