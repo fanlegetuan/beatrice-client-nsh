@@ -404,3 +404,86 @@ export async function saveSubagentSettings(
 ): Promise<void> {
   await nodeRpc(creds, "subagent_settings_set", settings as Record<string, unknown>, refreshToken);
 }
+
+/** Sanitizes a user-supplied workspace or archive folder name into a valid AWB workspace slug. */
+export function sanitizeWorkspaceName(rawName: string): string {
+  const collapsed = rawName
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-zA-Z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[._-]+|[._-]+$/g, "")
+    .slice(0, 64);
+  return collapsed || "imported-workspace";
+}
+
+/** Allocates a collision-free workspace name against existing workspaces. */
+export function allocateUniqueWorkspaceName(
+  rawBaseName: string,
+  existingNames: ReadonlyArray<string>,
+): string {
+  const base = sanitizeWorkspaceName(rawBaseName);
+  const taken = new Set(existingNames.map((n) => n.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) {
+    return base;
+  }
+  let idx = 2;
+  while (taken.has(`${base}-${idx}`.toLowerCase())) {
+    idx += 1;
+  }
+  return `${base}-${idx}`;
+}
+
+export interface ImportedFilePayload {
+  name: string;
+  bytes: Uint8Array;
+  mimeType?: string;
+}
+
+/** Creates an AWB workspace, uploads selected files/archives, and extracts `.zip` archives into its root. */
+export async function importFilesIntoNewWorkspace(
+  creds: AwbSessionCredentials,
+  workspaceName: string,
+  files: ReadonlyArray<ImportedFilePayload>,
+  createWorkspaceFn: (name: string) => Promise<void>,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ workspace: string; uploadedCount: number; extractedCount: number }> {
+  const safeName = sanitizeWorkspaceName(workspaceName);
+  await createWorkspaceFn(safeName);
+  const rootUri = `awb://${safeName}`;
+  let uploadedCount = 0;
+  let extractedCount = 0;
+  for (const file of files) {
+    const uploaded = await uploadWorkspaceFile(
+      creds,
+      rootUri,
+      file.name,
+      file.bytes,
+      file.mimeType ?? "application/octet-stream",
+      refreshToken,
+    );
+    uploadedCount += 1;
+    if (file.name.toLowerCase().endsWith(".zip")) {
+      const res = await extractWorkspaceArchive(creds, rootUri, uploaded.remotePath, "", refreshToken);
+      extractedCount += Number(res.files_extracted ?? 0);
+    }
+  }
+  return { workspace: safeName, uploadedCount, extractedCount };
+}
+
+/** Uploads sanitized client runtime diagnostics logs to the Execution Node (`client_log_upload` RPC). */
+export async function uploadClientLogs(
+  creds: AwbSessionCredentials,
+  payload: {
+    meta: Record<string, string | number>;
+    logs: Array<Record<string, string>>;
+  },
+  refreshToken?: RefreshTokenFn,
+): Promise<{ uploadCode: string; records: number; day: string }> {
+  return nodeRpc<{ uploadCode: string; records: number; day: string }>(
+    creds,
+    "client_log_upload",
+    payload,
+    refreshToken,
+  );
+}

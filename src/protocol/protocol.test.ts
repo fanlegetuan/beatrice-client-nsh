@@ -19,6 +19,9 @@ import {
   isWorktreeSupportedForWorkdir,
   validateAutomationConfig,
 } from "./capabilityGates";
+import { findSessionMatches } from "../state/findInPageStore";
+import { sanitizeLogText } from "../state/diagnosticsStore";
+import { allocateUniqueWorkspaceName, sanitizeWorkspaceName } from "../transport/nodeM3Client";
 
 test("awbProfile handles awb:// and ssh:// projects identically to desktop rules", () => {
   expect(parseSshProjectWorkingDir("ssh://dev-227/srv/app")).toEqual({
@@ -163,4 +166,41 @@ test("capabilityGates enforce dual-scheme ssh:// vs awb:// rules and dual-engine
       prompt: "check logs",
     }),
   ).toEqual({ ok: true, engine: "codex" });
+});
+
+test("sanitizeWorkspaceName and allocateUniqueWorkspaceName enforce AWB slug rules", () => {
+  expect(sanitizeWorkspaceName(" My App Pack! (v2) ")).toBe("My-App-Pack-v2");
+  expect(sanitizeWorkspaceName("...")).toBe("imported-workspace");
+  expect(allocateUniqueWorkspaceName("demo app", ["other"])).toBe("demo-app");
+  expect(allocateUniqueWorkspaceName("demo app", ["demo-app", "DEMO-APP-2"])).toBe("demo-app-3");
+});
+
+test("findSessionMatches handles case sensitivity and ordering across messages", () => {
+  const sample = [
+    { id: "m1", text: "Hello Mermaid diagram" },
+    { id: "m2", text: "mermaid in lowercase and Mermaid again" },
+  ];
+  expect(findSessionMatches(sample, "", false)).toEqual([]);
+  const insensitive = findSessionMatches(sample, "Mermaid", false);
+  expect(insensitive.length).toBe(3);
+  expect(insensitive.map((m) => m.messageId)).toEqual(["m1", "m2", "m2"]);
+
+  const sensitive = findSessionMatches(sample, "Mermaid", true);
+  expect(sensitive.length).toBe(2);
+  expect(sensitive.map((m) => [m.messageId, m.start])).toEqual([
+    ["m1", 6],
+    ["m2", 25],
+  ]);
+});
+
+test("sanitizeLogText redacts Bearer tokens and credential key-value secrets", () => {
+  const raw =
+    'Authorization: Bearer secret-jwt.123_abc token=tok_99 password="my pass" api_key=sk_live_42';
+  const cleaned = sanitizeLogText(raw);
+  expect(cleaned).not.toContain("secret-jwt.123_abc");
+  expect(cleaned).not.toContain("tok_99");
+  expect(cleaned).not.toContain("my pass");
+  expect(cleaned).not.toContain("sk_live_42");
+  expect(cleaned).toContain("Bearer [REDACTED]");
+  expect(cleaned).toContain("password=[REDACTED]");
 });

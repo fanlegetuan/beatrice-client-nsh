@@ -287,7 +287,40 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.type("id:solo-new-ws-input", "ws-new-nsh");
   await app.press("id:solo-new-ws-btn");
   expect(app.shows("id:solo-ws-ws-new-nsh")).toBe(true);
+
+  // 3b. Workspace archive/files demo import
+  await app.press("id:solo-import-ws-btn");
+  await app.waitFor("id:solo-import-ws-name");
+  await app.type("id:solo-import-ws-name", "demo-import-ws");
+  await app.press("id:solo-import-ws-demo-btn");
+  await app.waitFor("id:solo-ws-demo-import-ws");
+
   await app.press("id:solo-ws-ws-beatrice");
+  await app.press("id:solo-session-sess-demo-1");
+
+  // 3c. Task Tags assign, create, and cross-project sidebar filter
+  expect(app.shows("id:solo-tag-filter-bar")).toBe(true);
+  expect(app.shows("id:solo-session-tags-sess-demo-1")).toBe(true);
+  await app.press("id:solo-tags-btn");
+  await app.waitFor("id:solo-tag-create-input");
+  await app.press("id:solo-tag-color-teal");
+  await app.type("id:solo-tag-create-input", "NSH-Release");
+  await app.press("id:solo-tag-create-btn");
+  expect(app.texts().join("\n")).toContain("NSH-Release");
+  await app.press("id:solo-tag-filter-tag-bug");
+  expect(app.shows("id:solo-session-sess-demo-1")).toBe(false);
+  await app.press("id:solo-tag-filter-clear");
+  expect(app.shows("id:solo-session-sess-demo-1")).toBe(true);
+
+  // 3d. Find-in-Page bar toggle, match counter, and close
+  await app.press("id:solo-find-btn");
+  await app.waitFor("id:solo-find-bar");
+  await app.type("id:find-in-page-input", "Mermaid");
+  await app.waitFor("id:find-in-page-count");
+  await app.press("id:find-next-btn");
+  await app.press("id:find-close-btn");
+  expect(app.shows("id:solo-find-bar")).toBe(false);
+  expect(app.shows("id:find-match-badge-msg-2")).toBe(false);
 
   // 4. Solo Goal Banner + Worktree Toggle + Slash Palette + IME composition + Streaming
   await app.press("id:solo-goal-btn");
@@ -517,9 +550,14 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:team-chat-send-btn");
   await app.waitUntil(() => app.texts().join("\n").includes("已收到指令"));
 
-  // 8. Logout
+  // 8. About Diagnostics + Logout
   await app.press("id:open-settings-btn");
   await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:settings-diagnostics-card");
+  await app.press("id:diagnostics-copy-btn");
+  await app.press("id:diagnostics-upload-btn");
+  await app.waitFor("id:diagnostics-upload-code");
   await app.press("id:settings-tab-account");
   await app.press("id:settings-logout-btn");
   await app.waitFor("id:login-view");

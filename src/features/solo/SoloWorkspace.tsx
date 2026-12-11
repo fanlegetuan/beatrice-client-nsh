@@ -25,12 +25,15 @@ import {
   togglePinSession,
 } from "../../state/appStore";
 import { soloView } from "../../state/m3Store";
+import { closeFindBar, findBarOpen, openFindBar } from "../../state/findInPageStore";
 import { activeTheme } from "../../theme/themeStore";
 import { AutomationsView } from "./AutomationsView";
 import { BeatriceComposer } from "./BeatriceComposer";
+import { FindInPageBar } from "./FindInPageBar";
 import { NewChatHomeView } from "./NewChatHomeView";
 import { PluginsSkillsView } from "./PluginsSkillsView";
 import { SoloMessageStream } from "./SoloMessageStream";
+import { TaskTagAssignPopover } from "./TaskTagComponents";
 
 /** Solo workspace main area routing Chat, Automations, and Plugins/Skills with Session Goal & Rename header controls. */
 export function SoloWorkspace() {
@@ -204,7 +207,7 @@ export function SoloWorkspace() {
                       alignItems: "center",
                       flexShrink: 1,
                       minWidth: 0,
-                      maxWidth: 220,
+                      maxWidth: 160,
                       gap: 5,
                     }}
                   >
@@ -257,6 +260,33 @@ export function SoloWorkspace() {
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
           <If when={soloView() === "chat"}>
+            <If when={activeSession()}>
+              {(cur) => <TaskTagAssignPopover sessionId={cur().id} />}
+            </If>
+
+            <Button
+              testID="solo-find-btn"
+              tooltip={beatriceTooltip(tr("tooltip.findInPage"))}
+              onPress={() => (findBarOpen() ? closeFindBar() : openFindBar())}
+              hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 7,
+                borderWidth: 1,
+                borderColor: findBarOpen() ? tokens().accentBg : "transparent",
+                backgroundColor: findBarOpen() ? tokens().sidebarItemActive : "transparent",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon
+                name="search"
+                size={14}
+                color={findBarOpen() ? tokens().accentBg : tokens().textSecondary}
+              />
+            </Button>
+
             <AppPopover
               testID="solo-goal-popover"
               open={editingGoal()}
@@ -517,6 +547,7 @@ export function SoloWorkspace() {
       <If when={soloView() === "chat"}>
         <If when={hasMessages()} else={<NewChatHomeView />}>
           <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+            <FindInPageBar />
             <SoloMessageStream />
             <View style={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: 18 }}>
               <BeatriceComposer variant="chat" />

@@ -1,4 +1,4 @@
-import { Image, Text, View, signal } from "nsh";
+import { Clipboard, Image, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { BRAND_ASSETS, BrandLockup } from "../../components/BrandLockup";
 import { Icon } from "../../components/Icon";
@@ -13,12 +13,21 @@ import {
   deleteSshHost,
   quotaStatus,
   refreshCurrentCredentials,
+  sessions,
   signOut,
   sshHosts,
   switchLocale,
   testSshHostConnection,
+  uploadDiagnosticsLogsAction,
   usageHistorySummary,
+  workspaces,
 } from "../../state/appStore";
+import {
+  buildDiagnosticsJson,
+  clientLogs,
+  lastUploadCode,
+  uploadDiagnosticsBusy,
+} from "../../state/diagnosticsStore";
 import {
   subagentModel,
   subscriptionWindowsByEngine,
@@ -30,6 +39,7 @@ const SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; desc: string }> = [
   { keys: "Ctrl/Cmd + B", desc: "折叠 / 展开左侧边栏" },
   { keys: "Ctrl/Cmd + J", desc: "折叠 / 展开右侧工作区面板" },
   { keys: "Ctrl/Cmd + ,", desc: "打开 / 关闭全局设置" },
+  { keys: "Ctrl/Cmd + F", desc: "页内查找当前会话消息" },
   { keys: "C (非输入状态)", desc: "在 Solo 模式新建空白会话" },
   { keys: "Escape", desc: "关闭当前设置视图或浮层" },
 ];
@@ -396,14 +406,122 @@ export function SettingsRemoteAndToolsPanels(props: {
       </If>
 
       <If when={props.tab === "about"}>
-        <View testID="settings-about-panel" style={props.cardStyle()}>
-          <BrandLockup size="sm" />
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
-            Beatrice NSH Client v0.1.0
-          </Text>
-          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-            基于 Native Shell (GPUI + TSX + Rust beatrice-native) 构建，完整兼容 AWB Control Plane 与 Execution Node。
-          </Text>
+        <View style={{ gap: 14 }}>
+          <View testID="settings-about-panel" style={props.cardStyle()}>
+            <BrandLockup size="sm" />
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              {`${tr("app.title")} NSH Client v0.1.0`}
+            </Text>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+              基于 Native Shell (GPUI + TSX + Rust beatrice-native) 构建，完整兼容 AWB Control Plane 与 Execution Node。
+            </Text>
+          </View>
+
+          <View testID="settings-diagnostics-card" style={props.cardStyle()}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              {tr("diagnostics.title")}
+            </Text>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+              {tr("diagnostics.desc").replace("{count}", String(clientLogs().length))}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <Button
+                testID="diagnostics-copy-btn"
+                onPress={() => {
+                  const json = buildDiagnosticsJson({
+                    app: tr("app.title"),
+                    mode: connectionMode(),
+                    locale: currentLocale(),
+                    workspaceCount: workspaces().length,
+                    sessionCount: sessions().length,
+                  });
+                  void Clipboard.writeText(json).catch(() => undefined);
+                  showToast({ id: "diag-copy", title: tr("toast.diagnosticsCopied"), tone: "success" });
+                }}
+                hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                style={{
+                  height: 32,
+                  paddingHorizontal: 12,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: tokens().borderSubtle,
+                  backgroundColor: tokens().surfaceCard,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Icon name="copy" size={13} color={tokens().textSecondary} />
+                <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textPrimary }}>
+                  {tr("diagnostics.copyBtn")}
+                </Text>
+              </Button>
+
+              <Button
+                testID="diagnostics-upload-btn"
+                disabled={uploadDiagnosticsBusy()}
+                onPress={() => {
+                  void uploadDiagnosticsLogsAction()
+                    .then((res) => {
+                      showToast({
+                        id: "diag-upload",
+                        title: `${tr("toast.diagnosticsUploaded")}: ${res.uploadCode}`,
+                        tone: "success",
+                      });
+                    })
+                    .catch((err) => {
+                      showToast({
+                        id: "diag-upload",
+                        title: err instanceof Error ? err.message : String(err),
+                        tone: "error",
+                      });
+                    });
+                }}
+                hoverStyle={{ opacity: 0.9 }}
+                style={{
+                  height: 32,
+                  paddingHorizontal: 12,
+                  borderRadius: 8,
+                  backgroundColor: tokens().accentBg,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Icon name="upload" size={13} color={tokens().accentFg} />
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                  {uploadDiagnosticsBusy() ? tr("diagnostics.uploading") : tr("diagnostics.uploadBtn")}
+                </Text>
+              </Button>
+            </View>
+
+            <If when={lastUploadCode()}>
+              {(code) => (
+                <View
+                  testID="diagnostics-upload-code"
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().borderSubtle,
+                    backgroundColor: tokens().surfaceCard,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                    {tr("diagnostics.codeLabel")}
+                  </Text>
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    {code()}
+                  </Text>
+                </View>
+              )}
+            </If>
+          </View>
         </View>
       </If>
     </View>

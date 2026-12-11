@@ -48,3 +48,9 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
 - Git Worktree management (`worktree_*` for `awb://`, explicitly gated off for `ssh://`) & Savepoints / Turn Rewind (`savepoint_*`, `query/rewindFiles`).
 - Skills & Engine-Scoped Plugin Manager (`skill_*`, `plugin_*` for `claude-code` & `codex` per `AwbClaudePluginPage` rules, zero internal market) + Script/Agent Autopilots (`ssh://` gated for script mode).
 - Windows native CI artifacts (`nsh package --target windows`) and full sign-off on `docs/WINDOWS-VERIFY-CHECKLIST.md` (Microsoft Pinyin/Sogou IME, WebView2 z-order, `.mp4` wallpapers, live Server `/cc-mgr`, `/codex-app-server`, `/term`, `/ssh-term`, and cold-start/memory benchmarks) remain pending on the Windows host.
+
+## Batch 2: Solo 桌面与 Web 功能对齐（已落地）
+- **Task Tags（任务标签与跨项目筛选）**: `src/state/taskTagsStore.ts`, `src/features/solo/TaskTagComponents.tsx`（12 色标签板、会话行彩点、弹窗管理/新建/删除、侧栏多标签交集筛选与清除）。
+- **Find-in-Page（页内查找）**: `src/state/findInPageStore.ts`, `src/features/solo/FindInPageBar.tsx`, `src/app/shortcuts.ts`（`Mod+F` / 顶栏触发、命中计数上下步进、`Aa` 区分大小写、消息命中角标高亮、`Escape` 关闭）。
+- **Workspace 压缩包 / 文件导入**: `src/transport/nodeM3Client.ts`（`sanitizeWorkspaceName`、`allocateUniqueWorkspaceName`、`importFilesIntoNewWorkspace`），侧栏导入浮窗支持多文件/`.zip` 选择与示例包一键导入。
+- **Diagnostics & Client Log Upload**: `src/state/diagnosticsStore.ts`, `uploadClientLogs` (`client_log_upload` RPC), 设置 -> 关于页支持 200 条脱敏运行日志 JSON 复制与上报获取 `uploadCode`。

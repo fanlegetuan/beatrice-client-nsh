@@ -82,7 +82,20 @@ import {
   removeSshHost,
   setNodeSessionEngine,
 } from "../transport/nodeClient";
-import { testSshHost } from "../transport/nodeM3Client";
+import {
+  allocateUniqueWorkspaceName,
+  importFilesIntoNewWorkspace,
+  testSshHost,
+  uploadClientLogs,
+  type ImportedFilePayload,
+} from "../transport/nodeM3Client";
+import {
+  clientLogs,
+  lastUploadCode,
+  recordClientLog,
+  uploadDiagnosticsBusy,
+} from "./diagnosticsStore";
+import { hydrateTaskTags } from "./taskTagsStore";
 import {
   attachLocalFilesAction,
   captureSavepointAction,
@@ -337,6 +350,8 @@ export function bootstrapApp(): void {
 
   initI18n();
   initThemeSystem();
+  void hydrateTaskTags();
+  recordClientLog("info", "bootstrap", "Application bootstrapped");
 
   const savedTheme = loadPreference("themeId");
   if (savedTheme && BUILTIN_THEMES.some((item) => item.id === savedTheme)) {
@@ -480,9 +495,12 @@ export async function signInReal(): Promise<boolean> {
     await Storage.setItem(STORAGE_CP_URL_KEY, normalizedCp);
     await Storage.setItem(STORAGE_CREDS_KEY, JSON.stringify(creds));
     await loadRealWorkspaceAndTeam(creds);
+    recordClientLog("info", "auth", `Signed in user=${username}`);
     return true;
   } catch (err) {
-    authError.set(err instanceof Error ? err.message : String(err));
+    const msg = err instanceof Error ? err.message : String(err);
+    recordClientLog("error", "auth", `Sign-in failed: ${msg}`);
+    authError.set(msg);
     return false;
   } finally {
     authBusy.set(false);
@@ -495,6 +513,7 @@ export function enterDemoMode(): void {
   signedOutReason.set(null);
   connectionMode.set("demo");
   credentials.set({ ...DEMO_CREDENTIALS });
+  recordClientLog("info", "auth", "Entered local interactive demo mode");
   capabilitiesByEngine.set({
     "claude-code": DEMO_CAPABILITIES["claude-code"],
     codex: DEMO_CAPABILITIES.codex,
@@ -802,6 +821,88 @@ export async function createWorkspace(name: string): Promise<void> {
   };
   workspaces.set([item, ...workspaces().filter((w) => w.id !== item.id)]);
   selectWorkspace(item.id);
+}
+
+/** Creates a uniquely named workspace from selected archive/files (extracting `.zip` on Execution Node). */
+export async function importWorkspaceFromFilesAction(
+  rawName: string,
+  files: ReadonlyArray<ImportedFilePayload>,
+): Promise<{ workspace: string; uploadedCount: number; extractedCount: number }> {
+  const existing = workspaces().map((w) => w.name);
+  const uniqueName = allocateUniqueWorkspaceName(rawName, existing);
+  const creds = credentials();
+
+  if (connectionMode() === "real" && creds) {
+    const res = await importFilesIntoNewWorkspace(
+      creds,
+      uniqueName,
+      files,
+      createWorkspace,
+      refreshCurrentCredentials,
+    );
+    createSoloSessionInWorkspace(res.workspace);
+    recordClientLog(
+      "info",
+      "workspace-import",
+      `Imported workspace=${res.workspace} files=${res.uploadedCount} extracted=${res.extractedCount}`,
+    );
+    return res;
+  }
+
+  await createWorkspace(uniqueName);
+  createSoloSessionInWorkspace(uniqueName);
+  const extractedCount = files.some((f) => f.name.toLowerCase().endsWith(".zip")) ? Math.max(files.length, 3) : files.length;
+  recordClientLog(
+    "info",
+    "workspace-import",
+    `Demo imported workspace=${uniqueName} files=${files.length}`,
+  );
+  return {
+    workspace: uniqueName,
+    uploadedCount: files.length,
+    extractedCount,
+  };
+}
+
+/** Uploads sanitized client diagnostics logs and returns the tracking code. */
+export async function uploadDiagnosticsLogsAction(): Promise<{
+  uploadCode: string;
+  records: number;
+  day: string;
+}> {
+  uploadDiagnosticsBusy.set(true);
+  try {
+    recordClientLog("info", "diagnostics", "Uploading sanitized diagnostics bundle");
+    const logs = clientLogs().map((entry) => ({
+      ts: entry.ts,
+      level: entry.level,
+      scope: entry.scope,
+      message: entry.message,
+    }));
+    const meta: Record<string, string | number> = {
+      app: "beatrice-nsh",
+      mode: connectionMode(),
+      locale: currentLocale(),
+      workspaceCount: workspaces().length,
+      sessionCount: sessions().length,
+    };
+    const creds = credentials();
+    if (connectionMode() === "real" && creds) {
+      const res = await uploadClientLogs(creds, { meta, logs }, refreshCurrentCredentials);
+      lastUploadCode.set(res.uploadCode);
+      return res;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const code = `DEMO-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    lastUploadCode.set(code);
+    return { uploadCode: code, records: logs.length, day };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    recordClientLog("error", "diagnostics", `Upload failed: ${msg}`);
+    throw err;
+  } finally {
+    uploadDiagnosticsBusy.set(false);
+  }
 }
 
 export function addSshProject(host: string, dir: string): void {

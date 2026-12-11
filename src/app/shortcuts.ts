@@ -7,6 +7,7 @@ import {
   settingsOpen,
 } from "../state/appStore";
 import { soloView } from "../state/m3Store";
+import { closeFindBar, findBarOpen, openFindBar } from "../state/findInPageStore";
 
 /** Registers global Beatrice desktop/web shortcuts using NSH keymap APIs. */
 export function registerAppShortcuts(): () => void {
@@ -28,7 +29,14 @@ export function registerAppShortcuts(): () => void {
   safeBind("mod+,", () => {
     settingsOpen.set(!settingsOpen());
   });
+  safeBind("mod+f", () => {
+    openFindBar();
+  });
   safeBind("escape", () => {
+    if (findBarOpen()) {
+      closeFindBar();
+      return;
+    }
     if (settingsOpen()) {
       settingsOpen.set(false);
     }

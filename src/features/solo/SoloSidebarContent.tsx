@@ -1,7 +1,7 @@
-import { Scroll, Text, View, signal } from "nsh";
+import { Picker, Scroll, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
-import { beatriceTooltip, requestConfirm, showToast } from "../../components/ui";
+import { AppPopover, beatriceTooltip, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeSession,
@@ -12,6 +12,7 @@ import {
   createSoloSessionInWorkspace,
   createWorkspace,
   deleteSoloSession,
+  importWorkspaceFromFilesAction,
   pinnedSessionsList,
   selectSoloSession,
   selectWorkspace,
@@ -22,13 +23,18 @@ import {
   workspaces,
 } from "../../state/appStore";
 import { showArchivedSessions, soloView } from "../../state/m3Store";
+import { sessionMatchesTagFilter } from "../../state/taskTagsStore";
 import { activeTheme } from "../../theme/themeStore";
 import type { SoloSessionItem } from "../../transport/types";
+import { TaskTagDots, TaskTagFilterBar } from "./TaskTagComponents";
 
 /** Beatrice Solo left sidebar matching SidebarTopNav + Pinned + collapsible Project tree. */
 export function SoloSidebarContent() {
   const tokens = () => activeTheme().tokens;
   const newWsDraft = signal("");
+  const importOpen = signal(false);
+  const importWsDraft = signal("");
+  const importBusy = signal(false);
 
   async function handleCreateWorkspace(): Promise<void> {
     const name = newWsDraft().trim();
@@ -36,6 +42,61 @@ export function SoloSidebarContent() {
     newWsDraft.set("");
     await createWorkspace(name);
     showToast({ title: `${tr("toast.workspaceCreated")}: ${name}`, tone: "success" });
+  }
+
+  async function handlePickWorkspaceFiles(): Promise<void> {
+    if (importBusy()) return;
+    const picked = await Picker.pickFiles({ multiple: true }).catch(() => []);
+    if (!picked.length) return;
+    importBusy.set(true);
+    try {
+      const files: Array<{ name: string; bytes: Uint8Array; mimeType?: string }> = [];
+      for (const item of picked) {
+        if (!item.file || item.status === "tooLarge") continue;
+        const buf = new Uint8Array(await item.file.arrayBuffer());
+        files.push({ name: item.name, bytes: buf, mimeType: item.file.type || undefined });
+      }
+      if (!files.length) return;
+      const firstBase = files[0].name.replace(/\.zip$/i, "");
+      const desired = importWsDraft().trim() || firstBase || "imported-workspace";
+      const res = await importWorkspaceFromFilesAction(desired, files);
+      importWsDraft.set("");
+      importOpen.set(false);
+      showToast({
+        id: "ws-imported",
+        title: `${tr("toast.workspaceImported")}: ${res.workspace}`,
+        tone: "success",
+      });
+    } catch (err) {
+      showToast({
+        id: "ws-imported",
+        title: err instanceof Error ? err.message : String(err),
+        tone: "error",
+      });
+    } finally {
+      importBusy.set(false);
+    }
+  }
+
+  async function handleDemoWorkspaceImport(): Promise<void> {
+    if (importBusy()) return;
+    importBusy.set(true);
+    try {
+      const desired = importWsDraft().trim() || "demo-archive-kit";
+      const sample = new TextEncoder().encode("PK\x05\x06demo-kit");
+      const res = await importWorkspaceFromFilesAction(desired, [
+        { name: `${desired}.zip`, bytes: sample, mimeType: "application/zip" },
+      ]);
+      importWsDraft.set("");
+      importOpen.set(false);
+      showToast({
+        id: "ws-imported",
+        title: `${tr("toast.workspaceImported")}: ${res.workspace}`,
+        tone: "success",
+      });
+    } finally {
+      importBusy.set(false);
+    }
   }
 
   async function handleConfirmDeleteSession(session: SoloSessionItem): Promise<void> {
@@ -100,6 +161,7 @@ export function SoloSidebarContent() {
           >
             {sess().archived ? `[归档] ${sess().title}` : sess().title}
           </Text>
+          <TaskTagDots sessionId={sess().id} />
           <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>
             {engineTag()}
           </Text>
@@ -246,6 +308,8 @@ export function SoloSidebarContent() {
           </View>
         </View>
 
+        <TaskTagFilterBar />
+
         <Button
           testID="solo-nav-automations"
           onPress={() => soloView.set("automations")}
@@ -323,12 +387,15 @@ export function SoloSidebarContent() {
         style={{ flex: 1, minHeight: 0 }}
         contentStyle={{ paddingHorizontal: 12, paddingBottom: 10, gap: 12 }}
       >
-        <If when={pinnedSessionsList().length > 0}>
+        <If when={pinnedSessionsList().filter((s) => sessionMatchesTagFilter(s.id)).length > 0}>
           <View style={{ gap: 3 }}>
             <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 8 }}>
               {tr("solo.pinned")}
             </Text>
-            <Each of={pinnedSessionsList()} key={(sess) => sess.id}>
+            <Each
+              of={pinnedSessionsList().filter((s) => sessionMatchesTagFilter(s.id))}
+              key={(sess) => sess.id}
+            >
               {(sess) => renderSessionRow(sess, false)}
             </Each>
           </View>
@@ -355,7 +422,8 @@ export function SoloSidebarContent() {
             {(ws) => {
               const isCollapsed = () => Boolean(collapsedWorkspaceIds()[ws().id]);
               const isWsActive = () => activeWorkspaceId() === ws().id;
-              const childSessions = () => sessionsForWorkspace(ws().id);
+              const childSessions = () =>
+                sessionsForWorkspace(ws().id).filter((s) => sessionMatchesTagFilter(s.id));
               return (
                 <View style={{ gap: 2 }}>
                   <View
@@ -492,6 +560,106 @@ export function SoloSidebarContent() {
             >
               <Icon name="plus" size={14} color={tokens().textPrimary} />
             </Button>
+
+            <AppPopover
+              testID="solo-import-ws-popover"
+              open={importOpen()}
+              onOpenChange={({ open: next }) => importOpen.set(next)}
+              placement="top"
+              align="start"
+              popupStyle={{ width: 236, padding: 12 }}
+              trigger={
+                <Button
+                  testID="solo-import-ws-btn"
+                  tooltip={beatriceTooltip(tr("tooltip.importWorkspace"))}
+                  hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().borderSubtle,
+                    backgroundColor: tokens().surfaceCard,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icon name="folder-up" size={13} color={tokens().textSecondary} />
+                </Button>
+              }
+            >
+              <View style={{ gap: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                  {tr("importWs.title")}
+                </Text>
+                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                  {tr("importWs.desc")}
+                </Text>
+                <Input
+                  testID="solo-import-ws-name"
+                  value={importWsDraft()}
+                  placeholder={tr("importWs.namePlaceholder")}
+                  onChange={({ value }) => importWsDraft.set(value)}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 6,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: tokens().chatInputBorder,
+                    backgroundColor: tokens().chatInputBg,
+                    fontSize: 11,
+                    color: tokens().textPrimary,
+                    placeholderColor: tokens().textTertiary,
+                    caretColor: tokens().accentBg,
+                  }}
+                />
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  <Button
+                    testID="solo-import-ws-pick-btn"
+                    onPress={() => {
+                      void handlePickWorkspaceFiles();
+                    }}
+                    disabled={importBusy()}
+                    hoverStyle={{ opacity: 0.9 }}
+                    style={{
+                      flex: 1,
+                      height: 28,
+                      borderRadius: 6,
+                      backgroundColor: tokens().accentBg,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      paddingHorizontal: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                      {tr("importWs.pickBtn")}
+                    </Text>
+                  </Button>
+                  <Button
+                    testID="solo-import-ws-demo-btn"
+                    onPress={() => {
+                      void handleDemoWorkspaceImport();
+                    }}
+                    disabled={importBusy()}
+                    hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                    style={{
+                      height: 28,
+                      borderRadius: 6,
+                      borderWidth: 1,
+                      borderColor: tokens().borderSubtle,
+                      backgroundColor: tokens().surfaceCard,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      paddingHorizontal: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      {tr("importWs.demoBtn")}
+                    </Text>
+                  </Button>
+                </View>
+              </View>
+            </AppPopover>
           </View>
         </View>
       </Scroll>

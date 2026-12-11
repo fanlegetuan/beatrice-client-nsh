@@ -11,11 +11,29 @@ import {
   toggleToolCall,
 } from "../../state/appStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import {
+  findBarOpen,
+  findCaseSensitive,
+  findMatchIndex,
+  findQuery,
+  findSessionMatches,
+} from "../../state/findInPageStore";
 
 /** Renders the centered Beatrice Solo conversation stream with right-aligned user bubbles and clean assistant prose. */
 export function SoloMessageStream() {
   const tokens = () => activeTheme().tokens;
   const dark = () => activeTheme().type === "dark";
+  const activeMatches = () =>
+    findBarOpen()
+      ? findSessionMatches(
+          activeMessages().map((m) => ({ id: m.id, text: m.content })),
+          findQuery(),
+          findCaseSensitive(),
+        )
+      : [];
+  const currentMatchMsgId = () => activeMatches()[findMatchIndex()]?.messageId ?? null;
+  const matchCountFor = (msgId: string) =>
+    activeMatches().filter((item) => item.messageId === msgId).length;
 
   function renderMermaidCustom(code: string) {
     try {
@@ -54,11 +72,30 @@ export function SoloMessageStream() {
     >
       <View style={{ width: "100%", maxWidth: 860, minWidth: 0, alignSelf: "center", gap: 20 }}>
         <Each of={activeMessages()} key={(msg) => msg.id}>
-          {(msg) => (
+          {(msg) => {
+            const msgMatches = () => matchCountFor(msg().id);
+            const isCurrentTarget = () => currentMatchMsgId() === msg().id && msgMatches() > 0;
+            return (
             <If
               when={msg().role === "user"}
               else={
-                <View testID="solo-msg-assistant" style={{ width: "100%", minWidth: 0, gap: 10 }}>
+                <View
+                  testID="solo-msg-assistant"
+                  style={{
+                    width: "100%",
+                    minWidth: 0,
+                    gap: 10,
+                    ...(msgMatches() > 0
+                      ? {
+                          padding: 10,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: isCurrentTarget() ? tokens().accentBg : tokens().borderDefault,
+                          backgroundColor: tokens().surfaceCard,
+                        }
+                      : {}),
+                  }}
+                >
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <View
                       style={{
@@ -78,6 +115,27 @@ export function SoloMessageStream() {
                     <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
                       {tr("app.title")}
                     </Text>
+                    <If when={msgMatches() > 0}>
+                      <View
+                        testID={`find-match-badge-${msg().id}`}
+                        style={{
+                          paddingHorizontal: 6,
+                          paddingVertical: 1,
+                          borderRadius: 6,
+                          backgroundColor: isCurrentTarget() ? tokens().accentBg : tokens().accentSoft,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 10,
+                            fontWeight: "600",
+                            color: isCurrentTarget() ? tokens().accentFg : tokens().textPrimary,
+                          }}
+                        >
+                          {`${msgMatches()} ${tr("find.matchBadge")}`}
+                        </Text>
+                      </View>
+                    </If>
                     <If when={Boolean(msg().streaming)}>
                       <Text style={{ fontSize: 11, color: tokens().info }}>
                         {tr("solo.streaming")}
@@ -296,10 +354,38 @@ export function SoloMessageStream() {
                   paddingVertical: 10,
                   borderRadius: 16,
                   borderWidth: 1,
-                  borderColor: tokens().borderSubtle,
+                  borderColor:
+                    msgMatches() > 0
+                      ? isCurrentTarget()
+                        ? tokens().accentBg
+                        : tokens().borderDefault
+                      : tokens().borderSubtle,
                   backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "f0"),
+                  gap: 6,
                 }}
               >
+                <If when={msgMatches() > 0}>
+                  <View
+                    testID={`find-match-badge-${msg().id}`}
+                    style={{
+                      alignSelf: "flex-end",
+                      paddingHorizontal: 6,
+                      paddingVertical: 1,
+                      borderRadius: 6,
+                      backgroundColor: isCurrentTarget() ? tokens().accentBg : tokens().accentSoft,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: "600",
+                        color: isCurrentTarget() ? tokens().accentFg : tokens().textPrimary,
+                      }}
+                    >
+                      {`${msgMatches()} ${tr("find.matchBadge")}`}
+                    </Text>
+                  </View>
+                </If>
                 <TextView
                   testID={`solo-textview-${msg().id}`}
                   markdown={msg().content}
@@ -308,7 +394,8 @@ export function SoloMessageStream() {
                 />
               </View>
             </If>
-          )}
+            );
+          }}
         </Each>
       </View>
     </Scroll>
