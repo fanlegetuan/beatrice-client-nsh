@@ -1,0 +1,366 @@
+import { Scroll, Text, View, signal } from "nsh";
+import { Button, Input } from "nsh/base";
+import { Icon } from "../../components/Icon";
+import { tr } from "../../i18n";
+import {
+  activeSession,
+  activeWorkspaceId,
+  collapsedWorkspaceIds,
+  createSoloSession,
+  createSoloSessionInWorkspace,
+  createWorkspace,
+  openSettingsAt,
+  pinnedSessionsList,
+  selectSoloSession,
+  selectWorkspace,
+  sessionsForWorkspace,
+  sidebarSearchQuery,
+  togglePinSession,
+  toggleWorkspaceCollapsed,
+  workspaces,
+} from "../../state/appStore";
+import { activeTheme } from "../../theme/themeStore";
+import type { SoloSessionItem } from "../../transport/types";
+
+/** Beatrice Solo left sidebar content: SidebarTopNav + Pinned + collapsible Project tree. */
+export function SoloSidebarContent() {
+  const tokens = () => activeTheme().tokens;
+  const newWsDraft = signal("");
+
+  async function handleCreateWorkspace(): Promise<void> {
+    const name = newWsDraft().trim();
+    if (!name) return;
+    newWsDraft.set("");
+    await createWorkspace(name);
+  }
+
+  function renderSessionRow(sess: () => SoloSessionItem, indented: boolean) {
+    const isSelected = () => activeSession()?.id === sess().id;
+    const engineTag = () => (sess().engine === "codex" ? "CX" : "CC");
+    return (
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          height: 30,
+          borderRadius: 15,
+          paddingLeft: indented ? 8 : 6,
+          paddingRight: 4,
+          gap: 4,
+          backgroundColor: isSelected() ? tokens().sidebarItemActive : "transparent",
+          borderWidth: 1,
+          borderColor: isSelected() ? tokens().borderDefault : "transparent",
+        }}
+      >
+        <Button
+          testID={indented ? `solo-session-${sess().id}` : `solo-pinned-${sess().id}`}
+          onPress={() => selectSoloSession(sess().id)}
+          hoverStyle={isSelected() ? undefined : { backgroundColor: tokens().sidebarItemHover }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: 28,
+            paddingHorizontal: 8,
+            borderRadius: 14,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 6,
+          }}
+        >
+          <Text
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontSize: 12,
+              fontWeight: isSelected() ? "600" : "400",
+              color: isSelected() ? tokens().sidebarItemActiveFg : tokens().textPrimary,
+              numberOfLines: 1,
+              textOverflow: "ellipsis",
+            }}
+          >
+            {sess().title}
+          </Text>
+          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>
+            {engineTag()}
+          </Text>
+        </Button>
+
+        <Button
+          testID={indented ? `solo-pin-${sess().id}` : `solo-unpin-${sess().id}`}
+          onPress={() => togglePinSession(sess().id)}
+          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 11,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon
+            name="pin"
+            size={12}
+            color={sess().pinned ? tokens().warning : tokens().textTertiary}
+          />
+        </Button>
+      </View>
+    );
+  }
+
+  return (
+    <View testID="solo-left-sidebar" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+      <View style={{ paddingHorizontal: 12, gap: 3, paddingBottom: 8 }}>
+        <Button
+          testID="solo-new-session-btn"
+          onPress={() => createSoloSession()}
+          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          style={{
+            height: 32,
+            paddingHorizontal: 10,
+            borderRadius: 16,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          <Icon name="circle-plus" size={15} color={tokens().textSecondary} />
+          <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>
+            {tr("solo.newSession")}
+          </Text>
+        </Button>
+
+        <View
+          style={{
+            height: 32,
+            paddingHorizontal: 10,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: tokens().borderSubtle,
+            backgroundColor: tokens().surfaceCard,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 7,
+          }}
+        >
+          <Icon name="search" size={14} color={tokens().textTertiary} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Input
+              testID="solo-search-input"
+              value={sidebarSearchQuery()}
+              placeholder={tr("solo.searchPlaceholder")}
+              onChange={({ value }) => sidebarSearchQuery.set(value)}
+              style={{
+                backgroundColor: "transparent",
+                borderWidth: 0,
+                paddingVertical: 2,
+                fontSize: 12,
+                color: tokens().textPrimary,
+                placeholderColor: tokens().textTertiary,
+                caretColor: tokens().accentBg,
+              }}
+            />
+          </View>
+        </View>
+
+        <Button
+          onPress={() => openSettingsAt("providers")}
+          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          style={{
+            height: 30,
+            paddingHorizontal: 10,
+            borderRadius: 15,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          <Icon name="boxes" size={14} color={tokens().textSecondary} />
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            {tr("settings.tab.providers")}
+          </Text>
+        </Button>
+
+        <Button
+          onPress={() => openSettingsAt("remote-control")}
+          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          style={{
+            height: 30,
+            paddingHorizontal: 10,
+            borderRadius: 15,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          <Icon name="server" size={14} color={tokens().textSecondary} />
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            {tr("settings.tab.remote-control")}
+          </Text>
+        </Button>
+      </View>
+
+      <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: 12, paddingBottom: 10, gap: 12 }}>
+        <If when={pinnedSessionsList().length > 0}>
+          <View style={{ gap: 3 }}>
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 8 }}>
+              {tr("solo.pinned")}
+            </Text>
+            <Each of={pinnedSessionsList()} key={(sess) => sess.id}>
+              {(sess) => renderSessionRow(sess, false)}
+            </Each>
+          </View>
+        </If>
+
+        <View style={{ gap: 4 }}>
+          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 8 }}>
+            {tr("solo.projects")}
+          </Text>
+
+          <Each of={workspaces()} key={(ws) => ws.id}>
+            {(ws) => {
+              const isCollapsed = () => Boolean(collapsedWorkspaceIds()[ws().id]);
+              const isWsActive = () => activeWorkspaceId() === ws().id;
+              const childSessions = () => sessionsForWorkspace(ws().id);
+              return (
+                <View style={{ gap: 2 }}>
+                  <View
+                    style={{
+                      height: 30,
+                      borderRadius: 8,
+                      paddingHorizontal: 4,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 2,
+                      backgroundColor: isWsActive() ? tokens().surfaceCard : "transparent",
+                    }}
+                  >
+                    <Button
+                      onPress={() => toggleWorkspaceCollapsed(ws().id)}
+                      hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+                      style={{
+                        width: 20,
+                        height: 24,
+                        borderRadius: 6,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Icon
+                        name={isCollapsed() ? "chevron-right" : "chevron-down"}
+                        size={12}
+                        color={tokens().textTertiary}
+                      />
+                    </Button>
+
+                    <Button
+                      testID={`solo-ws-${ws().id}`}
+                      onPress={() => selectWorkspace(ws().id)}
+                      hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        height: 26,
+                        paddingHorizontal: 4,
+                        borderRadius: 6,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                      }}
+                    >
+                      <Icon
+                        name={ws().kind === "ssh" ? "server" : isCollapsed() ? "folder" : "folder-open"}
+                        size={14}
+                        color={isWsActive() ? tokens().textPrimary : tokens().textSecondary}
+                      />
+                      <Text
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: 12,
+                          fontWeight: isWsActive() ? "600" : "500",
+                          color: isWsActive() ? tokens().textPrimary : tokens().textSecondary,
+                          numberOfLines: 1,
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {ws().name}
+                      </Text>
+                    </Button>
+
+                    <Button
+                      onPress={() => createSoloSessionInWorkspace(ws().id)}
+                      hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 6,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Icon name="plus" size={13} color={tokens().textTertiary} />
+                    </Button>
+                  </View>
+
+                  <If when={!isCollapsed() && childSessions().length > 0}>
+                    <View style={{ paddingLeft: 14, gap: 2 }}>
+                      <Each of={childSessions()} key={(sess) => sess.id}>
+                        {(sess) => renderSessionRow(sess, true)}
+                      </Each>
+                    </View>
+                  </If>
+                </View>
+              );
+            }}
+          </Each>
+
+          <View style={{ flexDirection: "row", gap: 4, alignItems: "center", marginTop: 6 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Input
+                testID="solo-new-ws-input"
+                value={newWsDraft()}
+                placeholder={tr("solo.createWsPlaceholder")}
+                onChange={({ value }) => newWsDraft.set(value)}
+                onSubmit={() => {
+                  void handleCreateWorkspace();
+                }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: tokens().chatInputBorder,
+                  backgroundColor: tokens().chatInputBg,
+                  fontSize: 11,
+                  color: tokens().textPrimary,
+                  placeholderColor: tokens().textTertiary,
+                  caretColor: tokens().accentBg,
+                }}
+              />
+            </View>
+            <Button
+              testID="solo-new-ws-btn"
+              onPress={() => {
+                void handleCreateWorkspace();
+              }}
+              hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: tokens().borderSubtle,
+                backgroundColor: tokens().surfaceCard,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="plus" size={14} color={tokens().textPrimary} />
+            </Button>
+          </View>
+        </View>
+      </Scroll>
+    </View>
+  );
+}

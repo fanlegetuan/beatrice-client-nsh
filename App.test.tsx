@@ -275,7 +275,14 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:solo-approve-session-btn");
   expect(app.texts().join("\n")).toContain("本会话已自动允许");
 
-  // 3. Create Workspace + Pin Session
+  // 3. Empty session renders NewChatHomeView + suggestions, Create Workspace & switch back
+  await app.press("id:solo-session-sess-demo-2");
+  await app.waitFor("id:solo-home-view");
+  expect(app.shows("id:home-brand-lockup")).toBe(true);
+  await app.press("id:home-suggestion-0");
+  await app.press("id:solo-session-sess-demo-1");
+  await app.waitFor("id:mermaid-diagram-card");
+
   await app.type("id:solo-new-ws-input", "ws-new-nsh");
   await app.press("id:solo-new-ws-btn");
   expect(app.shows("id:solo-ws-ws-new-nsh")).toBe(true);
@@ -287,6 +294,7 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.compose("id:solo-composer-input", "");
   expect(app.shows("id:solo-ime-indicator")).toBe(false);
 
+  await app.clear("id:solo-composer-input");
   await app.type("id:solo-composer-input", "验证中文流式输出");
   await app.press("id:solo-send-btn");
   await app.waitUntil(() => app.texts().join("\n").includes("验证中文流式输出"), {

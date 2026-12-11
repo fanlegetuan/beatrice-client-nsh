@@ -207,7 +207,7 @@ export function IssueDetailPane() {
                 gap: 8,
               }}
             >
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                 <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
                   {tr("team.richEditor")}
                 </Text>

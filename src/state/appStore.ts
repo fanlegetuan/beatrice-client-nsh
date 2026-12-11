@@ -150,6 +150,23 @@ export const rightSidebarTab = signal<RightSidebarTab>("terminal");
 export const settingsOpen = signal(false);
 export const settingsTab = signal<SettingsTabId>("appearance");
 export const hasOpenModal = computed(() => settingsOpen());
+export const sidebarSearchQuery = signal("");
+export const collapsedWorkspaceIds = signal<Record<string, boolean>>({});
+
+export function toggleWorkspaceCollapsed(workspaceId: string): void {
+  collapsedWorkspaceIds.update((prev) => ({
+    ...prev,
+    [workspaceId]: !prev[workspaceId],
+  }));
+}
+
+export function openSettingsAt(tab: SettingsTabId): void {
+  settingsTab.set(tab);
+  if (tab === "usage") {
+    void loadUsageSummary();
+  }
+  settingsOpen.set(true);
+}
 
 // --- Capabilities, quota & SSH hosts ---
 export const capabilitiesByEngine = signal<Record<AgentEngine, AgentCapabilitiesSummary>>({
@@ -650,6 +667,7 @@ export async function signOut(): Promise<void> {
 
 export function selectWorkspace(id: string): void {
   activeWorkspaceId.set(id);
+  collapsedWorkspaceIds.update((prev) => (prev[id] ? { ...prev, [id]: false } : prev));
   const matching = sessions().find((s) => s.workspaceId === id);
   if (matching) {
     activeSessionId.set(matching.id);
@@ -658,6 +676,48 @@ export function selectWorkspace(id: string): void {
   }
   void navigateFilesDir("");
   void refreshReviewEvidence();
+}
+
+export function selectSoloSession(sessionId: string): void {
+  const target = sessions().find((s) => s.id === sessionId);
+  if (!target) return;
+  const changedWorkspace = target.workspaceId !== activeWorkspaceId();
+  activeSessionId.set(target.id);
+  if (changedWorkspace) {
+    activeWorkspaceId.set(target.workspaceId);
+    collapsedWorkspaceIds.update((prev) =>
+      prev[target.workspaceId] ? { ...prev, [target.workspaceId]: false } : prev,
+    );
+    void navigateFilesDir("");
+    void refreshReviewEvidence();
+  }
+}
+
+export function sessionsForWorkspace(workspaceId: string): SoloSessionItem[] {
+  const q = sidebarSearchQuery().trim().toLowerCase();
+  return sessions()
+    .filter((s) => s.workspaceId === workspaceId)
+    .filter((s) => !q || s.title.toLowerCase().includes(q) || s.model.toLowerCase().includes(q))
+    .sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return b.updatedAt - a.updatedAt;
+    });
+}
+
+export function pinnedSessionsList(): SoloSessionItem[] {
+  const q = sidebarSearchQuery().trim().toLowerCase();
+  return sessions()
+    .filter((s) => s.pinned)
+    .filter((s) => !q || s.title.toLowerCase().includes(q))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function createSoloSessionInWorkspace(workspaceId: string): void {
+  activeWorkspaceId.set(workspaceId);
+  collapsedWorkspaceIds.update((prev) =>
+    prev[workspaceId] ? { ...prev, [workspaceId]: false } : prev,
+  );
+  createSoloSession(workspaceId);
 }
 
 export async function createWorkspace(name: string): Promise<void> {

@@ -1,0 +1,82 @@
+import { Image, Text, View, type JSX } from "nsh";
+import { Button } from "nsh/base";
+import { tr } from "../../i18n";
+import { leftSidebarCollapsed } from "../../state/appStore";
+import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import { BRAND_ASSETS } from "../BrandLockup";
+import { Icon } from "../Icon";
+import { ModeSwitcher } from "./ModeSwitcher";
+import { SidebarFooter } from "./SidebarFooter";
+
+/** Full-height Beatrice left rail chrome shared across Solo and Team modes. */
+export function SidebarShell(props: { testID?: string; children?: JSX.Element }) {
+  const tokens = () => activeTheme().tokens;
+  const dark = () => activeTheme().type === "dark";
+
+  return (
+    <View
+      testID={props.testID ?? "beatrice-sidebar"}
+      style={{
+        width: 260,
+        minHeight: 0,
+        borderRightWidth: 1,
+        borderColor: tokens().sidebarBorder,
+        backgroundColor: withBackdropAlpha(tokens().sidebarBg, wallpaperMode(), "e6"),
+      }}
+    >
+      <View
+        style={{
+          height: 46,
+          paddingHorizontal: 12,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View
+            style={{
+              width: 22,
+              height: 22,
+              borderRadius: 11,
+              overflow: "hidden",
+              borderWidth: 1,
+              borderColor: tokens().borderSubtle,
+            }}
+          >
+            <Image
+              src={dark() ? BRAND_ASSETS.headDark : BRAND_ASSETS.headLight}
+              style={{ width: 22, height: 22, objectFit: "cover" }}
+            />
+          </View>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
+            {tr("app.title")}
+          </Text>
+        </View>
+
+        <Button
+          testID="toggle-left-sidebar-btn"
+          onPress={() => leftSidebarCollapsed.set(true)}
+          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 7,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon name="panel-left" size={15} color={tokens().textSecondary} />
+        </Button>
+      </View>
+
+      <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
+        <ModeSwitcher />
+      </View>
+
+      <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>{props.children}</View>
+
+      <SidebarFooter />
+    </View>
+  );
+}

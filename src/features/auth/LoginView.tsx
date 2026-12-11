@@ -1,5 +1,6 @@
 import { Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
+import { BrandLockup } from "../../components/BrandLockup";
 import { tr } from "../../i18n";
 import {
   authBusy,
@@ -33,18 +34,17 @@ export function LoginView() {
           width: 440,
           maxWidth: "100%",
           padding: 28,
-          borderRadius: 12,
+          borderRadius: 16,
           borderWidth: 1,
           borderColor: tokens().borderDefault,
-          backgroundColor: withBackdropAlpha(tokens().surfaceElevated, wallpaperMode(), "e6"),
+          backgroundColor: withBackdropAlpha(tokens().surfaceElevated, wallpaperMode(), "eb"),
+          boxShadow: [{ x: 0, y: 12, blur: 32, color: "#00000033" }],
           gap: 16,
         }}
       >
-        <View style={{ gap: 6 }}>
-          <Text style={{ fontSize: 22, fontWeight: "700", color: tokens().textPrimary }}>
-            {tr("app.title")}
-          </Text>
-          <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
+        <View style={{ alignItems: "center", gap: 10 }}>
+          <BrandLockup size="sm" />
+          <Text style={{ fontSize: 13, color: tokens().textSecondary, textAlign: "center" }}>
             {tr("login.subtitle")}
           </Text>
         </View>

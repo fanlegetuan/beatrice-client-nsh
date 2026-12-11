@@ -1,5 +1,6 @@
 import { Scroll, Text, View, WebView, effect, signal, type WebViewRef } from "nsh";
 import { Button, DiffView, Input, Tab, Tabs, Terminal, type TerminalRef } from "nsh/base";
+import { Icon, type IconName } from "../../components/Icon";
 import { tr } from "../../i18n";
 import {
   activeWorkspace,
@@ -23,12 +24,12 @@ import {
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import { openNodeTermSession } from "../../transport/nodeClient";
 
-const RIGHT_TABS = [
-  { id: "terminal", key: "rsb.tab.terminal" },
-  { id: "diff", key: "rsb.tab.diff" },
-  { id: "files", key: "rsb.tab.files" },
-  { id: "webview", key: "rsb.tab.webview" },
-] as const;
+const RIGHT_TABS: ReadonlyArray<{ id: "terminal" | "diff" | "files" | "webview"; key: string; icon: IconName }> = [
+  { id: "terminal", key: "rsb.tab.terminal", icon: "terminal" },
+  { id: "diff", key: "rsb.tab.diff", icon: "git-compare" },
+  { id: "files", key: "rsb.tab.files", icon: "file-code" },
+  { id: "webview", key: "rsb.tab.webview", icon: "globe" },
+];
 
 export function RightSidebarPane() {
   const tokens = () => activeTheme().tokens;
@@ -101,7 +102,8 @@ export function RightSidebarPane() {
     }
 
     termStatus.set("Local Demo PTY");
-    term.write("\r\n\x1b[33mBeatrice NSH Terminal\x1b[0m — CJK/UTF-8 ready.\r\n$ ");
+    term.reset();
+    term.write("\x1b[33mBeatrice NSH Terminal\x1b[0m — CJK/UTF-8 ready.\r\n$ ");
     return undefined;
   });
 
@@ -158,8 +160,8 @@ export function RightSidebarPane() {
     <View
       testID="right-sidebar"
       style={{
-        width: 440,
-        minWidth: 320,
+        width: 380,
+        minWidth: 300,
         minHeight: 0,
         borderLeftWidth: 1,
         borderColor: tokens().borderDefault,
@@ -168,11 +170,11 @@ export function RightSidebarPane() {
     >
       <View
         style={{
+          height: 46,
           paddingHorizontal: 10,
-          paddingVertical: 8,
           borderBottomWidth: 1,
           borderColor: tokens().borderSubtle,
-          gap: 6,
+          justifyContent: "center",
         }}
       >
         <Tabs
@@ -181,31 +183,40 @@ export function RightSidebarPane() {
           style={{ flexDirection: "row", gap: 4 }}
         >
           <Each of={RIGHT_TABS} key={(item) => item.id}>
-            {(item) => (
-              <Tab
-                testID={`rsb-tab-${item().id}`}
-                selected={rightSidebarTab() === item().id}
-                onPress={() => rightSidebarTab.set(item().id)}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: 6,
-                  backgroundColor:
-                    rightSidebarTab() === item().id ? tokens().accentSoft : tokens().surfaceCard,
-                }}
-              >
-                <Text
+            {(item) => {
+              const selected = () => rightSidebarTab() === item().id;
+              return (
+                <Tab
+                  testID={`rsb-tab-${item().id}`}
+                  selected={selected()}
+                  onPress={() => rightSidebarTab.set(item().id)}
                   style={{
-                    fontSize: 12,
-                    fontWeight: rightSidebarTab() === item().id ? "600" : "400",
-                    color:
-                      rightSidebarTab() === item().id ? tokens().textPrimary : tokens().textSecondary,
+                    height: 30,
+                    paddingHorizontal: 10,
+                    borderRadius: 15,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    backgroundColor: selected() ? tokens().accentSoft : "transparent",
                   }}
                 >
-                  {tr(item().key)}
-                </Text>
-              </Tab>
-            )}
+                  <Icon
+                    name={item().icon}
+                    size={13}
+                    color={selected() ? tokens().textPrimary : tokens().textSecondary}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: selected() ? "600" : "400",
+                      color: selected() ? tokens().textPrimary : tokens().textSecondary,
+                    }}
+                  >
+                    {tr(item().key)}
+                  </Text>
+                </Tab>
+              );
+            }}
           </Each>
         </Tabs>
       </View>
@@ -305,8 +316,12 @@ export function RightSidebarPane() {
                   paddingVertical: 4,
                   borderRadius: 6,
                   backgroundColor: tokens().surfaceCard,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 5,
                 }}
               >
+                <Icon name="refresh-cw" size={12} color={tokens().textSecondary} />
                 <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("rsb.refresh")}</Text>
               </Button>
             </View>
@@ -370,8 +385,12 @@ export function RightSidebarPane() {
                       paddingVertical: 4,
                       borderRadius: 6,
                       backgroundColor: tokens().surfaceCard,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
                     }}
                   >
+                    <Icon name="folder-up" size={12} color={tokens().textPrimary} />
                     <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.filesUp")}</Text>
                   </Button>
                 </If>
@@ -385,8 +404,12 @@ export function RightSidebarPane() {
                     paddingVertical: 4,
                     borderRadius: 6,
                     backgroundColor: tokens().surfaceCard,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
                   }}
                 >
+                  <Icon name="refresh-cw" size={12} color={tokens().textSecondary} />
                   <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("rsb.refresh")}</Text>
                 </Button>
               </View>
@@ -420,10 +443,17 @@ export function RightSidebarPane() {
                         alignItems: "flex-start",
                       }}
                     >
-                      <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%" }}>
-                        <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-                          {entry().type === "dir" ? `[dir] ${entry().name}/` : entry().name}
-                        </Text>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                          <Icon
+                            name={entry().type === "dir" ? "folder" : "file-code"}
+                            size={14}
+                            color={tokens().textSecondary}
+                          />
+                          <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textPrimary }}>
+                            {entry().name}
+                          </Text>
+                        </View>
                         <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
                           {entry().type === "dir" ? "DIR" : `${entry().size} B`}
                         </Text>
