@@ -230,3 +230,91 @@ export interface TeamIssueDetail {
   updated_at: string;
   comments: TeamCommentEntry[];
 }
+
+export type TeamIssueViewMode = "board" | "list" | "table";
+
+export interface TeamIssueSummary {
+  id: string;
+  space_id: string;
+  identifier: string;
+  title: string;
+  status_id?: string;
+  status_name: string;
+  priority: "urgent" | "high" | "medium" | "low" | "none";
+  assignee_id?: string;
+  assignee_type?: "member" | "employee" | "squad";
+  assignee_name: string;
+  project_id?: string;
+  updated_at: string;
+}
+
+export interface TeamGoalItem {
+  id: string;
+  title: string;
+  status: "waiting" | "active" | "achieved" | "cancelled" | "paused";
+  progress: number;
+  owner_name: string;
+  summary: string;
+}
+
+export interface TeamProjectDetail {
+  id: string;
+  name: string;
+  status: string;
+  lead_name: string;
+  open_issues: number;
+  summary: string;
+}
+
+export interface TeamAutopilotItem {
+  id: string;
+  name: string;
+  schedule: string;
+  enabled: boolean;
+  last_run_status: string;
+  employee_name: string;
+}
+
+export interface TeamEmployeeDetail {
+  id: string;
+  name: string;
+  display_name: string;
+  engine: AgentEngine;
+  model: string;
+  role: string;
+  status: "online" | "busy" | "idle" | "archived";
+}
+
+export interface TeamSquadDetail {
+  id: string;
+  name: string;
+  description: string;
+  member_ids: string[];
+  leader_id?: string;
+}
+
+export interface TeamSkillItem {
+  id: string;
+  name: string;
+  description: string;
+  content: string;
+  updated_at: string;
+}
+
+export interface TeamChatSession {
+  id: string;
+  employee_id: string;
+  employee_name: string;
+  title: string;
+  unread_count: number;
+  updated_at: string;
+}
+
+export interface TeamChatMessage {
+  id: string;
+  chat_id: string;
+  role: "user" | "assistant";
+  author_name: string;
+  content: string;
+  created_at: string;
+}

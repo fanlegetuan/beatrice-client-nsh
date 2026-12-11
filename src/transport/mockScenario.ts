@@ -321,4 +321,185 @@ export const DEMO_TEAM_ISSUES: Record<string, TeamIssueDetail> = {
       },
     ],
   },
+  "iss-103": {
+    id: "iss-103",
+    space_id: "space-eng",
+    identifier: "BEA-103",
+    title: "完成 Codex /codex-app-server 反向审批接入",
+    description: "对齐 `item/commandExecution/requestApproval` 与 `item/fileChange/requestApproval`。",
+    status_name: "Open",
+    priority: "urgent",
+    assignee_id: "emp-codex",
+    assignee_type: "employee",
+    assignee_name: "Codex Worker",
+    updated_at: "1 小时前",
+    comments: [],
+  },
+};
+
+export const DEMO_TEAM_CATALOG = {
+  members: [
+    { id: "usr-demo-1", name: "allengl", display_name: "Allen (Local Demo)", role: "owner" },
+  ],
+  employees: [
+    { id: "emp-amadeus", name: "amadeus", display_name: "Amadeus (数字员工)", role: "architect" },
+    { id: "emp-codex", name: "codex-worker", display_name: "Codex Worker", role: "engineer" },
+  ],
+  squads: [
+    { id: "sq-core", name: "Beatrice NSH 核心小队", member_ids: ["emp-amadeus", "emp-codex"] },
+  ],
+  statuses: [
+    { id: "st-open", name: "Open", category: "unstarted" },
+    { id: "st-prog", name: "In Progress", category: "started" },
+    { id: "st-rev", name: "In Review", category: "started" },
+    { id: "st-done", name: "Done", category: "completed" },
+  ],
+  labels: [
+    { id: "lbl-nsh", name: "NSH", color: "#3b82f6" },
+    { id: "lbl-ime", name: "Windows-IME", color: "#f59e0b" },
+  ],
+  projects: [{ id: "proj-nsh", name: "Beatrice NSH Desktop", status: "active" }],
+};
+
+export const DEMO_SPACE_ISSUES = [
+  {
+    id: "iss-101",
+    space_id: "space-eng",
+    identifier: "BEA-101",
+    title: "验证 NSH 客户端 Windows 中文 IME 与 WebView2 弹窗避让",
+    status_name: "In Progress",
+    priority: "high" as const,
+    assignee_id: "usr-demo-1",
+    assignee_type: "member" as const,
+    assignee_name: "Allen (Local Demo)",
+    project_id: "proj-nsh",
+    updated_at: "2 分钟前",
+  },
+  {
+    id: "iss-102",
+    space_id: "space-eng",
+    identifier: "BEA-102",
+    title: "同步 11 套内置主题与 Umineko 动态壁纸到 NSH 壳",
+    status_name: "In Review",
+    priority: "medium" as const,
+    assignee_id: "usr-demo-1",
+    assignee_type: "member" as const,
+    assignee_name: "Allen (Local Demo)",
+    project_id: "proj-nsh",
+    updated_at: "18 分钟前",
+  },
+  {
+    id: "iss-103",
+    space_id: "space-eng",
+    identifier: "BEA-103",
+    title: "完成 Codex /codex-app-server 反向审批接入",
+    status_name: "Open",
+    priority: "urgent" as const,
+    assignee_id: "emp-codex",
+    assignee_type: "employee" as const,
+    assignee_name: "Codex Worker",
+    project_id: "proj-nsh",
+    updated_at: "1 小时前",
+  },
+];
+
+export const DEMO_TEAM_GOALS = [
+  {
+    id: "goal-1",
+    title: "完成 Beatrice Electron → Native Shell 全业务迁移",
+    status: "active" as const,
+    progress: 68,
+    owner_name: "Amadeus (数字员工)",
+    summary: "已打通控制面登录、双引擎流式运行时、右侧栏与 Team 全视图。",
+  },
+];
+
+export const DEMO_TEAM_PROJECTS = [
+  {
+    id: "proj-nsh",
+    name: "Beatrice NSH Desktop",
+    status: "active",
+    lead_name: "Allen (Local Demo)",
+    open_issues: 3,
+    summary: "基于 GPUI + TSX 的跨平台轻量化客户端（保持服务端 0 改动）。",
+  },
+];
+
+export const DEMO_TEAM_AUTOPILOTS = [
+  {
+    id: "ap-1",
+    name: "每日验收用例巡检",
+    schedule: "0 9 * * *",
+    enabled: true,
+    last_run_status: "succeeded",
+    employee_name: "Amadeus (数字员工)",
+  },
+];
+
+export const DEMO_TEAM_EMPLOYEES = [
+  {
+    id: "emp-amadeus",
+    name: "amadeus",
+    display_name: "Amadeus (数字员工)",
+    engine: "claude-code" as const,
+    model: "claude-sonnet-4-6",
+    role: "全栈架构师",
+    status: "online" as const,
+  },
+  {
+    id: "emp-codex",
+    name: "codex-worker",
+    display_name: "Codex Worker",
+    engine: "codex" as const,
+    model: "gpt-5.4",
+    role: "协议与测试工程师",
+    status: "idle" as const,
+  },
+];
+
+export const DEMO_TEAM_SQUADS = [
+  {
+    id: "sq-core",
+    name: "Beatrice NSH 核心小队",
+    description: "协同负责双引擎适配、UI 迁入与自动化测试。",
+    member_ids: ["emp-amadeus", "emp-codex"],
+    leader_id: "emp-amadeus",
+  },
+];
+
+export const DEMO_TEAM_SKILLS = [
+  {
+    id: "sk-1",
+    name: "beatrice-desktop-drive",
+    description: "桌面客户端交互式 UI 走查与截图验证规范。",
+    content: "## beatrice-desktop-drive\n\n使用 Playwright / 无头 `nsh test` 验证端到端交互、键盘焦点与遮挡保护。",
+    updated_at: "今天",
+  },
+];
+
+export const DEMO_TEAM_CHATS = [
+  {
+    id: "chat-demo-1",
+    employee_id: "emp-amadeus",
+    employee_name: "Amadeus (数字员工)",
+    title: "NSH 迁移进展同步",
+    unread_count: 1,
+    updated_at: "刚刚",
+  },
+];
+
+export const DEMO_TEAM_CHAT_MESSAGES: Record<
+  string,
+  Array<{ id: string; chat_id: string; role: "user" | "assistant"; author_name: string; content: string; created_at: string }>
+> = {
+  "chat-demo-1": [
+    {
+      id: "cm-1",
+      chat_id: "chat-demo-1",
+      role: "assistant",
+      author_name: "Amadeus (数字员工)",
+      content: "你好！Milestone 2 团队协作模块已就绪，可以直接在这里与数字员工 1:1 对话。",
+      created_at: "5 分钟前",
+    },
+  ],
 };

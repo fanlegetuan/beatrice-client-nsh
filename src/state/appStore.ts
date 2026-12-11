@@ -17,6 +17,16 @@ import {
   setSpaceCatalog,
 } from "../team/spaceCatalog";
 import {
+  createIssueAction,
+  loadRealTeamDomain,
+  patchIssueAction,
+  seedDemoTeamDomain,
+  selectOrStartEmployeeChat,
+  sendChatMessageAction,
+  toggleAutopilotAction,
+  triggerGoalActionInStore,
+} from "./teamStore";
+import {
   BUILTIN_THEMES,
   applyCustomThemeJson,
   applyThemeById,
@@ -90,8 +100,10 @@ import type {
   SoloWorkspaceItem,
   SshHostItem,
   TeamCommentEntry,
+  TeamEmployeeDetail,
   TeamInboxEntry,
   TeamIssueDetail,
+  TeamIssueSummary,
   TeamNavPage,
   TeamSpaceItem,
   WorkspaceFsEntry,
@@ -477,6 +489,7 @@ export function enterDemoMode(): void {
 
   spaces.set([...DEMO_TEAM_SPACES]);
   activeSpaceId.set(DEMO_TEAM_SPACES[0].id);
+  seedDemoTeamDomain(DEMO_TEAM_SPACES[0].id);
   teamInbox.set([...DEMO_TEAM_INBOX]);
   issuesById.set({ ...DEMO_TEAM_ISSUES });
   activeIssueId.set(DEMO_TEAM_INBOX[0].issue_id);
@@ -552,6 +565,7 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
       const [, inbox] = await Promise.all([
         loadSpaceDictionary(creds, spId).catch(() => undefined),
         fetchTeamInbox(creds, spId, refreshCurrentCredentials),
+        loadRealTeamDomain(creds, spId, refreshCurrentCredentials).catch(() => undefined),
       ]);
       teamInbox.set(inbox);
       if (inbox[0]) {
@@ -580,6 +594,13 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
           });
         } else if (
           (frame.type === "reset" ||
+            frame.type.startsWith("goal:") ||
+            frame.type.startsWith("project:") ||
+            frame.type.startsWith("autopilot:") ||
+            frame.type.startsWith("employee:") ||
+            frame.type.startsWith("squad:") ||
+            frame.type.startsWith("skill:") ||
+            frame.type.startsWith("chat:") ||
             frame.type.startsWith("issue:") ||
             frame.type.startsWith("comment:") ||
             frame.type.startsWith("inbox:")) &&
@@ -589,6 +610,18 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
           void fetchTeamInbox(cur, sp, refreshCurrentCredentials)
             .then((items) => teamInbox.set(items))
             .catch(() => undefined);
+          if (
+            frame.type === "reset" ||
+            frame.type.startsWith("goal:") ||
+            frame.type.startsWith("project:") ||
+            frame.type.startsWith("autopilot:") ||
+            frame.type.startsWith("employee:") ||
+            frame.type.startsWith("squad:") ||
+            frame.type.startsWith("skill:") ||
+            frame.type.startsWith("chat:")
+          ) {
+            void loadRealTeamDomain(cur, sp, refreshCurrentCredentials).catch(() => undefined);
+          }
           const openId = activeIssueId();
           if (openId) {
             void openIssue(openId);
@@ -1154,4 +1187,97 @@ export async function postTeamComment(markdownText: string): Promise<void> {
   } catch (err) {
     teamError.set(err instanceof Error ? err.message : String(err));
   }
+}
+
+export async function createIssueInActiveSpace(
+  title: string,
+  priority?: TeamIssueSummary["priority"],
+): Promise<void> {
+  const spId = activeSpaceId() || "space-eng";
+  const created = await createIssueAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    spaceId: spId,
+    title,
+    priority,
+    refreshToken: refreshCurrentCredentials,
+    onDetailCreated: (detail) => {
+      issuesById.set({ ...issuesById(), [detail.id]: detail });
+      activeIssueId.set(detail.id);
+    },
+  });
+  if (created) {
+    teamInbox.set([
+      {
+        id: `inb-${created.id}`,
+        issue_id: created.id,
+        title: created.title,
+        identifier: created.identifier,
+        status_name: created.status_name,
+        priority: created.priority,
+        unread: false,
+        summary: created.title,
+        updated_at: created.updated_at,
+      },
+      ...teamInbox(),
+    ]);
+  }
+}
+
+export async function patchActiveIssue(
+  patch: { status_name?: string; priority?: TeamIssueSummary["priority"] },
+): Promise<void> {
+  const issue = activeIssue();
+  if (!issue) return;
+  issuesById.set({ ...issuesById(), [issue.id]: { ...issue, ...patch } });
+  await patchIssueAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    issueId: issue.id,
+    patch,
+    refreshToken: refreshCurrentCredentials,
+    syncInboxAndDetail: (updater) => teamInbox.set(updater(teamInbox())),
+  });
+}
+
+export async function toggleAutopilotInSpace(autopilotId: string, enabled: boolean): Promise<void> {
+  await toggleAutopilotAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    autopilotId,
+    enabled,
+    refreshToken: refreshCurrentCredentials,
+  });
+}
+
+export async function toggleGoalInSpace(goalId: string, action: "pause" | "resume"): Promise<void> {
+  await triggerGoalActionInStore({
+    creds: credentials(),
+    mode: connectionMode(),
+    goalId,
+    action,
+    refreshToken: refreshCurrentCredentials,
+  });
+}
+
+export async function startChatWithEmployee(employee: TeamEmployeeDetail): Promise<void> {
+  const spId = activeSpaceId() || "space-eng";
+  await selectOrStartEmployeeChat({
+    creds: credentials(),
+    mode: connectionMode(),
+    spaceId: spId,
+    employee,
+    refreshToken: refreshCurrentCredentials,
+  });
+  activeTeamNav.set("chat");
+}
+
+export async function sendActiveTeamChatMessage(chatId: string, content: string): Promise<void> {
+  await sendChatMessageAction({
+    creds: credentials(),
+    mode: connectionMode(),
+    chatId,
+    content,
+    refreshToken: refreshCurrentCredentials,
+  });
 }

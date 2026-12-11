@@ -144,7 +144,34 @@ test("signs in against Control Plane HTTP + full Node RPCs (both engines, FS, di
       "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/squads": { status: 200, body: { squads: [] } },
       "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/statuses": { status: 200, body: { statuses: [] } },
       "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/labels": { status: 200, body: { labels: [] } },
-      "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/projects": { status: 200, body: { projects: [] } },
+      "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/projects": {
+        status: 200,
+        body: { projects: [{ id: "p-1", name: "Real Project", status: "active", open_issues: 1 }] },
+      },
+      "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/issues": {
+        status: 200,
+        body: {
+          issues: [
+            {
+              id: "iss-9",
+              space_id: "sp-1",
+              identifier: "BEA-99",
+              title: "Real REST Issue Item",
+              status_name: "Open",
+              priority: "high",
+              assignee_id: "emp-1",
+              assignee_type: "employee",
+            },
+          ],
+        },
+      },
+      "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/goals": { status: 200, body: { goals: [] } },
+      "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/autopilots": {
+        status: 200,
+        body: { autopilots: [{ id: "ap-9", name: "Nightly Cron", cron: "0 2 * * *", enabled: true }] },
+      },
+      "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/skills": { status: 200, body: { skills: [] } },
+      "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/chats": { status: 200, body: { chats: [] } },
       "GET http://127.0.0.1:8000/team/v1/spaces/sp-1/inbox": {
         status: 200,
         body: {
@@ -214,10 +241,18 @@ test("signs in against Control Plane HTTP + full Node RPCs (both engines, FS, di
   await app.press("id:rsb-tab-diff");
   expect(app.texts().join("\n")).toContain("feat/m1");
 
-  // Verify Team ADR-0030 catalog actor resolution (emp-1 -> "Amadeus Catalog Name", not stale name)
+  // Verify Team ADR-0030 catalog actor resolution + real Issues/Autopilots REST load
   await app.press("id:mode-switch-team");
   await app.waitFor("id:team-issue-detail");
   expect(app.texts().join("\n")).toContain("Amadeus Catalog Name");
+
+  await app.press("id:team-nav-issues");
+  await app.waitFor("id:team-issues-board");
+  expect(app.texts().join("\n")).toContain("Real REST Issue Item");
+
+  await app.press("id:team-nav-autopilots");
+  await app.waitFor("id:team-autopilots-list");
+  expect(app.texts().join("\n")).toContain("Nightly Cron");
 });
 
 test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView modal guard, AWB Settings, Team RichEditor, and Logout", async () => {
@@ -309,7 +344,7 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:settings-close-btn");
   expect(app.shows("id:right-sidebar-webview")).toBe(true);
 
-  // 7. Team mode + RichEditor comment post
+  // 7. Full Team M2 Parity: Inbox, Multi-view Issues, RichEditor @mention + /done, 1:1 Chat & Directory routes
   await app.press("id:mode-switch-team");
   await app.waitFor("id:team-workspace");
   await app.press("id:team-inbox-item-iss-102");
@@ -322,6 +357,50 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
     () => app.texts().join("\n").includes("确认 Windows IME 与 RichEditor 验证通过"),
     { timeout: 3000 },
   );
+
+  await app.press("id:team-nav-issues");
+  await app.waitFor("id:team-issues-board");
+  await app.press("id:team-view-list");
+  expect(app.shows("id:team-issues-list")).toBe(true);
+  await app.press("id:team-view-table");
+  expect(app.shows("id:team-issues-table")).toBe(true);
+  await app.press("id:team-view-board");
+
+  await app.type("id:team-new-issue-title", "NSH Team Parity Check");
+  await app.press("id:team-new-issue-submit");
+  await app.waitUntil(() => app.texts().join("\n").includes("NSH Team Parity Check"));
+
+  await app.press("id:team-mention-chip-0");
+  await app.press("id:team-slash-done-btn");
+  await app.press("id:team-comment-submit-btn");
+  await app.waitUntil(() => app.texts().join("\n").includes("/done"));
+
+  await app.press("id:team-nav-goals");
+  await app.waitFor("id:team-goals-list");
+  await app.press("id:team-goal-toggle-goal-1");
+
+  await app.press("id:team-nav-projects");
+  await app.waitFor("id:team-projects-list");
+
+  await app.press("id:team-nav-autopilots");
+  await app.waitFor("id:team-autopilots-list");
+  await app.press("id:autopilot-switch-ap-1");
+
+  await app.press("id:team-nav-squads");
+  await app.waitFor("id:team-squads-list");
+  expect(app.texts().join("\n")).toContain("Amadeus (数字员工)");
+
+  await app.press("id:team-nav-skills");
+  await app.waitFor("id:team-skills-panel");
+
+  await app.press("id:team-nav-employees");
+  await app.waitFor("id:team-employees-list");
+  await app.press("id:team-emp-chat-emp-codex");
+  await app.waitFor("id:team-chat-view");
+
+  await app.type("id:team-chat-input", "请同步 Codex 适配进度");
+  await app.press("id:team-chat-send-btn");
+  await app.waitUntil(() => app.texts().join("\n").includes("已收到指令"));
 
   // 8. Logout
   await app.press("id:open-settings-btn");
