@@ -18,7 +18,7 @@ export function WallpaperBackdrop() {
         <Image
           testID="wallpaper-static-image"
           src={activeWallpaper().staticAsset}
-          style={{ width: "100%", height: "100%" }}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
       </If>
       <If when={wallpaperMode() === "video"}>
@@ -28,7 +28,7 @@ export function WallpaperBackdrop() {
           muted
           repeat
           controls={false}
-          style={{ width: "100%", height: "100%" }}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
       </If>
       <If when={wallpaperMode() !== "off"}>

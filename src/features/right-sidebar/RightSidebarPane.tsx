@@ -141,6 +141,7 @@ export function RightSidebarPane() {
       style={{
         width: 420,
         minWidth: 320,
+        minHeight: 0,
         borderLeftWidth: 1,
         borderColor: tokens().borderDefault,
         backgroundColor: withBackdropAlpha(tokens().surfaceElevated, wallpaperMode(), "e0"),
@@ -190,16 +191,17 @@ export function RightSidebarPane() {
         </Tabs>
       </View>
 
-      <View style={{ flex: 1, padding: 10 }}>
+      <View style={{ flex: 1, minHeight: 0, minWidth: 0, padding: 10 }}>
         <If when={rightSidebarTab() === "terminal"}>
-          <View style={{ flex: 1, gap: 6 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{termStatus()}</Text>
+          <View style={{ flex: 1, minHeight: 0, gap: 6 }}>
+            <View style={{ flexDirection: "column", gap: 2 }}>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>{termStatus()}</Text>
               <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tr("rsb.termHint")}</Text>
             </View>
             <View
               style={{
                 flex: 1,
+                minHeight: 0,
                 borderRadius: 8,
                 borderWidth: 1,
                 borderColor: tokens().borderSubtle,
@@ -288,6 +290,18 @@ export function RightSidebarPane() {
                   onSubmit={({ text }) => {
                     const next = text.trim();
                     if (next) webviewUrl.set(next);
+                  }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().chatInputBorder,
+                    backgroundColor: tokens().chatInputBg,
+                    fontSize: 12,
+                    color: tokens().textPrimary,
+                    placeholderColor: tokens().textTertiary,
+                    caretColor: tokens().accentBg,
                   }}
                 />
               </View>

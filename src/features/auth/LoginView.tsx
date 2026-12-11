@@ -92,6 +92,18 @@ export function LoginView() {
             value={loginCpUrl()}
             placeholder={tr("login.cpPlaceholder")}
             onChange={({ value }) => loginCpUrl.set(value)}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 8,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: tokens().chatInputBorder,
+              backgroundColor: tokens().chatInputBg,
+              fontSize: 13,
+              color: tokens().textPrimary,
+              placeholderColor: tokens().textTertiary,
+              caretColor: tokens().accentBg,
+            }}
           />
         </View>
 
@@ -104,6 +116,18 @@ export function LoginView() {
             value={loginUsername()}
             placeholder={tr("login.usernamePlaceholder")}
             onChange={({ value }) => loginUsername.set(value)}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 8,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: tokens().chatInputBorder,
+              backgroundColor: tokens().chatInputBg,
+              fontSize: 13,
+              color: tokens().textPrimary,
+              placeholderColor: tokens().textTertiary,
+              caretColor: tokens().accentBg,
+            }}
           />
         </View>
 
@@ -119,6 +143,18 @@ export function LoginView() {
             onChange={({ value }) => loginPassword.set(value)}
             onSubmit={() => {
               void signInReal();
+            }}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 8,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: tokens().chatInputBorder,
+              backgroundColor: tokens().chatInputBg,
+              fontSize: 13,
+              color: tokens().textPrimary,
+              placeholderColor: tokens().textTertiary,
+              caretColor: tokens().accentBg,
             }}
           />
         </View>

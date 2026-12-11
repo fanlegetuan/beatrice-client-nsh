@@ -89,12 +89,13 @@ export function TeamWorkspace() {
     activeTeamNav() === "issues";
 
   return (
-    <View testID="team-workspace" style={{ flex: 1, flexDirection: "row" }}>
+    <View testID="team-workspace" style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" }}>
       <If when={!leftSidebarCollapsed()}>
         <View
           testID="team-left-sidebar"
           style={{
             width: 236,
+            minHeight: 0,
             borderRightWidth: 1,
             borderColor: tokens().sidebarBorder,
             backgroundColor: withBackdropAlpha(tokens().sidebarBg, wallpaperMode(), "e0"),
@@ -144,7 +145,7 @@ export function TeamWorkspace() {
         </View>
       </If>
 
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
         <If when={teamError()}>
           {(err) => (
             <View style={{ padding: 8, backgroundColor: tokens().surfaceCard }}>
@@ -166,11 +167,12 @@ export function TeamWorkspace() {
             </View>
           }
         >
-          <View style={{ flex: 1, flexDirection: "row" }}>
+          <View style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" }}>
             <View
               testID="team-inbox-list"
               style={{
                 width: 300,
+                minHeight: 0,
                 borderRightWidth: 1,
                 borderColor: tokens().borderSubtle,
                 backgroundColor: withBackdropAlpha(tokens().surfaceElevated, wallpaperMode(), "d4"),
@@ -181,7 +183,7 @@ export function TeamWorkspace() {
               <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
                 {tr(`team.nav.${activeTeamNav()}`)}
               </Text>
-              <Scroll style={{ flex: 1 }}>
+              <Scroll style={{ flex: 1, minHeight: 0 }}>
                 <View style={{ gap: 6 }}>
                   <Each of={teamInbox()} key={(entry) => entry.issue_id}>
                     {(entry) => (
@@ -228,7 +230,7 @@ export function TeamWorkspace() {
               </Scroll>
             </View>
 
-            <Scroll style={{ flex: 1, padding: 18 }}>
+            <Scroll style={{ flex: 1, minHeight: 0, padding: 18 }}>
               <If when={activeIssue()}>
                 {(issue) => (
                   <View testID="team-issue-detail" style={{ gap: 14, maxWidth: 780 }}>

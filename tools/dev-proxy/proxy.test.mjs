@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { createDevProxyServer } from './proxy.mjs';
@@ -199,5 +202,44 @@ test('dev-proxy forwards CP JSON, streams SSE unbuffered, and injects WS Bearer 
       closeServer(mockNode),
       closeServer(mockWeb),
     ]);
+  }
+});
+
+test('dev-proxy serves staticDir assets with MIME types and blocks traversal while proxying /_cp', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'beatrice-static-'));
+  fs.writeFileSync(path.join(tmpDir, 'index.html'), '<h1>Beatrice Static</h1>', 'utf8');
+  fs.writeFileSync(path.join(tmpDir, 'app.wasm'), Buffer.from([0x00, 0x61, 0x73, 0x6d]));
+
+  const mockCp = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ url: req.url }));
+  });
+  const cpPort = await listen(mockCp);
+
+  const proxy = createDevProxyServer({
+    controlPlaneUrl: `http://127.0.0.1:${cpPort}`,
+    staticDir: tmpDir,
+  });
+  const proxyPort = await listen(proxy);
+
+  try {
+    const htmlRes = await fetch(`http://127.0.0.1:${proxyPort}/`);
+    assert.equal(htmlRes.status, 200);
+    assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
+    assert.equal(await htmlRes.text(), '<h1>Beatrice Static</h1>');
+
+    const wasmRes = await fetch(`http://127.0.0.1:${proxyPort}/app.wasm`);
+    assert.equal(wasmRes.status, 200);
+    assert.equal(wasmRes.headers.get('content-type'), 'application/wasm');
+
+    const traversalRes = await fetch(`http://127.0.0.1:${proxyPort}/../package.json`);
+    assert.ok(traversalRes.status === 403 || traversalRes.status === 404);
+
+    const cpRes = await fetch(`http://127.0.0.1:${proxyPort}/_cp/healthz`);
+    assert.equal(cpRes.status, 200);
+    assert.deepEqual(await cpRes.json(), { url: '/healthz' });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await Promise.all([closeServer(proxy), closeServer(mockCp)]);
   }
 });

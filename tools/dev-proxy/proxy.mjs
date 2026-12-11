@@ -1,7 +1,49 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import path from 'node:path';
 import { URL } from 'node:url';
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.bin': 'application/octet-stream',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.png': 'image/png',
+};
+
+function serveStaticFile(staticDir, pathname, res) {
+  const cleanRel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  const rootAbs = path.resolve(staticDir);
+  const fileAbs = path.resolve(rootAbs, cleanRel);
+  if (fileAbs !== rootAbs && !fileAbs.startsWith(`${rootAbs}${path.sep}`)) {
+    res.writeHead(403, { 'content-type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
+  fs.stat(fileAbs, (err, st) => {
+    if (err || !st.isFile()) {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('Not Found');
+      return;
+    }
+    const ext = path.extname(fileAbs).toLowerCase();
+    res.writeHead(200, {
+      'content-type': MIME_TYPES[ext] || 'application/octet-stream',
+      'content-length': String(st.size),
+      'cache-control': 'no-cache',
+    });
+    fs.createReadStream(fileAbs).pipe(res);
+  });
+}
 
 function pickTarget(req, reqUrl, headerName, queryParam, fallbackUrl) {
   const fromHeader = req.headers[headerName];
@@ -79,6 +121,8 @@ export function createDevProxyServer(options = {}) {
   const cpFallback = options.controlPlaneUrl ?? process.env.BEATRICE_CP_URL ?? 'http://127.0.0.1:8000';
   const nodeFallback = options.nodeUrl ?? process.env.BEATRICE_NODE_URL ?? 'http://127.0.0.1:8001';
   const nshWebFallback = options.nshWebUrl ?? process.env.NSH_WEB_URL ?? 'http://127.0.0.1:8790';
+  const staticDirRaw = options.staticDir ?? process.env.BEATRICE_WEB_STATIC_DIR;
+  const staticDir = staticDirRaw && staticDirRaw.trim() ? path.resolve(staticDirRaw.trim()) : null;
 
   const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
@@ -99,6 +143,9 @@ export function createDevProxyServer(options = {}) {
       const base = pickTarget(req, reqUrl, 'x-target-node', '_node', nodeFallback);
       const subPath = reqUrl.pathname.slice('/_node'.length) || '/';
       upstreamUrl = buildUpstreamUrl(base, subPath, reqUrl.searchParams, ['_node']);
+    } else if (staticDir) {
+      serveStaticFile(staticDir, decodeURIComponent(reqUrl.pathname), res);
+      return;
     } else {
       upstreamUrl = buildUpstreamUrl(nshWebFallback, reqUrl.pathname, reqUrl.searchParams);
     }

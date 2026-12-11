@@ -50,14 +50,14 @@ export function SoloWorkspace() {
             borderRadius: 8,
             borderWidth: 1,
             borderColor: tokens().borderSubtle,
-            backgroundColor: tokens().surfaceElevated,
+            backgroundColor: tokens().surfaceCard,
             gap: 6,
           }}
         >
           <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
             {tr("solo.mermaidTitle")}
           </Text>
-          <Image src={uri} style={{ width: "100%", height: 180 }} />
+          <Image src={uri} style={{ width: "100%", height: 200, objectFit: "contain" }} />
         </View>
       );
     } catch {
@@ -70,12 +70,13 @@ export function SoloWorkspace() {
   }
 
   return (
-    <View testID="solo-workspace" style={{ flex: 1, flexDirection: "row" }}>
+    <View testID="solo-workspace" style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" }}>
       <If when={!leftSidebarCollapsed()}>
         <View
           testID="solo-left-sidebar"
           style={{
             width: 248,
+            minHeight: 0,
             borderRightWidth: 1,
             borderColor: tokens().sidebarBorder,
             backgroundColor: withBackdropAlpha(tokens().sidebarBg, wallpaperMode(), "e0"),
@@ -118,7 +119,7 @@ export function SoloWorkspace() {
             </Each>
           </View>
 
-          <View style={{ flex: 1, gap: 6 }}>
+          <View style={{ flex: 1, minHeight: 0, gap: 6 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
                 {tr("solo.sessions")}
@@ -130,16 +131,18 @@ export function SoloWorkspace() {
                   paddingHorizontal: 8,
                   paddingVertical: 4,
                   borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: tokens().borderSubtle,
                   backgroundColor: tokens().accentSoft,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
                   {tr("solo.newSession")}
                 </Text>
               </Button>
             </View>
 
-            <Scroll style={{ flex: 1 }}>
+            <Scroll style={{ flex: 1, minHeight: 0 }}>
               <View style={{ gap: 4 }}>
                 <Each of={workspaceSessions()} key={(sess) => sess.id}>
                   {(sess) => (
@@ -181,7 +184,7 @@ export function SoloWorkspace() {
         </View>
       </If>
 
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
         <View
           style={{
             paddingHorizontal: 16,
@@ -213,6 +216,41 @@ export function SoloWorkspace() {
                   setSessionEngine(value as AgentEngine);
                 }
               }}
+              offset={4}
+              popupStyle={{
+                backgroundColor: tokens().surfaceElevated,
+                borderWidth: 1,
+                borderColor: tokens().borderDefault,
+                borderRadius: 8,
+                padding: 4,
+              }}
+              itemStyle={{
+                paddingHorizontal: 8,
+                paddingVertical: 6,
+                borderRadius: 6,
+                fontSize: 12,
+                color: tokens().textPrimary,
+              }}
+              trigger={
+                <View
+                  style={{
+                    height: 30,
+                    paddingHorizontal: 10,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: tokens().borderDefault,
+                    backgroundColor: tokens().surfaceCard,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                    {ENGINE_ITEMS.find((it) => it.value === (activeSession()?.engine ?? "claude-code"))?.title ?? "Claude Code"}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>▾</Text>
+                </View>
+              }
             />
             <Select
               testID="solo-permission-select"
@@ -223,11 +261,46 @@ export function SoloWorkspace() {
                   setSessionPermissionMode(value as PermissionMode);
                 }
               }}
+              offset={4}
+              popupStyle={{
+                backgroundColor: tokens().surfaceElevated,
+                borderWidth: 1,
+                borderColor: tokens().borderDefault,
+                borderRadius: 8,
+                padding: 4,
+              }}
+              itemStyle={{
+                paddingHorizontal: 8,
+                paddingVertical: 6,
+                borderRadius: 6,
+                fontSize: 12,
+                color: tokens().textPrimary,
+              }}
+              trigger={
+                <View
+                  style={{
+                    height: 30,
+                    paddingHorizontal: 10,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: tokens().borderDefault,
+                    backgroundColor: tokens().surfaceCard,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                    {permissionItems().find((it) => it.value === (activeSession()?.permissionMode ?? "default"))?.title ?? tr("solo.permDefault")}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>▾</Text>
+                </View>
+              }
             />
           </View>
         </View>
 
-        <Scroll style={{ flex: 1, padding: 16 }}>
+        <Scroll style={{ flex: 1, minHeight: 0, padding: 16 }}>
           <View style={{ gap: 14, maxWidth: 860 }}>
             <Each of={activeMessages()} key={(msg) => msg.id}>
               {(msg) => (
@@ -410,7 +483,19 @@ export function SoloWorkspace() {
                     void sendSoloMessage(text);
                   }
                 }}
-                style={{ minHeight: 44 }}
+                style={{
+                  minHeight: 42,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: tokens().chatInputBorder,
+                  backgroundColor: tokens().chatInputBg,
+                  fontSize: 13,
+                  color: tokens().textPrimary,
+                  placeholderColor: tokens().textTertiary,
+                  caretColor: tokens().accentBg,
+                }}
               />
             </View>
             <If

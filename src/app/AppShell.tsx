@@ -18,7 +18,7 @@ export function AppShell() {
   const tokens = () => activeTheme().tokens;
 
   return (
-    <View testID="app-shell" style={{ flex: 1 }}>
+    <View testID="app-shell" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
       <View
         style={{
           height: 46,
@@ -52,10 +52,12 @@ export function AppShell() {
               paddingHorizontal: 8,
               paddingVertical: 3,
               borderRadius: 6,
+              borderWidth: 1,
+              borderColor: tokens().borderSubtle,
               backgroundColor: tokens().accentSoft,
             }}
           >
-            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textPrimary }}>
               {connectionMode() === "demo" ? tr("settings.modeDemo") : tr("settings.modeReal")}
             </Text>
           </View>
@@ -151,8 +153,8 @@ export function AppShell() {
         </View>
       </View>
 
-      <View style={{ flex: 1, flexDirection: "row" }}>
-        <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" }}>
+        <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
           <If when={appMode() === "solo"} else={<TeamWorkspace />}>
             <SoloWorkspace />
           </If>

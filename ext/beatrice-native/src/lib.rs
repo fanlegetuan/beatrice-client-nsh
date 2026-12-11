@@ -350,4 +350,18 @@ mod tests {
         let uri = mermaid::svg_to_data_uri(&svg);
         assert!(uri.starts_with("data:image/svg+xml;charset=utf-8,"));
     }
+
+    #[test]
+    fn mermaid_fallback_svg_renders_nodes_and_edges_without_instant() {
+        let svg = mermaid::render_fallback_svg(
+            "flowchart LR\n  A[Beatrice NSH] --> B[Control Plane HTTP/SSE]\n  A --> C[Execution Node WS]",
+        )
+        .unwrap();
+        assert!(svg.contains("<svg"), "expected <svg, got: {svg}");
+        assert!(svg.contains("Beatrice NSH"));
+        assert!(svg.contains("Control Plane HTTP/SSE"));
+        assert!(svg.contains("Execution Node WS"));
+        assert!(svg.contains("<line "), "expected arrow edge lines");
+        assert!(svg.contains("</svg>"));
+    }
 }

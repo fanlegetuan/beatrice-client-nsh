@@ -212,7 +212,19 @@ export function SettingsDialog() {
                   value={customDraft()}
                   placeholder={'{"accentBg":"#d97706"}'}
                   onChange={({ value }) => customDraft.set(value)}
-                  style={{ minHeight: 58 }}
+                  style={{
+                    minHeight: 58,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().chatInputBorder,
+                    backgroundColor: tokens().chatInputBg,
+                    fontSize: 12,
+                    color: tokens().textPrimary,
+                    placeholderColor: tokens().textTertiary,
+                    caretColor: tokens().accentBg,
+                  }}
                 />
                 <If when={customThemeError()}>
                   {(err) => (

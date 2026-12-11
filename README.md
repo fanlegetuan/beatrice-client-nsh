@@ -18,23 +18,20 @@ The Beatrice backend (`control-plane`, `execution-node`) stays **100% unmodified
 
 Because browsers cannot attach custom `Authorization: Bearer` headers to native `WebSocket` upgrades, daily WSL2 browser development routes API and WebSocket traffic through the local dev proxy:
 
-1. Start the NSH web dev server in terminal 1:
+> **Note (`nsh` v0.9.0)**: `nsh run --target web` currently fails to compile upstream `nsh-testing v0.9.0` on `wasm32` when building a custom Rust extension, whereas `./scripts/package-web.sh` (`nsh package --target web`) builds cleanly. Use `./scripts/serve-web.sh` to package and serve `.nsh/out/Beatrice` behind the API/WS proxy on port `8788`:
+
+1. Build and serve the Web bundle + API/WS proxy in one command:
 
    ```bash
-   nsh run --target web --port 8790
-   ```
-
-2. Start the Beatrice dev proxy in terminal 2 (pointing at your Beatrice Control Plane / Execution Node):
-
-   ```bash
+   BEATRICE_CP_URL=http://127.0.0.1:8000 \
+   BEATRICE_NODE_URL=http://127.0.0.1:8001 \
    PROXY_PORT=8788 \
-   NSH_WEB_URL=http://127.0.0.1:8790 \
-   CP_URL=http://127.0.0.1:8000 \
-   NODE_URL=http://127.0.0.1:9100 \
-   node tools/dev-proxy/proxy.mjs
+   ./scripts/serve-web.sh
    ```
 
-3. Open `http://127.0.0.1:8788` in Chrome/Edge on Windows.
+   Or pass `BEATRICE_WEB_STATIC_DIR=.nsh/out/Beatrice` directly to `node tools/dev-proxy/proxy.mjs` after running `./scripts/package-web.sh` (or `NSH_WEB_URL=http://127.0.0.1:8790` to proxy an upstream `nsh run --target web` instance).
+
+2. Open `http://127.0.0.1:8788` in Chrome/Edge on Windows.
    - To connect to a real server: enter your Control Plane URL, username, and password, then click **登录 Beatrice**.
    - To test UI components without a backend: click **本地交互演练（无需服务器）**. Real server calls never fall back to mock data silently.
 

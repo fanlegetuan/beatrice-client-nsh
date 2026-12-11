@@ -190,6 +190,14 @@ function resolveColorMap(defaults, themeDef) {
     return v && !v.includes('color-mix(') ? v : fallback;
   };
 
+  const accentBg = pick('accent-cta-bg', mode === 'dark' ? '#ffffff' : '#262626');
+  const accentSoft =
+    accentBg.length >= 7
+      ? `${accentBg.slice(0, 7)}${mode === 'dark' ? '24' : '1a'}`
+      : mode === 'dark'
+        ? '#ffffff24'
+        : '#2626261a';
+
   return {
     surface: pick('surface', mode === 'dark' ? '#1f1f1e' : '#f8f8f6'),
     surfaceElevated: pick('surface-elevated', mode === 'dark' ? '#2c2c2a' : '#ffffff'),
@@ -203,10 +211,10 @@ function resolveColorMap(defaults, themeDef) {
     textSecondary: pick('text-secondary', mode === 'dark' ? '#a3a3a3' : '#737373'),
     textTertiary: pick('text-tertiary', mode === 'dark' ? '#737373' : '#a3a3a3'),
     textDisabled: pick('text-disabled', mode === 'dark' ? '#525252' : '#d4d4d4'),
-    accentBg: pick('accent-cta-bg', mode === 'dark' ? '#ffffff' : '#262626'),
+    accentBg,
     accentFg: pick('accent-pure-cta-fg', mode === 'dark' ? '#000000' : '#ffffff'),
     accentHover: pick('accent-hover', mode === 'dark' ? '#e5e5e5' : '#262626'),
-    accentSoft: pick('accent-soft', mode === 'dark' ? '#ffffff' : '#262626'),
+    accentSoft,
     destructive: pick('destructive', mode === 'dark' ? '#e55c5c' : '#ef4444'),
     success: pick('remote-status-ready', '#2aae5b'),
     warning: pick('warning-fg', '#f3a115'),

@@ -23,7 +23,9 @@ function Root() {
     >
       <View
         style={{
-          flex: 1,
+          width: "100%",
+          height: "100%",
+          overflow: "hidden",
           paddingTop: "env(safe-area-inset-top)",
           paddingRight: "env(safe-area-inset-right)",
           paddingBottom: "env(safe-area-inset-bottom)",
@@ -31,7 +33,7 @@ function Root() {
         }}
       >
         <WallpaperBackdrop />
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
           <If when={Boolean(credentials())} else={<LoginView />}>
             <AppShell />
           </If>
