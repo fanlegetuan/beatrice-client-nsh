@@ -1,0 +1,75 @@
+name: Beatrice NSH Client CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux-web-and-headless:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: llvm-tools
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install nsh CLI
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run Rust beatrice-native unit tests
+        run: cargo test --manifest-path ext/beatrice-native/Cargo.toml
+
+      - name: Run dev proxy unit tests
+        run: node --test tools/dev-proxy/proxy.test.mjs
+
+      - name: Type-check & verify Rust bindings
+        run: nsh check
+
+      - name: Run headless NSH UI & integration suite
+        run: nsh test
+
+      - name: Build web deployment package
+        run: ./scripts/package-web.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beatrice-web-bundle
+          path: .nsh/out/Beatrice/
+
+  windows-native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install nsh CLI (Windows)
+        shell: pwsh
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+
+      - name: Run Rust beatrice-native unit tests
+        run: cargo test --manifest-path ext/beatrice-native/Cargo.toml
+
+      - name: Type-check on Windows
+        run: nsh check
+
+      - name: Run NSH test suite on Windows
+        run: nsh test
+
+      - name: Package Windows native desktop binary
+        run: nsh package --target windows
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beatrice-windows-bundle
+          path: .nsh/out/

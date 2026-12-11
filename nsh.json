@@ -1,0 +1,11 @@
+{
+  "name": "Beatrice",
+  "id": "ai.beatrice.client",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "beatrice-native": {
+      "path": "ext/beatrice-native"
+    }
+  }
+}

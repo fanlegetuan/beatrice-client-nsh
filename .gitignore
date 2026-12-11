@@ -1,0 +1,8 @@
+.nsh/
+target/
+ext/beatrice-native/target/
+dist/
+node_modules/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
