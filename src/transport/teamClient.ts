@@ -996,14 +996,14 @@ export async function fetchSpaceUsageOverview(
 
 export async function archiveTeamInboxItem(
   creds: AwbSessionCredentials,
-  spaceId: string,
+  _spaceId: string,
   inboxId: string,
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
   await teamRequest(
     creds,
     "POST",
-    `/team/v1/spaces/${encodeURIComponent(spaceId)}/inbox/${encodeURIComponent(inboxId)}/archive`,
+    `/team/v1/inbox/${encodeURIComponent(inboxId)}/archive`,
     {},
     refreshToken,
   );
@@ -1011,14 +1011,14 @@ export async function archiveTeamInboxItem(
 
 export async function markTeamInboxRead(
   creds: AwbSessionCredentials,
-  spaceId: string,
+  _spaceId: string,
   inboxId: string,
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
   await teamRequest(
     creds,
     "POST",
-    `/team/v1/spaces/${encodeURIComponent(spaceId)}/inbox/${encodeURIComponent(inboxId)}/read`,
+    `/team/v1/inbox/${encodeURIComponent(inboxId)}/read`,
     {},
     refreshToken,
   );

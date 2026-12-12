@@ -51,6 +51,12 @@ import {
   HelpAssistantAndChangelogPanel,
   InteractiveKeybindingRecorderPanel,
 } from "./SettingsP1Panels";
+import {
+  AwbFeedbackTrackerPanel,
+  ServerProfileP2Card,
+  SshHostP2RemoteToolsCard,
+  SubscriptionAndPersonalUsageP2Panel,
+} from "./SettingsP2UsagePanels";
 
 export function SettingsProvidersUsagePanels(props: {
   tab: "providers" | "usage";
@@ -250,6 +256,7 @@ export function SettingsProvidersUsagePanels(props: {
               </View>
             ))}
           </View>
+          <SubscriptionAndPersonalUsageP2Panel cardStyle={props.cardStyle} />
         </View>
       </If>
     </View>
@@ -576,6 +583,7 @@ export function SettingsRemoteAndToolsPanels(props: {
               {tr("settings.sshPubkeyDesc")}
             </Text>
           </View>
+          <SshHostP2RemoteToolsCard cardStyle={props.cardStyle} />
         </View>
       </If>
 
@@ -628,34 +636,37 @@ export function SettingsRemoteAndToolsPanels(props: {
       </If>
 
       <If when={props.tab === "account"}>
-        <View style={props.cardStyle()}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Image src={BRAND_ASSETS.accountAvatar} style={{ width: 44, height: 44, borderRadius: 22 }} />
-            <View style={{ gap: 2 }}>
-              <Text style={{ fontSize: 15, fontWeight: "600", color: tokens().textPrimary }}>
-                {credentials()?.displayName ?? credentials()?.username ?? "-"}
-              </Text>
-              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-                {connectionMode() === "real" ? tr("settings.modeReal") : tr("settings.modeDemo")}
-              </Text>
+        <View style={{ gap: 14 }}>
+          <View style={props.cardStyle()}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Image src={BRAND_ASSETS.accountAvatar} style={{ width: 44, height: 44, borderRadius: 22 }} />
+              <View style={{ gap: 2 }}>
+                <Text style={{ fontSize: 15, fontWeight: "600", color: tokens().textPrimary }}>
+                  {credentials()?.displayName ?? credentials()?.username ?? "-"}
+                </Text>
+                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                  {connectionMode() === "real" ? tr("settings.modeReal") : tr("settings.modeDemo")}
+                </Text>
+              </View>
+            </View>
+            <View style={{ gap: 6, paddingTop: 4 }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{`${tr("settings.accountCp")}: ${credentials()?.controlPlaneUrl ?? "-"}`}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{`${tr("settings.accountNode")}: ${credentials()?.nodeUrl ?? "-"}`}</Text>
+            </View>
+            <View style={{ flexDirection: "row", paddingTop: 4 }}>
+              <Button
+                testID="settings-logout-btn"
+                onPress={() => {
+                  void signOut();
+                }}
+                style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().destructive, flexDirection: "row", alignItems: "center", gap: 6 }}
+              >
+                <Icon name="log-out" size={14} color="#ffffff" />
+                <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>{tr("settings.logout")}</Text>
+              </Button>
             </View>
           </View>
-          <View style={{ gap: 6, paddingTop: 4 }}>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{`${tr("settings.accountCp")}: ${credentials()?.controlPlaneUrl ?? "-"}`}</Text>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{`${tr("settings.accountNode")}: ${credentials()?.nodeUrl ?? "-"}`}</Text>
-          </View>
-          <View style={{ flexDirection: "row", paddingTop: 4 }}>
-            <Button
-              testID="settings-logout-btn"
-              onPress={() => {
-                void signOut();
-              }}
-              style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().destructive, flexDirection: "row", alignItems: "center", gap: 6 }}
-            >
-              <Icon name="log-out" size={14} color="#ffffff" />
-              <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>{tr("settings.logout")}</Text>
-            </Button>
-          </View>
+          <ServerProfileP2Card cardStyle={props.cardStyle} />
         </View>
       </If>
 
@@ -672,6 +683,8 @@ export function SettingsRemoteAndToolsPanels(props: {
           </View>
 
           <HelpAssistantAndChangelogPanel />
+
+          <AwbFeedbackTrackerPanel cardStyle={props.cardStyle} />
 
           <View testID="settings-diagnostics-card" style={props.cardStyle()}>
             <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>

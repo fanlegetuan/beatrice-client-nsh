@@ -30,6 +30,7 @@ import {
 import { loadProjectResourcesAction } from "../../state/teamP1Store";
 import { activeTheme } from "../../theme/themeStore";
 import { ProjectCloudFilesPanel } from "./ProjectCloudFilesPanel";
+import { GoalAndProjectP2Controls } from "./TeamOrgP2Panels";
 
 /** Team Goals & Projects views with inline creation & detail drawers (strictly no SVN per ADR-0039). */
 export function TeamGoalsProjectsView(props: {
@@ -249,6 +250,7 @@ export function TeamGoalsProjectsView(props: {
                     </Button>
                   </View>
                 </View>
+                <GoalAndProjectP2Controls mode="goal" targetId={goal().id} />
               </View>
             );
           }}
@@ -418,6 +420,7 @@ export function TeamGoalsProjectsView(props: {
                 </View>
 
                 <ProjectCloudFilesPanel projectId={proj().id} />
+                <GoalAndProjectP2Controls mode="project" targetId={proj().id} />
 
                 <View style={{ gap: 4 }}>
                   <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>

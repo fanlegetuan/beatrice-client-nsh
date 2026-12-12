@@ -337,6 +337,7 @@ export async function listNodeSkills(
   return (raw.skills ?? []).map((s) => ({
     name: String(s.name ?? ""),
     scope: s.scope === "project" ? "project" : "user",
+    path: typeof s.path === "string" && s.path.trim() ? s.path.trim() : undefined,
     description: typeof s.description === "string" ? s.description : undefined,
     enabled: s.enabled !== false,
   }));

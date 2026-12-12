@@ -50,6 +50,7 @@ import {
   projectResourcesByProject,
 } from "./teamP1Store";
 import { customMcpServers } from "./settingsP1Store";
+import { hydrateSessionTokenTotalsAction } from "./p2NodeStore";
 import {
   BUILTIN_THEMES,
   applyCustomThemeJson,
@@ -833,6 +834,12 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
     interruptedCandidates.set([]);
     clearExtrasForRealMode();
     nodeConnectionState.set("connected");
+    const boundIds = sessions()
+      .map((s) => s.serverSessionId)
+      .filter((id): id is string => Boolean(id));
+    if (boundIds.length > 0) {
+      void hydrateSessionTokenTotalsAction("real", creds, boundIds, refreshCurrentCredentials);
+    }
 
     const curWs = activeWorkspace() ?? activeList[0];
     const curSess = activeSession();

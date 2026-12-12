@@ -1,4 +1,4 @@
-import { Image, Scroll, Text, View, signal } from "nsh";
+import { Image, Picker, Scroll, Text, View, signal } from "nsh";
 import { Button, Input, Tab, Tabs, TextView } from "nsh/base";
 import { BRAND_ASSETS } from "../../components/BrandLockup";
 import { Icon } from "../../components/Icon";
@@ -14,6 +14,18 @@ import {
   uninstallPluginAction,
   uninstallSkillAction,
 } from "../../state/m3Store";
+import {
+  inspectedSkillDirPath,
+  inspectedSkillFileContent,
+  inspectedSkillFileDirty,
+  inspectedSkillFilePath,
+  inspectedSkillFiles,
+  installPluginPackageAction,
+  installSkillPackageAction,
+  loadSkillFilesAction,
+  openSkillFileAction,
+  saveSkillFileAction,
+} from "../../state/p2NodeStore";
 import { activeTheme } from "../../theme/themeStore";
 import type { AgentEngine } from "../../transport/types";
 
@@ -359,9 +371,19 @@ export function PluginsSkillsView() {
                 >
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                     <Button
-                      onPress={() =>
-                        selectedSkillName.set(selectedSkillName() === sk().name ? null : sk().name)
-                      }
+                      onPress={() => {
+                        const next = selectedSkillName() === sk().name ? null : sk().name;
+                        selectedSkillName.set(next);
+                        if (next) {
+                          void loadSkillFilesAction(
+                            connectionMode(),
+                            credentials(),
+                            next,
+                            sk().path,
+                            refreshCurrentCredentials,
+                          );
+                        }
+                      }}
                       style={{ flex: 1, minWidth: 0, alignItems: "flex-start", gap: 2 }}
                     >
                       <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
@@ -405,14 +427,156 @@ export function PluginsSkillsView() {
                       </Button>
                     </View>
                   </View>
-                  <If when={selectedSkillName() === sk().name && inspectedSkill()?.content}>
-                    <View style={{ padding: 10, borderRadius: 8, backgroundColor: tokens().surfaceElevated }}>
-                      <TextView markdown={inspectedSkill()!.content ?? ""} selectable />
+                  <If when={selectedSkillName() === sk().name}>
+                    <View testID={`skill-p2-editor-${sk().name}`} style={{ padding: 10, borderRadius: 8, backgroundColor: tokens().surfaceElevated, gap: 8 }}>
+                      <If when={Boolean(inspectedSkill()?.content)}>
+                        <TextView markdown={inspectedSkill()!.content ?? ""} selectable />
+                      </If>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, alignItems: "center" }}>
+                        <Each of={inspectedSkillFiles()} key={(e) => e.name}>
+                          {(f) => (
+                            <Button
+                              onPress={() => {
+                                const baseDir = (inspectedSkillDirPath() || sk().path || "").replace(/\/+$/, "");
+                                if (!baseDir) return;
+                                const entryPath = `${baseDir}/${f().name}`;
+                                if (f().kind === "dir") {
+                                  void loadSkillFilesAction(
+                                    connectionMode(),
+                                    credentials(),
+                                    sk().name,
+                                    entryPath,
+                                    refreshCurrentCredentials,
+                                  );
+                                } else {
+                                  void openSkillFileAction(
+                                    connectionMode(),
+                                    credentials(),
+                                    entryPath,
+                                    refreshCurrentCredentials,
+                                  );
+                                }
+                              }}
+                              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                            >
+                              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+                                {f().kind === "dir" ? `${f().name}/` : f().name}
+                              </Text>
+                            </Button>
+                          )}
+                        </Each>
+                      </View>
+                      <If when={Boolean(inspectedSkillFilePath())}>
+                        <View style={{ gap: 6 }}>
+                          <Input
+                            testID="skill-p2-file-editor"
+                            multiline
+                            value={inspectedSkillFileContent()}
+                            onChange={({ value }) => {
+                              inspectedSkillFileContent.set(value);
+                              inspectedSkillFileDirty.set(true);
+                            }}
+                            style={{ ...inputStyle(), minHeight: 72 }}
+                          />
+                          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                            <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                              {inspectedSkillFilePath()}
+                            </Text>
+                            <Button
+                              testID="skill-p2-save-file-btn"
+                              onPress={async () => {
+                                await saveSkillFileAction(connectionMode(), credentials(), refreshCurrentCredentials);
+                                showToast({ title: "Saved skill file", tone: "success" });
+                              }}
+                              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                                {inspectedSkillFileDirty() ? "Save Changes *" : "Save File"}
+                              </Text>
+                            </Button>
+                          </View>
+                        </View>
+                      </If>
                     </View>
                   </If>
                 </View>
               )}
             </Each>
+
+            <View
+              testID="plugins-skills-p2-zip-import"
+              style={{
+                padding: 12,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: tokens().borderSubtle,
+                backgroundColor: tokens().surfaceCard,
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: 8,
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                Personal Package Import (ZIP — Operator HOME)
+              </Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                <Button
+                  testID="skill-p2-zip-install-btn"
+                  onPress={async () => {
+                    let archiveBytes = new Uint8Array([80, 75, 5, 6]);
+                    let pkgName = "zip-skill";
+                    if (connectionMode() === "real") {
+                      const picked = await Picker.pickFiles({ multiple: false }).catch(() => []);
+                      const first = picked.find((p) => p.file && p.status !== "tooLarge");
+                      if (!first?.file) return;
+                      archiveBytes = new Uint8Array(await first.file.arrayBuffer());
+                      pkgName = first.name.replace(/\.zip$/i, "") || "zip-skill";
+                    }
+                    const res = await installSkillPackageAction(
+                      connectionMode(),
+                      credentials(),
+                      { archiveBytes, overwrite: true, name: pkgName },
+                      refreshCurrentCredentials,
+                    );
+                    showToast({ title: `Skill package installed: ${res.name ?? pkgName}`, tone: "success" });
+                  }}
+                  style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
+                >
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Install Skill ZIP</Text>
+                </Button>
+                <Button
+                  testID="plugin-p2-zip-install-btn"
+                  onPress={async () => {
+                    let archiveBase64 = "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==";
+                    let pkgName = "zip-plugin";
+                    if (connectionMode() === "real") {
+                      const picked = await Picker.pickFiles({ multiple: false }).catch(() => []);
+                      const first = picked.find((p) => p.file && p.status !== "tooLarge");
+                      if (!first?.file) return;
+                      const bytes = new Uint8Array(await first.file.arrayBuffer());
+                      let bin = "";
+                      for (let i = 0; i < bytes.length; i += 0x8000) {
+                        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+                      }
+                      archiveBase64 = btoa(bin);
+                      pkgName = first.name.replace(/\.zip$/i, "") || "zip-plugin";
+                    }
+                    const res = await installPluginPackageAction(
+                      connectionMode(),
+                      credentials(),
+                      { agent: activeTab() === "codex" ? "codex" : "claude-code", archiveBase64, overwrite: true, name: pkgName },
+                      refreshCurrentCredentials,
+                    );
+                    showToast({ title: `Plugin package installed: ${res.name ?? pkgName}`, tone: "success" });
+                  }}
+                  style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
+                >
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Install Plugin ZIP</Text>
+                </Button>
+              </View>
+            </View>
           </View>
         </If>
       </View>

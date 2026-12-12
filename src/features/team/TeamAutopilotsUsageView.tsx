@@ -28,6 +28,7 @@ import { employeeRunCounts } from "../../state/settingsWaveDStore";
 import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme } from "../../theme/themeStore";
 import { TeamUsageErrorsPanel } from "./EmployeeP1AndUsageErrorsPanels";
+import { SpaceSettingsAndTemplateP2Controls } from "./TeamOrgP2Panels";
 
 /** Team Autopilots (create, trigger, runs stop/replay, cron preview) and Team Space Usage & Errors Dashboard. */
 export function TeamAutopilotsUsageView(props: {
@@ -271,6 +272,7 @@ export function TeamAutopilotsUsageView(props: {
                     </View>
                   )}
                 </Each>
+                <SpaceSettingsAndTemplateP2Controls mode="autopilot" targetId={ap().id} />
               </View>
             );
           }}

@@ -115,3 +115,23 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
 - **最终验收数据**:
   - `parity-audit.mjs --strict-guards`：**124** Team REST 路由（83/192 精确匹配）、**71** Node RPC 方法（63/86 精确匹配）、**7** SSE 令牌、**0** AWB 红线违规、**0** 死代码 transport 导出。
   - 测试与构建：`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`tools/dev-proxy/proxy.test.mjs` **2/2**、`nsh check` 通过、`nsh test` **35/35**、`./scripts/package-web.sh` 通过（`.nsh/out/Beatrice`）、浏览器 1440×900 实机走查确认 **0 `pageerror`**、Solo/9 页签右侧栏/Team/11 页签设置零重叠零溢出。
+
+---
+
+## P2 Full Wire & UI Parity Pass（全量剩余 Node RPC + Control Plane `/me/*` & Team REST 补齐 — *Completed*）
+
+对照只读参考仓 `/home/antigravity/beatrice/client`（`Beatrice` 分支 `c836554b`）逐一核对全部剩余 AWB 允许的 Execution Node RPC、Control Plane `/me/*` 用量接口与 Team REST 端点，完成全量传输层、状态层、UI 面板接入、独立 Maker-Checker 审计（修复 6 项 CRITICAL + 5 项 MAJOR）与全套 7 项门禁 + 浏览器实机走查：
+
+- **Execution Node P2 RPC 与 Control Plane `/me/*` 用量 REST（`src/transport/nodeP2Client.ts`, `src/state/p2NodeStore.ts`, `src/agent/agentManager.ts`）**:
+  - **Control Plane `/me/*` 用量接口**（严守 Electron `controlPlane.ts` 路由与 `{ result }` 包裹解包，不走 Node `/rpc`）：`POST /me/usage-history`、`POST /me/usage-task-ranking`、`POST /me/usage-task-totals`（登录后自动回填会话 Token 计数）、`GET /me/node-usage/access`、`POST /me/node-usage`。
+  - **订阅配额与个人技能/插件深度生命周期**：`claude_subscription_usage`（含瞬态错误保底不清空快照）、`codex_subscription_usage`（识别 `gateway_mode_no_subscription`）、`skill_list_files`/`skill_read`/`skill_write`（保留 `skill_list` 真实目录路径并支持目录递归浏览）、`skill_install_package`（`workspace_get("default")` 解析绝对路径 + `/fs/upload` 401 重试 + `{ result }` 解包 + `fs_delete` 清理）与 `plugin_install_package`（`Picker.pickFiles` 真实 ZIP 选择，零 Ghost/IM 插件）。
+  - **Worktree / Git Ignore / SSH 远程工具 / 图像 MCP / AWB 反馈追踪**：`worktree_remove` & `worktree_restore`、`git_check_ignore`（严格 `awb://` 门禁，拒绝 `ssh://` 与默认目录并透传子目录 `cwd`）、`ssh_project_add`/`ssh_project_remove`/`ssh_host_secret`/`ssh_fs_read_chunk`/`ssh_fs_write_chunk`（解析绝对远端路径）、`fs_write_bytes`（UTF-8 安全 Base64 编码）、Claude 启动自动探测 `image_tool_attach` 注入 `beatrice_image` stdio MCP，以及 `issue_get` AWB 反馈单追踪。
+- **Control Plane Team P2 全量 REST 端点与交互面板（`src/transport/teamP2Client.ts`, `src/state/teamP2Store.ts`, `src/features/team/*P2*.tsx`, `src/features/settings/SettingsP2UsagePanels.tsx`）**:
+  - **1:1 数字员工聊天深度能力（`EmployeeChatP2Controls.tsx`）**：跨空间未读汇总与全部已读、Pin 员工、聊天队列取消/插队、失败消息忽略、聊天唤醒取消/重试、异步指令提交（自动注入 `request_id`）与轮询、Quick Actions 重生、交互卡片、文件访问与草稿恢复。
+  - **评论 / 任务 / 收件箱 / 运行 / Blob / 反馈（`IssueP2Panels.tsx`, `teamClient.ts`）**：修复 `markTeamInboxRead`/`archiveTeamInboxItem` 路径为 `/team/v1/inbox/:id/{read,archive}`；补齐评论 `PATCH`/`DELETE` 与转子任务预览/创建、Issue 反应/收件箱已读与延后（Snooze）/PR Diff 预览/评论触发预览/`child_done` 覆盖/工作流交接预览/自然语言 Quick Create/空间 Facets、Archived Inbox 分页/反归档/取消订阅撤销、Runs 批量/详情/消息流/重试上下文、Blob 元数据与缩略图、附件删除及 `/team/v1/feedback-updates` 反馈更新提醒。
+  - **组织 / 项目 / 模板 / 空间设置全量操作（`TeamOrgP2Panels.tsx`, `SettingsP2UsagePanels.tsx`）**：数字员工详情/修订记录（`RevisionPage` 解包 `?limit=50`）/用量（含 `tz`）/磁盘占用/取消任务/所有权移交/默认数字员工确保/AI 草稿会话构建器（带 `turn_id` 追踪）；Goal 合并保护检查与详情/非破坏性更新；Project 订阅/归档（`PUT .../archive`）/工作流干跑指派（`POST .../workflow`）/有效状态枚举（`in_progress`）/私有项目与加入/视图偏好/SSH 目录浏览/云文件读写与 Git 大小；Squad 成员实时状态；Team Skill `PUT` 更新/整数版本详情/标签/源刷新/URL 导入与服务器本地导入；Template 发布（携带空间非空员工与技能 ID）/安装历史/新版本/下架；Space 退出/Pin 排序/撤回分享链接/访客门户预览/VCS 轮换 Webhook/Workflow Brief & 列交接保存（`PUT /team/v1/workflows/:id/handoffs/:statusKey`）/Autopilot 投递详情；以及 `/team/v1/me/profile` 资料同步。
+- **最终验收数据**:
+  - `parity-audit.mjs --strict-guards`：**227** Team REST 路由（**172/192** 精确匹配，其余 20 项中 5 项为 AWB 隐藏 IM Bot `/channels/*`、15 项为带 query/字面量路径参数化的已实现路由）、**89** Node RPC 方法（**81/86** 精确匹配，已调用 AWB 允许 RPC **100%** 覆盖；其余 5 项为 4 个已正确实现于 Control Plane `/me/*` REST 的用量接口 + 1 个参考仓无调用点的 `ssh_target_get`）、**7** SSE 令牌、**0** AWB 红线违规、**0** 死代码 transport 导出。
+  - 7 项门禁全绿：`parity-audit.mjs --strict-guards` 通过、`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`tools/dev-proxy/proxy.test.mjs` **2/2**、`nsh check` 通过、`nsh test` **38/38**（含 P2 线缆契约单测与 P2 全链路 E2E）、`./scripts/package-web.sh` 通过（`.nsh/out/Beatrice`，34.1 MB）。
+  - 浏览器 1440×900 实机走查确认：**0 `pageerror`**、Solo/Team/11 页签全局设置零重叠零溢出、AWB 隐藏清单 100% 合规。
+

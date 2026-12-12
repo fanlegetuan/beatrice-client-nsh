@@ -216,6 +216,7 @@ export interface AwbPluginItem {
 export interface AwbSkillItem {
   name: string;
   scope: "user" | "project";
+  path?: string;
   description?: string;
   content?: string;
   enabled: boolean;

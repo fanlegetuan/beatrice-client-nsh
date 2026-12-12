@@ -952,3 +952,89 @@ test("exercises all P1 depth workflows across Solo, Right Sidebar, Team, and Set
   await app.waitUntil(() => app.texts().join("\n").includes("帮助指引"), { timeout: 3000 });
 });
 
+test("exercises P2 full wire & UI parity panels across Solo, Team, and Settings", async () => {
+  const app = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. Settings P2: Subscription Quotas + Personal/Node Usage, SSH Host Secret/Projects, Account Server Profile, About Feedback Tracker
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+
+  await app.press("id:settings-tab-usage");
+  await app.waitFor("id:settings-p2-usage-panel");
+  await app.press("id:usage-p2-refresh-subs");
+  expect(app.shows("id:usage-p2-claude-card")).toBe(true);
+  expect(app.shows("id:usage-p2-codex-card")).toBe(true);
+  await app.press("id:usage-scope-node");
+  await app.waitFor("id:usage-node-quotas-table");
+  await app.press("id:usage-days-7");
+
+  await app.press("id:settings-tab-remote-control");
+  await app.waitFor("id:settings-p2-ssh-tools");
+  await app.press("id:ssh-p2-load-secret-btn");
+  await app.waitFor("id:ssh-p2-secret-hint");
+  await app.type("id:ssh-p2-dir-input", "/srv/p2-demo");
+  await app.press("id:ssh-p2-add-proj-btn");
+
+  await app.press("id:settings-tab-account");
+  await app.waitFor("id:settings-p2-profile-card");
+  await app.clear("id:settings-profile-display-name");
+  await app.type("id:settings-profile-display-name", "Parity Lead");
+  await app.press("id:settings-profile-save-btn");
+
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:settings-p2-feedback-tracker");
+  await app.press("id:feedback-refresh-btn");
+  await app.press("id:feedback-inspect-issue-btn");
+  await app.waitFor("id:feedback-issue-detail-card");
+
+  await app.press("id:settings-close-btn");
+
+  // 2. Team P2: Inbox Archived P2, Issues Quick-Create + Facets/Runs, Employee Chat P2 Controls, Org P2 Controls
+  await app.press("id:mode-switch-team");
+  await app.waitFor("id:team-workspace");
+  await app.press("id:team-nav-inbox");
+  await app.waitFor("id:team-inbox-p2-panel");
+  await app.press("id:inbox-p2-load-archived-btn");
+
+  await app.press("id:team-nav-issues");
+  await app.waitFor("id:team-issues-quick-create-bar");
+  await app.type("id:team-quick-create-prompt", "Add contract test for inbox read");
+  await app.press("id:team-quick-create-preview-btn");
+  await app.waitFor("id:team-trigger-preview-hint");
+  await app.press("id:team-space-runs-btn");
+
+  await app.press("id:team-nav-employees");
+  await app.waitFor("id:team-employees-list");
+  await app.press("id:team-emp-manage-emp-amadeus");
+  await app.waitFor("id:emp-p2-actions-emp-amadeus");
+  await app.press("id:emp-p2-disk-usage-btn");
+  await app.press("id:emp-p2-detail-btn");
+  await app.type("id:emp-p2-draft-input", "Build Rust WASM auditor");
+  await app.press("id:emp-p2-draft-send-btn");
+
+  await app.press("id:team-emp-chat-emp-codex");
+  await app.waitFor("id:team-chat-p2-controls");
+  await app.press("id:chat-p2-pin-emp-btn");
+  await app.press("id:chat-p2-expand-btn");
+  await app.waitFor("id:chat-p2-expanded-drawer");
+  await app.press("id:chat-p2-dismiss-fail-btn");
+
+  await app.press("id:team-nav-settings");
+  await app.waitFor("id:team-p2-space-controls");
+  await app.press("id:space-p2-wf-brief-btn");
+  await app.press("id:space-p2-wf-handoff-save-btn");
+  await app.press("id:space-p2-guest-portal-btn");
+
+  await app.press("id:team-nav-templates");
+  await app.waitFor("id:team-p2-templates-controls");
+  await app.press("id:tpl-p2-installs-btn");
+});
+
+

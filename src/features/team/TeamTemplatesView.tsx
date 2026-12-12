@@ -18,6 +18,7 @@ import {
   undoTemplateInstallAction,
 } from "../../state/teamWaveCStore";
 import { activeTheme } from "../../theme/themeStore";
+import { SpaceSettingsAndTemplateP2Controls } from "./TeamOrgP2Panels";
 
 /** Team Space Templates marketplace: browse, preview, install, and undo template installations. */
 export function TeamTemplatesView(props: { cardStyle: () => Record<string, unknown> }) {
@@ -186,6 +187,7 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
           </Each>
         </View>
       </If>
+      <SpaceSettingsAndTemplateP2Controls mode="templates" />
     </View>
   );
 }

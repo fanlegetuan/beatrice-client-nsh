@@ -14,6 +14,7 @@ import {
   buildCodexCustomMcpConfigOverrides,
   type CustomMcpServerConfig,
 } from "../state/settingsP1Store";
+import { probeImageToolAttach } from "../transport/nodeP2Client";
 import { startClaudeRuntime } from "./claudeRuntime";
 import { startCodexRuntime } from "./codexRuntime";
 import type { AgentApprovalResolution, AgentEvent, AgentRuntimeHandle } from "./types";
@@ -131,20 +132,32 @@ export async function dispatchRealAgentTurn(params: {
       },
     };
 
-    handle =
-      params.session.engine === "codex"
-        ? await startCodexRuntime({
-            ...common,
-            configOverrides: params.customMcpServers?.length
-              ? buildCodexCustomMcpConfigOverrides(params.customMcpServers)
-              : undefined,
-          })
-        : await startClaudeRuntime({
-            ...common,
-            mcpServers: params.customMcpServers?.length
-              ? buildClaudeCustomMcpWire(params.customMcpServers)
-              : undefined,
-          });
+    if (params.session.engine === "codex") {
+      handle = await startCodexRuntime({
+        ...common,
+        configOverrides: params.customMcpServers?.length
+          ? buildCodexCustomMcpConfigOverrides(params.customMcpServers)
+          : undefined,
+      });
+    } else {
+      const mergedMcp: Record<string, Record<string, unknown>> = params.customMcpServers?.length
+        ? { ...buildClaudeCustomMcpWire(params.customMcpServers) }
+        : {};
+      const imgProbe = await probeImageToolAttach(params.creds, params.refreshToken).catch(() => ({
+        available: false,
+      }));
+      if (imgProbe.available && serverSessionId) {
+        mergedMcp.beatrice_image = {
+          type: "stdio",
+          command: "python3",
+          args: ["/opt/awb/libexec/awb-image-mcp.py", "--session", serverSessionId],
+        };
+      }
+      handle = await startClaudeRuntime({
+        ...common,
+        mcpServers: Object.keys(mergedMcp).length > 0 ? mergedMcp : undefined,
+      });
+    }
     liveRuntimes.set(params.session.id, handle);
   }
 

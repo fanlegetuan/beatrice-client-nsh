@@ -42,6 +42,7 @@ import { loadSpaceSettingsP1Action } from "../../state/teamP1Store";
 import { activeTheme } from "../../theme/themeStore";
 import type { QuickActionTargetType, QuickActionVisibility } from "../../transport/types";
 import { ShareLinkOnboardingCard, TeamSpaceSettingsP1TabContent } from "./TeamSpaceSettingsP1Tabs";
+import { SpaceSettingsAndTemplateP2Controls } from "./TeamOrgP2Panels";
 
 const SPACE_SETTINGS_TABS: ReadonlyArray<{ id: TeamSpaceSettingsTab; icon: IconName }> = [
   { id: "general", icon: "settings" },
@@ -1053,6 +1054,7 @@ export function TeamSpaceSettingsView() {
         <If when={spaceSettingsTab() === "code"}>
           <TeamSpaceSettingsP1TabContent tab="code" />
         </If>
+        <SpaceSettingsAndTemplateP2Controls mode="space" />
       </Scroll>
     </View>
   );

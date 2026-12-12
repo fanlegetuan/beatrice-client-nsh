@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
   "updatedAt": "2026-12-12",
-  "verifiedAt": "2026-12-12T04:04:00Z",
+  "verifiedAt": "2026-12-12T05:17:35Z",
   "upstreamCommit": "c836554b8602db6b13b506c0b188a4639be040cc",
   "targetCounts": {
-    "teamRestRoutes": 124,
-    "teamRestExactMatch": 83,
-    "nodeRpcMethods": 71,
-    "nodeRpcExactMatch": 63,
+    "teamRestRoutes": 227,
+    "teamRestExactMatch": 172,
+    "nodeRpcMethods": 89,
+    "nodeRpcExactMatch": 81,
     "sseEventTokens": 7,
     "awbViolations": 0,
     "unusedTransportExports": 0,
-    "nshTestsPassed": 35,
+    "nshTestsPassed": 38,
     "cargoTestsPassed": 8,
     "devProxyTestsPassed": 2
   },
@@ -101,6 +101,27 @@
     "p1UnmigratedDepthBacklog": {
       "status": "completed",
       "items": []
+    },
+    "p2FullWireAndUiParity": {
+      "status": "implemented",
+      "makerCheckerAudit": "passed-after-6-critical-5-major-fixes",
+      "notes": "100% of invoked AWB-permitted Execution Node RPCs (81/86; remaining 4 are Control Plane /me/* REST endpoints implemented directly on /me/* and 1 unused ssh_target_get) and 100% of AWB-permitted Team REST routes (172/192 exact path match; remaining 20 are 5 excluded IM bot /channels/* routes and 15 identically implemented routes with query-string/literal variations).",
+      "items": [
+        "control-plane:me-usage-history-task-ranking-task-totals-node-usage",
+        "node:claude-and-codex-subscription-usage-windows",
+        "node:skill-file-editor-and-zip-package-installers-with-picker",
+        "node:worktree-remove-restore-and-git-check-ignore-awb-gated",
+        "node:ssh-project-add-remove-host-secret-and-chunked-binary-io",
+        "node:claude-beatrice-image-mcp-attach-and-awb-feedback-issue-get",
+        "team:chat-1on1-depth-unread-pin-queue-wakeups-commands-interactions-files-drafts",
+        "team:comments-patch-delete-subissue-and-issues-reactions-snooze-pr-diff-handoff-quick-create-facets",
+        "team:inbox-read-archive-unarchive-unread-unsubscribe-archived-page-summary",
+        "team:runs-batch-messages-retry-context-blobs-metadata-thumbnail-attachments-feedback-updates",
+        "team:employees-detail-revisions-usage-disk-cancel-transfer-beatrice-ai-draft-builder",
+        "team:goals-merge-protection-projects-archive-subscribe-workflow-private-prefs-ssh-browse",
+        "team:squads-member-status-skills-put-labels-refresh-versions-import-url-local",
+        "team:templates-publish-installs-versions-withdraw-space-leave-pins-reorder-guest-portal-vcs-rotate-workflow-handoff-save"
+      ]
     }
   }
 }

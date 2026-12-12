@@ -18,6 +18,12 @@ import {
 } from "../../state/appStore";
 import { openImageLightbox, openMermaidLightbox } from "../../state/lightboxStore";
 import { soloView } from "../../state/m3Store";
+import {
+  gitIgnoredPathsByWorkspace,
+  refreshGitIgnoredForWorkspaceAction,
+  transferSshFileChunkedAction,
+  writeBinaryWorkspaceFileAction,
+} from "../../state/p2NodeStore";
 import { activeTheme } from "../../theme/themeStore";
 import { DEMO_FILE_CONTENTS } from "../../transport/mockScenario";
 import { writeWorkspaceFile } from "../../transport/nodeClient";
@@ -30,7 +36,18 @@ import {
   renameWorkspacePath,
   uploadWorkspaceFile,
 } from "../../transport/nodeM3Client";
+import { parseSshProjectWorkingDir } from "../../protocol/awbProfile";
 import type { WorkspaceGrepMatch } from "../../transport/types";
+
+function encodeUtf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
 
 type FilePreviewKind = "code" | "markdown" | "svg" | "image" | "pdf" | "drawio";
 
@@ -561,13 +578,93 @@ export function FilesTab() {
         </View>
       </If>
 
+      <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+        <Button
+          testID="rsb-files-gitignore-btn"
+          onPress={() => {
+            const wsUri = activeWorkspace()?.rootUri ?? "";
+            const paths = filesEntries().map((e) => e.path);
+            void refreshGitIgnoredForWorkspaceAction(
+              connectionMode(),
+              credentials(),
+              wsUri,
+              paths,
+              refreshCurrentCredentials,
+            );
+          }}
+          style={{ ...chipBtnStyle(), paddingVertical: 3 }}
+        >
+          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+            {`Git Ignore (${(gitIgnoredPathsByWorkspace()[activeWorkspace()?.rootUri ?? ""] ?? []).length})`}
+          </Text>
+        </Button>
+        <Button
+          testID="rsb-files-chunk-sync-btn"
+          onPress={async () => {
+            const ws = activeWorkspace();
+            if (!ws) return;
+            const relPath = selectedFilePath() || "";
+            if (!relPath) {
+              showToast({ title: "Select a file first", tone: "info" });
+              return;
+            }
+            if (ws.kind === "ssh") {
+              const parsed = parseSshProjectWorkingDir(ws.rootUri);
+              if (!parsed) {
+                showToast({ title: "Invalid ssh:// workspace URI", tone: "error" });
+                return;
+              }
+              const absRemotePath = relPath.startsWith("/")
+                ? relPath
+                : `${parsed.dir.replace(/\/+$/, "")}/${relPath.replace(/^\/+/, "")}`;
+              const readRes = await transferSshFileChunkedAction(
+                connectionMode(),
+                credentials(),
+                { kind: "read", host: parsed.host, remotePath: absRemotePath },
+                refreshCurrentCredentials,
+              );
+              const payloadBytes = new TextEncoder().encode(selectedFileContent() ?? "");
+              if (payloadBytes.length > 0 && readRes.bytes === undefined) {
+                await transferSshFileChunkedAction(
+                  connectionMode(),
+                  credentials(),
+                  { kind: "write", host: parsed.host, remotePath: absRemotePath, bytes: payloadBytes },
+                  refreshCurrentCredentials,
+                );
+              }
+              showToast({ title: `SSH chunk synced (${readRes.size ?? payloadBytes.length} B)`, tone: "info" });
+            } else {
+              const res = await writeBinaryWorkspaceFileAction(
+                connectionMode(),
+                credentials(),
+                ws.rootUri,
+                relPath,
+                encodeUtf8Base64(selectedFileContent() || ""),
+                refreshCurrentCredentials,
+              );
+              showToast({ title: `Binary saved: ${res.path} (${res.size} B)`, tone: "success" });
+            }
+          }}
+          style={{ ...chipBtnStyle(), paddingVertical: 3 }}
+        >
+          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+            {activeWorkspace()?.kind === "ssh" ? "SSH Chunk I/O" : "Binary Save"}
+          </Text>
+        </Button>
+      </View>
+
       <Scroll style={{ flex: 1, minHeight: 0 }}>
         <View style={{ gap: 6 }}>
           <If when={filesEntries().length === 0}>
             <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("rsb.filesEmpty")}</Text>
           </If>
           <Each of={filesEntries()} key={(entry) => entry.path}>
-            {(entry) => (
+            {(entry) => {
+              const isIgnored = () =>
+                (gitIgnoredPathsByWorkspace()[activeWorkspace()?.rootUri ?? ""] ?? []).includes(
+                  entry().path,
+                );
+              return (
               <Button
                 testID={`rsb-file-${entry().name}`}
                 onPress={() => {
@@ -586,6 +683,7 @@ export function FilesTab() {
                     selectedFilePath() === entry().path ? tokens().accentBg : tokens().borderSubtle,
                   backgroundColor:
                     selectedFilePath() === entry().path ? tokens().accentSoft : tokens().surfaceCard,
+                  opacity: isIgnored() ? 0.55 : 1,
                   alignItems: "flex-start",
                 }}
               >
@@ -602,7 +700,7 @@ export function FilesTab() {
                         minWidth: 0,
                         fontSize: 12,
                         fontWeight: "500",
-                        color: tokens().textPrimary,
+                        color: isIgnored() ? tokens().textTertiary : tokens().textPrimary,
                         numberOfLines: 1,
                         textOverflow: "ellipsis",
                       }}
@@ -615,7 +713,8 @@ export function FilesTab() {
                   </Text>
                 </View>
               </Button>
-            )}
+              );
+            }}
           </Each>
         </View>
       </Scroll>

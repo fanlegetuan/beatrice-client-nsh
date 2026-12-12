@@ -35,6 +35,7 @@ import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { TeamIssueViewMode } from "../../transport/types";
 import { IssueGanttBoardView, TeamSavedViewsBar } from "./IssueP1Sections";
+import { IssuesBoardQuickCreateP2Bar } from "./IssueP2Panels";
 
 const VIEW_MODES: readonly { id: TeamIssueViewMode; key: string }[] = [
   { id: "board", key: "team.viewBoard" },
@@ -233,6 +234,8 @@ export function IssuesBoardView() {
           }
         }}
       />
+
+      <IssuesBoardQuickCreateP2Bar />
 
       <If when={selectedIssueIds().length > 0}>
         <View

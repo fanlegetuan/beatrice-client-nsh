@@ -19,6 +19,7 @@ import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/theme
 import { EmployeeChatView } from "./EmployeeChatView";
 import { IssueDetailPane } from "./IssueDetailPane";
 import { IssuesBoardView } from "./IssuesBoardView";
+import { InboxArchivedP2Panel } from "./IssueP2Panels";
 import { TeamDirectoryViews } from "./TeamDirectoryViews";
 import { TeamSpaceSettingsView } from "./TeamSpaceSettingsView";
 
@@ -203,6 +204,7 @@ export function TeamWorkspace() {
                   </Each>
                 </View>
               </Scroll>
+              <InboxArchivedP2Panel />
             </View>
             <IssueDetailPane />
           </View>

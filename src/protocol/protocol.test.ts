@@ -85,6 +85,33 @@ import {
   isSystemReservedShortcut,
   sanitizeCustomMcpId,
 } from "../state/settingsP1Store";
+import {
+  checkGitIgnoredPaths,
+  checkNodeUsageAccess,
+  fetchClaudeSubscriptionUsage,
+  fetchCodexSubscriptionUsage,
+  fetchNodeUsage,
+  fetchPersonalUsageHistory,
+  fetchPersonalUsageTaskRanking,
+  fetchPersonalUsageTaskTotals,
+  installPluginPackage,
+  installSkillPackage,
+  probeImageToolAttach,
+  worktreeRemove,
+  worktreeRestore,
+} from "../transport/nodeP2Client";
+import { archiveTeamInboxItem, markTeamInboxRead } from "../transport/teamClient";
+import {
+  archiveTeamProject,
+  assignProjectWorkflow,
+  fetchEmployeeRevisions,
+  fetchEmployeeUsage,
+  fetchSpaceIssueFacets,
+  saveWorkflowColumnHandoff,
+  submitChatCommand,
+  updateTeamComment,
+  updateTeamSkill,
+} from "../transport/teamP2Client";
 
 test("awbProfile handles awb:// and ssh:// projects identically to desktop rules", () => {
   expect(parseSshProjectWorkingDir("ssh://dev-227/srv/app")).toEqual({
@@ -1068,4 +1095,294 @@ test("clearExtrasForRealMode empties demo seeds while applyLiveAgentTaskUpdate p
   resetRightSidebarExtrasDemo();
 });
 
+test("P2 Node RPCs, Control Plane /me/* usage REST, and Team P2 REST wire contracts", async () => {
+  const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+  const origFetch = globalThis.fetch;
+  const fakeCreds = {
+    controlPlaneUrl: "https://control.test",
+    userId: "u-p2",
+    username: "parity-tester",
+    displayName: "Parity Tester",
+    nodeId: "node-p2",
+    nodeUrl: "https://node.test",
+    nodeAccessToken: "tok-p2",
+    nodeExpiresAt: Date.now() + 60_000,
+  };
+
+  try {
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      let parsedBody: unknown = undefined;
+      if (typeof init?.body === "string") {
+        try {
+          parsedBody = JSON.parse(init.body);
+        } catch {
+          parsedBody = init.body;
+        }
+      } else if (init?.body) {
+        parsedBody = "<binary>";
+      }
+      calls.push({ method, url, body: parsedBody });
+
+      if (url.endsWith("/me/usage-history")) {
+        return new Response(
+          JSON.stringify({
+            result: {
+              daily_by_engine_model: [
+                { day: "2026-12-11", engine: "claude-code", model: "claude-opus-4-6", input: 100, output: 50, cache_read: 0, cache_creation: 0, total: 150 },
+              ],
+              errors: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/me/usage-task-ranking")) {
+        return new Response(
+          JSON.stringify({
+            result: { tasks: [{ session_id: "s-1", total: 150 }], coverage_start: "2026-12-01", errors: [] },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/me/usage-task-totals")) {
+        return new Response(
+          JSON.stringify({ result: { totals: { "s-1": 4200 }, errors: [] } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/me/node-usage/access")) {
+        return new Response(
+          JSON.stringify({ result: { allowed: true } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/me/node-usage")) {
+        return new Response(
+          JSON.stringify({ result: { members: [{ user_id: "u-1", display_name: "Alice" }], errors: [] } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/fs/upload")) {
+        return new Response(
+          JSON.stringify({ result: { path: "uploads/.skill-package-mock.zip", size: 4, written: true } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/employees/emp-1/revisions")) {
+        return new Response(
+          JSON.stringify({ revisions: [{ id: "rev-1", summary: "v1" }], has_more: false, next_cursor: null }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/rpc")) {
+        const rpc = parsedBody as { method: string; params: Record<string, unknown> };
+        if (rpc.method === "workspace_get") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { path: "/data/operators/u-p2/workspaces/default" } }), { status: 200 });
+        }
+        if (rpc.method === "claude_subscription_usage") {
+          return new Response(
+            JSON.stringify({ jsonrpc: "2.0", id: 1, result: { available: true, configured: true, fiveHour: { utilization: 18 } } }),
+            { status: 200 },
+          );
+        }
+        if (rpc.method === "codex_subscription_usage") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { available: true, planType: "pro" } }), { status: 200 });
+        }
+        if (rpc.method === "image_tool_attach") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { available: true } }), { status: 200 });
+        }
+        if (rpc.method === "skill_install_package") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { installed: true, name: "demo-skill", path: "/skills/demo-skill" } }), { status: 200 });
+        }
+        if (rpc.method === "plugin_install_package") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { installed: true, name: "demo-plugin" } }), { status: 200 });
+        }
+        if (rpc.method === "worktree_remove") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { removed: true } }), { status: 200 });
+        }
+        if (rpc.method === "worktree_restore") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { state: "present", branch: "feat/wt-1" } }), { status: 200 });
+        }
+        if (rpc.method === "git_check_ignore") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { paths: ["dist/"], truncated: false } }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true, id: "res-1", status: "accepted" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    // 1. Control Plane /me/* usage REST (NOT Node /rpc!) + { result } envelope unwrapping
+    const hist = await fetchPersonalUsageHistory(fakeCreds, 14);
+    expect(hist.daily_by_engine_model.length).toBe(1);
+    expect(calls[calls.length - 1].url).toBe("https://control.test/me/usage-history");
+    expect(calls[calls.length - 1].body).toEqual({ days: 14 });
+
+    const rank = await fetchPersonalUsageTaskRanking(fakeCreds, "2026-12-01", "2026-12-12");
+    expect(rank.tasks[0].session_id).toBe("s-1");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/me/usage-task-ranking");
+
+    const totals = await fetchPersonalUsageTaskTotals(fakeCreds, ["s-1"], "2026-12-01", "2026-12-12");
+    expect(totals.totals["s-1"]).toBe(4200);
+    expect(calls[calls.length - 1].url).toBe("https://control.test/me/usage-task-totals");
+
+    const access = await checkNodeUsageAccess(fakeCreds);
+    expect(access.allowed).toBe(true);
+    expect(calls[calls.length - 1].method).toBe("GET");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/me/node-usage/access");
+
+    await fetchNodeUsage(fakeCreds, { view: "quota" });
+    expect(calls[calls.length - 1].method).toBe("POST");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/me/node-usage");
+    expect(calls[calls.length - 1].body).toEqual({ view: "quota" });
+
+    // 2. Node P2 RPCs: subscription usage, image_tool_attach, skill/plugin install, worktree & git_check_ignore
+    const claudeSub = await fetchClaudeSubscriptionUsage(fakeCreds, true);
+    expect(claudeSub.available).toBe(true);
+    expect((calls[calls.length - 1].body as { method: string; params: Record<string, unknown> }).params).toEqual({ force: true });
+
+    const codexSub = await fetchCodexSubscriptionUsage(fakeCreds);
+    expect(codexSub.available).toBe(true);
+
+    const imgAttach = await probeImageToolAttach(fakeCreds);
+    expect(imgAttach.available).toBe(true);
+
+    const skillRes = await installSkillPackage(fakeCreds, {
+      archiveBytes: new Uint8Array([80, 75, 3, 4]),
+      overwrite: true,
+      name: "demo-skill",
+    });
+    expect(skillRes.installed).toBe(true);
+    expect(calls.some((c) => c.url.includes("/fs/upload") && c.method === "POST")).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.url.endsWith("/rpc") &&
+          (c.body as { method?: string })?.method === "skill_install_package" &&
+          (c.body as { params?: { archive_path?: string } })?.params?.archive_path ===
+            "/data/operators/u-p2/workspaces/default/uploads/.skill-package-mock.zip",
+      ),
+    ).toBe(true);
+    expect(
+      calls.some((c) => c.url.endsWith("/rpc") && (c.body as { method?: string })?.method === "fs_delete"),
+    ).toBe(true);
+
+    const pluginRes = await installPluginPackage(fakeCreds, {
+      agent: "claude-code",
+      archiveBase64: "UEsDBA==",
+      overwrite: false,
+      name: "demo-plugin",
+    });
+    expect(pluginRes.installed).toBe(true);
+    expect((calls[calls.length - 1].body as { params: Record<string, unknown> }).params).toEqual({
+      agent: "claude-code",
+      archive_base64: "UEsDBA==",
+      overwrite: false,
+      name: "demo-plugin",
+    });
+
+    // ssh:// capability gate rejection for worktree & git_check_ignore
+    let sshRejected = false;
+    try {
+      await worktreeRemove(fakeCreds, "ssh://dev-227/srv/app", "wt-1");
+    } catch {
+      sshRejected = true;
+    }
+    expect(sshRejected).toBe(true);
+
+    let sshRestoreRejected = false;
+    try {
+      await worktreeRestore(fakeCreds, "ssh://dev-227/srv/app", "wt-1", true);
+    } catch {
+      sshRestoreRejected = true;
+    }
+    expect(sshRestoreRejected).toBe(true);
+
+    let defaultWsRejected = false;
+    try {
+      await worktreeRemove(fakeCreds, "awb://default", "wt-1");
+    } catch {
+      defaultWsRejected = true;
+    }
+    expect(defaultWsRejected).toBe(true);
+
+    const sshIgnore = await checkGitIgnoredPaths(fakeCreds, "ssh://dev-227/srv/app", ["dist/"]);
+    expect(sshIgnore.paths).toEqual([]);
+
+    // awb://<project> allowed for worktree & git_check_ignore
+    const wtRm = await worktreeRemove(fakeCreds, "awb://beatrice-client-nsh", "wt-1", { dir: ".beatrice-worktrees" });
+    expect(wtRm.removed).toBe(true);
+    const wtRs = await worktreeRestore(fakeCreds, "awb://beatrice-client-nsh", "wt-1", true, { dir: ".beatrice-worktrees" });
+    expect(wtRs.state).toBe("present");
+    const awbIgnore = await checkGitIgnoredPaths(fakeCreds, "awb://beatrice-client-nsh", ["dist/", "src/"]);
+    expect(awbIgnore.paths).toEqual(["dist/"]);
+
+    // 3. Team P2 REST wire contracts (exact HTTP verbs & paths)
+    await updateTeamSkill(fakeCreds, "sk-1", { content: "# Skill", expected_version: 2 });
+    expect(calls[calls.length - 1].method).toBe("PUT");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/skills/sk-1");
+    expect(calls[calls.length - 1].body).toEqual({ content: "# Skill", expected_version: 2 });
+
+    await archiveTeamProject(fakeCreds, "proj-1", true);
+    expect(calls[calls.length - 1].method).toBe("PUT");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/projects/proj-1/archive");
+    expect(calls[calls.length - 1].body).toEqual({ archived: true });
+
+    await assignProjectWorkflow(fakeCreds, "proj-1", { workflow_id: "wf-2", dry_run: true });
+    expect(calls[calls.length - 1].method).toBe("POST");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/projects/proj-1/workflow");
+    expect(calls[calls.length - 1].body).toEqual({ workflow_id: "wf-2", dry_run: true });
+
+    await submitChatCommand(fakeCreds, "chat-1", { kind: "fork" });
+    expect(calls[calls.length - 1].method).toBe("POST");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/chats/chat-1/commands");
+    expect(typeof (calls[calls.length - 1].body as { request_id?: string }).request_id).toBe("string");
+
+    await updateTeamComment(fakeCreds, "cmt-1", { content: "Edited", expected_revision: 4 });
+    expect(calls[calls.length - 1].method).toBe("PATCH");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/comments/cmt-1");
+    expect(calls[calls.length - 1].body).toEqual({
+      content: "Edited",
+      expected_revision: 4,
+      attachment_ids: [],
+      inline_attachment_ids: [],
+      suppress_employee_ids: [],
+    });
+
+    await markTeamInboxRead(fakeCreds, "sp-1", "inb-9");
+    expect(calls[calls.length - 1].method).toBe("POST");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/inbox/inb-9/read");
+
+    await archiveTeamInboxItem(fakeCreds, "sp-1", "inb-9");
+    expect(calls[calls.length - 1].method).toBe("POST");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/inbox/inb-9/archive");
+
+    await saveWorkflowColumnHandoff(fakeCreds, "wf-1", "in_review", {
+      handler: { type: "employee", id: "emp-1" },
+      instructions: "Check wire contracts",
+    });
+    expect(calls[calls.length - 1].method).toBe("PUT");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/workflows/wf-1/handoffs/in_review");
+
+    const revs = await fetchEmployeeRevisions(fakeCreds, "emp-1");
+    expect(revs.length).toBe(1);
+    expect(revs[0].id).toBe("rev-1");
+    expect(calls[calls.length - 1].method).toBe("GET");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/employees/emp-1/revisions?limit=50");
+
+    await fetchEmployeeUsage(fakeCreds, "emp-1", 30, undefined, "Asia/Tokyo");
+    expect(calls[calls.length - 1].method).toBe("GET");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/employees/emp-1/usage?days=30&tz=Asia%2FTokyo");
+
+    await fetchSpaceIssueFacets(fakeCreds, "sp-1");
+    expect(calls[calls.length - 1].method).toBe("GET");
+    expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/spaces/sp-1/issues/facets");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
 

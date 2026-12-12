@@ -25,6 +25,7 @@ import {
   togglePinTeamChatAction,
 } from "../../state/teamWaveCStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import { EmployeeChatP2Controls } from "./EmployeeChatP2Controls";
 
 export function EmployeeChatView() {
   const tokens = () => activeTheme().tokens;
@@ -267,6 +268,16 @@ export function EmployeeChatView() {
             )}
           </If>
         </View>
+
+        <If when={activeChat()}>
+          {(chat) => (
+            <EmployeeChatP2Controls
+              chatId={chat().id}
+              employeeId={chat().employee_id}
+              lastMessageId={messages()[messages().length - 1]?.id}
+            />
+          )}
+        </If>
 
         <Scroll style={{ flex: 1, minHeight: 0, padding: 16 }}>
           <View style={{ gap: 10, maxWidth: 820 }}>

@@ -152,8 +152,10 @@ function checkUnusedTransportExports(srcFiles, allowedSet) {
   const transportFiles = [
     path.join(ROOT, 'src', 'transport', 'teamClient.ts'),
     path.join(ROOT, 'src', 'transport', 'teamP1Client.ts'),
+    path.join(ROOT, 'src', 'transport', 'teamP2Client.ts'),
     path.join(ROOT, 'src', 'transport', 'nodeClient.ts'),
     path.join(ROOT, 'src', 'transport', 'nodeM3Client.ts'),
+    path.join(ROOT, 'src', 'transport', 'nodeP2Client.ts'),
   ].filter((f) => fs.existsSync(f));
 
   const consumerFiles = srcFiles.filter(
@@ -204,7 +206,7 @@ function checkAwbRedLines() {
     }
   }
 
-  for (const rel of ['src/features/team/TeamGoalsProjectsView.tsx', 'src/features/team/ProjectCloudFilesPanel.tsx']) {
+  for (const rel of ['src/features/team/TeamGoalsProjectsView.tsx', 'src/features/team/ProjectCloudFilesPanel.tsx', 'src/features/team/TeamOrgP2Panels.tsx']) {
     const full = path.join(ROOT, rel);
     if (fs.existsSync(full)) {
       const text = fs.readFileSync(full, 'utf8');

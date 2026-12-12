@@ -28,6 +28,11 @@ import {
   unstageReviewFileAction,
 } from "../../state/gitReviewActions";
 import { worktreeBranchesList } from "../../state/m3Store";
+import {
+  probeOrRestoreWorktreeAction,
+  removeManagedWorktreeAction,
+  worktreeRestoreProbeStatus,
+} from "../../state/p2NodeStore";
 import { activeTheme } from "../../theme/themeStore";
 
 /** Right Sidebar Git Diff review tab with Split/Unified view, file Stage/Unstage/Discard, and Commit & Push (`awb://` gated). */
@@ -310,6 +315,84 @@ export function DiffTab() {
           </Button>
         </View>
       </View>
+
+      <If when={gitSupported() && activeSession()?.worktreeBranch}>
+        <View
+          testID="rsb-diff-worktree-p2"
+          style={{
+            paddingHorizontal: 8,
+            paddingVertical: 5,
+            borderRadius: 7,
+            borderWidth: 1,
+            borderColor: tokens().borderSubtle,
+            backgroundColor: tokens().surfaceCard,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 6,
+            flexWrap: "wrap",
+          }}
+        >
+          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+            {`Worktree: ${activeSession()!.worktreeBranch}${worktreeRestoreProbeStatus() ? ` (${worktreeRestoreProbeStatus()!.state})` : ""}`}
+          </Text>
+          <View style={{ flexDirection: "row", gap: 4 }}>
+            <Button
+              testID="rsb-wt-probe-btn"
+              onPress={async () => {
+                const name = activeSession()!.worktreeBranch!.replace(/^beatrice\//, "");
+                const res = await probeOrRestoreWorktreeAction(
+                  connectionMode(),
+                  credentials(),
+                  activeWorkspace()?.rootUri ?? "",
+                  name,
+                  false,
+                  refreshCurrentCredentials,
+                );
+                showToast({ title: `Worktree state: ${res.state}`, tone: "info" });
+              }}
+              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
+            >
+              <Text style={{ fontSize: 9, color: tokens().textPrimary }}>Probe</Text>
+            </Button>
+            <Button
+              testID="rsb-wt-restore-btn"
+              onPress={async () => {
+                const name = activeSession()!.worktreeBranch!.replace(/^beatrice\//, "");
+                const res = await probeOrRestoreWorktreeAction(
+                  connectionMode(),
+                  credentials(),
+                  activeWorkspace()?.rootUri ?? "",
+                  name,
+                  true,
+                  refreshCurrentCredentials,
+                );
+                showToast({ title: `Restore: ${res.state}`, tone: "success" });
+              }}
+              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
+            >
+              <Text style={{ fontSize: 9, color: tokens().accentBg }}>Restore</Text>
+            </Button>
+            <Button
+              testID="rsb-wt-remove-btn"
+              onPress={async () => {
+                const name = activeSession()!.worktreeBranch!.replace(/^beatrice\//, "");
+                const ok = await removeManagedWorktreeAction(
+                  connectionMode(),
+                  credentials(),
+                  activeWorkspace()?.rootUri ?? "",
+                  name,
+                  refreshCurrentCredentials,
+                );
+                showToast({ title: ok ? "Worktree removed" : "Remove skipped", tone: "info" });
+              }}
+              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
+            >
+              <Text style={{ fontSize: 9, color: tokens().destructive }}>Remove</Text>
+            </Button>
+          </View>
+        </View>
+      </If>
 
       <If when={gitSupported() && gitStatusFiles().length > 0}>
         <View

@@ -52,6 +52,7 @@ import { getSpaceCatalog, resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { TeamIssueSummary } from "../../transport/types";
 import { IssueTimelineDeliverablesBlockersPanel } from "./IssueP1Sections";
+import { IssueDetailP2Controls } from "./IssueP2Panels";
 
 const FALLBACK_STATUS_ITEMS: SelectItem[] = [
   { value: "Open", title: "Open" },
@@ -785,6 +786,13 @@ export function IssueDetailPane() {
             <IssueTimelineDeliverablesBlockersPanel
               issueId={issue().id}
               revision={issue().revision}
+            />
+
+            <IssueDetailP2Controls
+              issueId={issue().id}
+              firstCommentId={issue().comments?.[0]?.id}
+              firstPrId={prsByIssue()[issue().id]?.[0]?.id}
+              firstRunId={runsByIssue()[issue().id]?.[0]?.id}
             />
 
             <View style={{ gap: 8 }}>

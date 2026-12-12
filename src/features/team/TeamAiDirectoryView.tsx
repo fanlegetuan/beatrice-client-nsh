@@ -50,6 +50,7 @@ import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme } from "../../theme/themeStore";
 import type { AgentEngine } from "../../transport/types";
 import { EmployeeWorkspaceAndSkillsPanel } from "./EmployeeP1AndUsageErrorsPanels";
+import { EmployeeOrgP2Actions, SquadAndSkillP2Controls } from "./TeamOrgP2Panels";
 
 /** Team Employees (create + lifecycle + /env + /ssh-hosts + /mcp-servers), Squads, and Skills. */
 export function TeamAiDirectoryView(props: {
@@ -625,6 +626,7 @@ export function TeamAiDirectoryView(props: {
                   </View>
 
                   <EmployeeWorkspaceAndSkillsPanel employeeId={emp().id} />
+                  <EmployeeOrgP2Actions employeeId={emp().id} />
                 </View>
               );
             }}
@@ -730,6 +732,7 @@ export function TeamAiDirectoryView(props: {
                     }}
                   </Each>
                 </View>
+                <SquadAndSkillP2Controls mode="squad" targetId={sq().id} />
               </View>
             )}
           </Each>
@@ -808,6 +811,7 @@ export function TeamAiDirectoryView(props: {
                   <View style={props.cardStyle()}>
                     <TextView markdown={skill().content} selectable />
                   </View>
+                  <SquadAndSkillP2Controls mode="skill" targetId={skill().id} />
 
                   <If when={files().length > 0}>
                     <View testID="team-skill-files" style={props.cardStyle()}>
