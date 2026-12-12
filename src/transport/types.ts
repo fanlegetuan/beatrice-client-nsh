@@ -325,7 +325,16 @@ export interface TeamCommentEntry {
   author_name: string;
   author_type: "member" | "employee" | "squad" | "system";
   content: string;
+  revision?: number;
   created_at: string;
+}
+
+export interface TeamIssueAttachmentItem {
+  id: string;
+  blob_id?: string;
+  filename: string;
+  content_type?: string;
+  size_bytes?: number;
 }
 
 export interface TeamIssueDetail {
@@ -344,6 +353,8 @@ export interface TeamIssueDetail {
   label_ids?: string[];
   meta?: Record<string, string>;
   revision?: number;
+  attachments?: TeamIssueAttachmentItem[];
+  reactions?: Record<string, number>;
   updated_at: string;
   comments: TeamCommentEntry[];
 }
@@ -422,6 +433,7 @@ export interface TeamSkillItem {
   name: string;
   description: string;
   content: string;
+  version?: number;
   updated_at: string;
 }
 
@@ -442,6 +454,8 @@ export interface TeamChatMessage {
   role: "user" | "assistant";
   author_name: string;
   content: string;
+  run_id?: string | null;
+  failure_reason?: string | null;
   created_at: string;
 }
 
@@ -449,7 +463,7 @@ export interface TeamSpaceMember {
   user_id: string;
   username: string;
   display_name: string;
-  role: "owner" | "admin" | "member";
+  role: "owner" | "admin" | "member" | "guest";
   kind?: "human" | "ai";
 }
 

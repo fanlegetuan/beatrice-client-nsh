@@ -4,6 +4,7 @@ import { Icon } from "../../components/Icon";
 import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
+  activeSpaceId,
   connectionMode,
   credentials,
   refreshCurrentCredentials,
@@ -16,6 +17,7 @@ import {
   spaceEmployees,
   teamChats,
 } from "../../state/teamStore";
+import { loadChatP2StateAction, manageChatQueueAction } from "../../state/teamP2Store";
 import {
   deleteTeamChatAction,
   markTeamChatReadAction,
@@ -38,6 +40,20 @@ export function EmployeeChatView() {
   const messages = () => {
     const chat = activeChat();
     return chat ? (chatMessagesById()[chat.id] ?? []) : [];
+  };
+  const lastAssistantRunId = () => {
+    const list = messages();
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === "assistant" && list[i].run_id) return list[i].run_id!;
+    }
+    return null;
+  };
+  const lastFailedMessageId = () => {
+    const list = messages();
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].failure_reason) return list[i].id;
+    }
+    return undefined;
   };
 
   async function handleSend(): Promise<void> {
@@ -100,6 +116,16 @@ export function EmployeeChatView() {
                   testID={`team-chat-thread-${c().id}`}
                   onPress={() => {
                     activeChatId.set(c().id);
+                    const sp = activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+                    if (sp) {
+                      void loadChatP2StateAction(
+                        connectionMode(),
+                        credentials(),
+                        sp,
+                        c().id,
+                        refreshCurrentCredentials,
+                      );
+                    }
                     if (c().unread_count > 0) {
                       void markTeamChatReadAction({
                         mode: connectionMode(),
@@ -132,7 +158,7 @@ export function EmployeeChatView() {
                       </If>
                     </View>
                     <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                      {`${c().archived ? "[归档] " : ""}${c().title}`}
+                      {`${c().archived ? `[${tr("team.p2.archivedBadge")}] ` : ""}${c().title}`}
                     </Text>
                   </View>
                 </Button>
@@ -275,6 +301,8 @@ export function EmployeeChatView() {
               chatId={chat().id}
               employeeId={chat().employee_id}
               lastMessageId={messages()[messages().length - 1]?.id}
+              lastAssistantRunId={lastAssistantRunId()}
+              lastFailedMessageId={lastFailedMessageId()}
             />
           )}
         </If>
@@ -289,7 +317,7 @@ export function EmployeeChatView() {
                     padding: 12,
                     borderRadius: 9,
                     borderWidth: 1,
-                    borderColor: tokens().borderSubtle,
+                    borderColor: m().failure_reason ? tokens().destructive : tokens().borderSubtle,
                     backgroundColor:
                       m().role === "user"
                         ? withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "eb")
@@ -297,9 +325,31 @@ export function EmployeeChatView() {
                     gap: 6,
                   }}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
-                    {m().author_name}
-                  </Text>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
+                      {m().author_name}
+                    </Text>
+                    <If when={Boolean(m().failure_reason)}>
+                      <Button
+                        onPress={() => {
+                          const cid = activeChat()?.id;
+                          if (!cid) return;
+                          void manageChatQueueAction(
+                            connectionMode(),
+                            credentials(),
+                            cid,
+                            { kind: "dismiss-failure", messageId: m().id },
+                            refreshCurrentCredentials,
+                          );
+                        }}
+                        style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
+                      >
+                        <Text style={{ fontSize: 9, color: tokens().destructive }}>
+                          {`${m().failure_reason} · ${tr("team.p2.dismissError")}`}
+                        </Text>
+                      </Button>
+                    </If>
+                  </View>
                   <TextView markdown={m().content} selectable />
                 </View>
               )}

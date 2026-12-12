@@ -223,8 +223,35 @@ export async function fetchTeamIssueDetail(
     author_name: String(c.author_name ?? c.author_id ?? "Member"),
     author_type: (c.author_type as TeamCommentEntry["author_type"]) ?? "member",
     content: String(c.content ?? ""),
+    revision: typeof c.revision === "number" ? c.revision : undefined,
     created_at: String(c.created_at ?? ""),
   }));
+  const attachments = Array.isArray(issue.attachments)
+    ? (issue.attachments as Array<Record<string, unknown>>)
+        .filter((a) => a && typeof a === "object")
+        .map((a) => ({
+          id: String(a.id ?? ""),
+          blob_id: a.blob_id ? String(a.blob_id) : undefined,
+          filename: String(a.filename ?? "attachment"),
+          content_type: a.content_type ? String(a.content_type) : undefined,
+          size_bytes: typeof a.size_bytes === "number" ? a.size_bytes : undefined,
+        }))
+    : undefined;
+  let reactions: Record<string, number> | undefined;
+  if (Array.isArray(issue.reactions)) {
+    const counts: Record<string, number> = {};
+    for (const r of issue.reactions as Array<Record<string, unknown>>) {
+      const emoji = String(r?.emoji ?? "").trim();
+      if (emoji) counts[emoji] = (counts[emoji] ?? 0) + 1;
+    }
+    reactions = counts;
+  } else if (issue.reactions && typeof issue.reactions === "object") {
+    const counts: Record<string, number> = {};
+    for (const [k, v] of Object.entries(issue.reactions as Record<string, unknown>)) {
+      if (typeof v === "number") counts[k] = v;
+    }
+    reactions = counts;
+  }
   return {
     id: String(issue.id ?? issueId),
     space_id: String(issue.space_id ?? ""),
@@ -238,6 +265,8 @@ export async function fetchTeamIssueDetail(
     assignee_type: issue.assignee_type as TeamIssueDetail["assignee_type"],
     assignee_name: String(issue.assignee_name ?? issue.assignee_id ?? "Unassigned"),
     revision: typeof issue.revision === "number" ? issue.revision : undefined,
+    attachments,
+    reactions,
     updated_at: String(issue.updated_at ?? ""),
     comments,
   };
@@ -567,6 +596,7 @@ export async function fetchSpaceSkills(
     name: String(sk.name ?? ""),
     description: String(sk.description ?? ""),
     content: String(sk.content ?? sk.skill_md ?? ""),
+    version: typeof sk.version === "number" ? sk.version : undefined,
     updated_at: String(sk.updated_at ?? ""),
   }));
 }
@@ -634,6 +664,8 @@ export async function fetchTeamChatMessages(
     role: m.role === "user" ? "user" : "assistant",
     author_name: String(m.author_name ?? (m.role === "user" ? "Operator" : "Employee")),
     content: String(m.content ?? ""),
+    run_id: typeof m.run_id === "string" ? m.run_id : null,
+    failure_reason: typeof m.failure_reason === "string" ? m.failure_reason : null,
     created_at: String(m.created_at ?? ""),
   }));
 }
@@ -647,23 +679,59 @@ export async function sendTeamChatMessage(
   await teamRequest(creds, "POST", `/team/v1/chats/${encodeURIComponent(chatId)}/messages`, { content }, refreshToken);
 }
 
+export const TEAM_SSE_KEEPALIVE_TIMEOUT_MS = 45_000;
+
 export function startTeamEventStream(
   getCreds: () => AwbSessionCredentials | null,
   refreshToken: RefreshTokenFn,
   onFrame: (frame: TeamEventFrame) => void,
+  idleTimeoutMs = TEAM_SSE_KEEPALIVE_TIMEOUT_MS,
 ): () => void {
   let stopped = false;
   let controller: AbortController | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let backoffTimer: ReturnType<typeof setTimeout> | null = null;
+  let backoffResolve: (() => void) | null = null;
   let backoffMs = 500;
   let needsReset = false;
+
+  const clearIdleTimer = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+
+  const clearBackoffTimer = () => {
+    if (backoffTimer !== null) {
+      clearTimeout(backoffTimer);
+      backoffTimer = null;
+    }
+    if (backoffResolve) {
+      const fn = backoffResolve;
+      backoffResolve = null;
+      fn();
+    }
+  };
+
+  const armIdleTimer = (activeController: AbortController) => {
+    clearIdleTimer();
+    if (idleTimeoutMs <= 0) return;
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      activeController.abort();
+    }, idleTimeoutMs);
+  };
 
   const connect = async () => {
     while (!stopped) {
       const creds = getCreds();
       if (!creds) return;
-      controller = new AbortController();
+      const activeController = new AbortController();
+      controller = activeController;
       try {
         const { url, extraHeaders } = buildCpFetchTarget(creds.controlPlaneUrl, "/team/v1/events");
+        armIdleTimer(activeController);
         const res = await fetch(url, {
           method: "GET",
           headers: {
@@ -671,9 +739,10 @@ export function startTeamEventStream(
             Authorization: `Bearer ${creds.nodeAccessToken}`,
             ...extraHeaders,
           },
-          signal: controller.signal,
+          signal: activeController.signal,
         });
         if (res.status === 401) {
+          clearIdleTimer();
           await refreshToken();
           continue;
         }
@@ -685,8 +754,10 @@ export function startTeamEventStream(
         const decoder = new TextDecoder();
         let buffer = "";
         for (;;) {
+          armIdleTimer(activeController);
           const { value, done } = await reader.read();
           if (done || stopped) break;
+          armIdleTimer(activeController);
           buffer = parseSseChunk(buffer + decoder.decode(value, { stream: true }), (frame) => {
             if (frame.type === "ready") {
               onFrame({ type: "connection", state: "open" });
@@ -700,12 +771,21 @@ export function startTeamEventStream(
           });
         }
       } catch {
-        // Reconnect with exponential backoff below
+        // Reconnect with exponential backoff below (including 45s keepalive timeout abort)
+      } finally {
+        clearIdleTimer();
       }
       if (stopped) break;
       needsReset = true;
       onFrame({ type: "connection", state: "closed" });
-      await new Promise((r) => setTimeout(r, backoffMs));
+      await new Promise<void>((resolve) => {
+        backoffResolve = resolve;
+        backoffTimer = setTimeout(() => {
+          backoffTimer = null;
+          backoffResolve = null;
+          resolve();
+        }, backoffMs);
+      });
       backoffMs = Math.min(backoffMs * 2, 10_000);
     }
   };
@@ -713,6 +793,8 @@ export function startTeamEventStream(
   void connect();
   return () => {
     stopped = true;
+    clearIdleTimer();
+    clearBackoffTimer();
     controller?.abort();
   };
 }

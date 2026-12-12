@@ -7,6 +7,7 @@ import {
 import { isWorktreeSupportedForWorkdir } from "../protocol/capabilityGates";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import { worktreeCreate } from "../transport/nodeM3Client";
+import { scopedStorageKey } from "./persistence";
 import type {
   AgentEngine,
   AwbSessionCredentials,
@@ -14,7 +15,7 @@ import type {
   SoloSessionItem,
 } from "../transport/types";
 
-const ORCA_STORAGE_KEY = "beatrice.orca.teams.v1";
+const ORCA_STORAGE_SUFFIX = "orca.teams.v1";
 
 export const ORCA_SOFT_LIMIT = 5;
 export const ORCA_HARD_LIMIT = 8;
@@ -67,15 +68,26 @@ export const orcaTeamsByLead = signal<Record<string, OrcaTeam>>({});
 export const orcaWorkers = signal<OrcaWorker[]>([]);
 
 function persistOrcaState(): void {
+  const key = scopedStorageKey(ORCA_STORAGE_SUFFIX);
+  if (!key) return;
   const payload: OrcaSnapshot = {
     teams: orcaTeamsByLead(),
     workers: orcaWorkers(),
   };
-  void Storage.setItem(ORCA_STORAGE_KEY, JSON.stringify(payload)).catch(() => undefined);
+  void Storage.setItem(key, JSON.stringify(payload)).catch(() => undefined);
 }
 
-void Storage.getItem(ORCA_STORAGE_KEY)
-  .then((raw) => {
+export function resetOrcaState(): void {
+  orcaTeamsByLead.set({});
+  orcaWorkers.set([]);
+}
+
+export async function hydrateOrcaForAccount(owner: string): Promise<void> {
+  resetOrcaState();
+  const key = scopedStorageKey(ORCA_STORAGE_SUFFIX, owner);
+  if (!key) return;
+  try {
+    const raw = await Storage.getItem(key);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<OrcaSnapshot>;
     if (parsed.teams && typeof parsed.teams === "object") {
@@ -84,8 +96,10 @@ void Storage.getItem(ORCA_STORAGE_KEY)
     if (Array.isArray(parsed.workers)) {
       orcaWorkers.set(parsed.workers);
     }
-  })
-  .catch(() => undefined);
+  } catch {
+    // Ignore corrupt or unavailable storage
+  }
+}
 
 export function isOrcaWorkerSession(sessionId: string): boolean {
   return orcaWorkers().some((w) => w.sessionId === sessionId && !w.archived);

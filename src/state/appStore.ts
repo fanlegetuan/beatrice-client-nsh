@@ -4,6 +4,7 @@ import {
   closeAllLiveAgents,
   closeLiveAgent,
   dispatchRealAgentTurn,
+  ensureServerCwd,
   interruptLiveAgent,
   resolveLiveApproval,
   rewindLiveAgentFiles,
@@ -12,12 +13,11 @@ import {
 } from "../agent/agentManager";
 import type { AgentEvent } from "../agent/types";
 import { currentLocale, initI18n, setAppLocale, tr, type AppLocale } from "../i18n";
-import { buildSshProjectWorkingDir, parseSshProjectWorkingDir } from "../protocol/awbProfile";
+import { awbServerWorkdir, buildSshProjectWorkingDir, parseSshProjectWorkingDir } from "../protocol/awbProfile";
 import { hasPendingConfirm } from "../components/ui/ConfirmDialog";
 import {
   clearDisplayRefreshTimers,
   resolveActorName,
-  scheduleDisplayRefresh,
   setSpaceCatalog,
 } from "../team/spaceCatalog";
 import {
@@ -32,6 +32,7 @@ import {
   loadRealTeamDomain,
   patchIssueAction,
   refreshActiveChatMessages,
+  resetTeamDomainState,
   runAutopilotAction,
   seedDemoTeamDomain,
   selectOrStartEmployeeChat,
@@ -42,15 +43,52 @@ import {
   triggerGoalActionInStore,
 } from "./teamStore";
 import {
+  hydrateTeamDevicePrefsForAccount,
   loadIssueP1DetailsAction,
   loadProjectResourceFilesAction,
   loadSavedViewsAction,
   loadSpaceSettingsP1Action,
   loadSpaceUsageOverviewAction,
   projectResourcesByProject,
+  resetTeamP1State,
+  seedDemoTeamP1State,
 } from "./teamP1Store";
-import { customMcpServers } from "./settingsP1Store";
-import { hydrateSessionTokenTotalsAction } from "./p2NodeStore";
+import {
+  activeRunTranscript,
+  chatUnreadBySpace,
+  issueReactionsByIssue,
+  loadAndAckFeedbackUpdatesAction,
+  loadChatP2StateAction,
+  loadIssueP2ExtrasAction,
+  manageEmployeeP2Action,
+  manageInboxP2Action,
+  manageSquadSkillTemplateSpaceP2Action,
+  resetTeamP2State,
+  seedDemoTeamP2State,
+} from "./teamP2Store";
+import {
+  createTeamSseDispatcher,
+  mergeRunMessagesBySeq,
+  type TeamSseDispatcher,
+} from "./teamSseDispatcher";
+import { fetchChatUnreadSummary } from "../transport/teamP2Client";
+import {
+  customMcpServers,
+  hydrateSettingsP1ForAccount,
+  resetSettingsP1State,
+} from "./settingsP1Store";
+import {
+  hydrateSessionTokenTotalsAction,
+  refreshPersonalAndNodeUsageAction,
+  refreshSubscriptionQuotasAction,
+  resetP2NodeState,
+  seedDemoP2NodeState,
+} from "./p2NodeStore";
+import { hydrateOrcaForAccount, resetOrcaState } from "./orcaStore";
+import { hydrateSchedulerHost, resetSchedulerHostState } from "./schedulerHostStore";
+import { clearAllWorkspaceTerminals } from "./terminalDockStore";
+import { clearBrowserCommentDrafts } from "./browserCommentStore";
+import { removeSshProjectRpc } from "../transport/nodeP2Client";
 import {
   BUILTIN_THEMES,
   applyCustomThemeJson,
@@ -140,6 +178,7 @@ import {
   enqueueFollowUpMessage,
   errorRetryTextBySession,
   followUpBehavior,
+  hydrateFollowUpBehaviorForAccount,
   markTurnChangesUndone,
   pendingAskBySession,
   pendingPlanBySession,
@@ -151,6 +190,7 @@ import {
   recordTurnChanges,
   recordUserMessageUuid,
   removeQueuedMessage,
+  resetSoloInteractionState,
   rewindPreviewModal,
   sealSessionTodos,
   sessionLineageMap,
@@ -162,18 +202,20 @@ import {
   updatePendingPlan,
   userUuidByMessageId,
 } from "./soloInteractionStore";
-import { hydrateTaskTags } from "./taskTagsStore";
+import { hydrateTaskTags, resetTaskTagsState, seedDemoTaskTags } from "./taskTagsStore";
 import {
   attachLocalFilesAction,
   captureSavepointAction,
   composerAttachments,
   createManagedWorktreeForSession,
   deleteSavepointAction,
+  hydrateAutomationsForAccount,
   loadPersonalPrefsFromStorage,
   loadSavepointsAction,
   previewSavepointAction,
   refreshM3RealState,
   refreshWorktreeForWorkspace,
+  resetM3AccountState,
   restoreSavepointAction,
   seedDemoM3State,
   showArchivedSessions,
@@ -204,6 +246,7 @@ import {
   deriveSpaceSlug,
   loadRealTeamSpaceSettings,
   normalizeSpacePrefix,
+  resetTeamSpaceSettingsState,
   seedDemoTeamSpaceSettings,
   spaceInviteUrl,
   spaceStatuses,
@@ -212,11 +255,13 @@ import {
 import {
   loadIssueWaveCExtras,
   loadTeamTemplatesAction,
+  resetTeamWaveCState,
   seedDemoTeamWaveC,
 } from "./teamWaveCStore";
 import {
   loadRealWaveDData,
   loadWaveDPrefsFromStorage,
+  resetWaveDState,
   seedDemoWaveDState,
 } from "./settingsWaveDStore";
 import {
@@ -224,8 +269,11 @@ import {
   deletePersistedRealSession,
   hydrateMissingUiPreferences,
   hydrateRealAccountState,
+  hydrateSshWorkspaces,
   persistRealAccountState,
+  persistSshWorkspaces,
   persistWorkspaceRow,
+  setActivePersistenceOwner,
   type PersistedUiPrefKey,
 } from "./persistence";
 import type {
@@ -337,8 +385,23 @@ export function toggleWorkspaceCollapsed(workspaceId: string): void {
 
 export function openSettingsAt(tab: SettingsTabId): void {
   settingsTab.set(tab);
+  const mode = connectionMode();
+  const creds = credentials();
   if (tab === "usage") {
     void loadUsageSummary();
+    void refreshSubscriptionQuotasAction(mode, creds, false, refreshCurrentCredentials);
+    void refreshPersonalAndNodeUsageAction(mode, creds, 30, refreshCurrentCredentials);
+  } else if (tab === "account") {
+    void manageSquadSkillTemplateSpaceP2Action(
+      mode,
+      creds,
+      { kind: "profile-load" },
+      refreshCurrentCredentials,
+    ).catch(() => undefined);
+  } else if (tab === "about") {
+    void loadAndAckFeedbackUpdatesAction(mode, creds, undefined, refreshCurrentCredentials).catch(
+      () => undefined,
+    );
   }
   settingsOpen.set(true);
 }
@@ -399,14 +462,25 @@ export const activeMessages = computed<SoloMessage[]>(() => {
   return messagesBySession()[sess.id] ?? [];
 });
 
+const EMPTY_REVIEW_EVIDENCE: ReviewEvidenceResult = {
+  isGitRepo: false,
+  dirty: false,
+  branch: "",
+  stagedFiles: [],
+  unstagedFiles: [],
+  untrackedFiles: [],
+  stagedDiff: "",
+  unstagedDiff: "",
+};
+
 // --- Right sidebar content signals ---
-export const reviewEvidence = signal<ReviewEvidenceResult>(DEMO_REVIEW_EVIDENCE);
+export const reviewEvidence = signal<ReviewEvidenceResult>({ ...EMPTY_REVIEW_EVIDENCE });
 export const reviewDiffScope = signal<"unstaged" | "staged">("unstaged");
 export const gitStatusFiles = signal<WorkspaceGitStatusFile[]>([]);
 export const filesDirPath = signal("");
-export const filesEntries = signal<WorkspaceFsEntry[]>(DEMO_FS_TREE[""]);
-export const selectedFilePath = signal("nsh.json");
-export const selectedFileContent = signal(DEMO_FILE_CONTENTS["nsh.json"]);
+export const filesEntries = signal<WorkspaceFsEntry[]>([]);
+export const selectedFilePath = signal("");
+export const selectedFileContent = signal("");
 export const webviewUrl = signal("https://nsh.dev");
 export const webviewUrlDraft = signal("https://nsh.dev");
 export const webviewLastMessage = signal<string | null>(null);
@@ -433,6 +507,7 @@ export const activeIssue = computed<TeamIssueDetail | null>(() => {
 });
 
 let stopTeamSse: (() => void) | null = null;
+let sseDispatcher: TeamSseDispatcher | null = null;
 let streamTimer: ReturnType<typeof setInterval> | null = null;
 let initialized = false;
 
@@ -446,8 +521,54 @@ function clearTimers(): void {
     stopTeamSse();
     stopTeamSse = null;
   }
+  if (sseDispatcher) {
+    sseDispatcher.dispose();
+    sseDispatcher = null;
+  }
   clearDisplayRefreshTimers();
   void closeAllLiveAgents();
+}
+
+export function resetAccountScopedStores(): void {
+  setActivePersistenceOwner(null);
+  resetSettingsP1State();
+  resetOrcaState();
+  resetTaskTagsState();
+  resetSchedulerHostState();
+  resetM3AccountState();
+  resetWaveDState();
+  resetSoloInteractionState();
+  resetTeamDomainState();
+  resetTeamSpaceSettingsState();
+  resetTeamWaveCState();
+  resetTeamP1State();
+  resetTeamP2State();
+  resetP2NodeState();
+  clearExtrasForRealMode();
+  clearAllWorkspaceTerminals();
+  clearBrowserCommentDrafts();
+  composerDraft.set("");
+  sessions.set([]);
+  activeSessionId.set("");
+  messagesBySession.set({});
+  workspaces.set([]);
+  activeWorkspaceId.set("");
+  sshHosts.set([]);
+  quotaStatus.set(null);
+  usageHistorySummary.set(null);
+  interruptedCandidates.set([]);
+  spaces.set([]);
+  activeSpaceId.set("");
+  teamInbox.set([]);
+  activeIssueId.set("");
+  issuesById.set({});
+  teamError.set(null);
+  reviewEvidence.set({ ...EMPTY_REVIEW_EVIDENCE });
+  gitStatusFiles.set([]);
+  filesDirPath.set("");
+  filesEntries.set([]);
+  selectedFilePath.set("");
+  selectedFileContent.set("");
 }
 
 export const nodeConnectionState = signal<"connected" | "reconnecting" | "offline">("connected");
@@ -472,7 +593,9 @@ function syncRealPersistence(): void {
   if (connectionMode() !== "real") return;
   const creds = credentials();
   if (!creds) return;
-  persistRealAccountState(accountNamespace(creds), getNativeStore(), sessions(), messagesBySession());
+  const owner = accountNamespace(creds);
+  persistRealAccountState(owner, getNativeStore(), sessions(), messagesBySession());
+  persistSshWorkspaces(owner, workspaces());
 }
 
 function applyUiPreference(key: PersistedUiPrefKey, value: string): void {
@@ -607,6 +730,7 @@ export function signedOutMessage(reason: AwbSignedOutReason | null): string | nu
 
 function handleAuthExpired(reason: AwbSignedOutReason): void {
   clearTimers();
+  resetAccountScopedStores();
   credentials.set(null);
   signedOutReason.set(reason);
   void Storage.removeItem(STORAGE_CREDS_KEY).catch(() => undefined);
@@ -669,6 +793,7 @@ export async function signInReal(): Promise<boolean> {
 
 export function enterDemoMode(): void {
   clearTimers();
+  resetAccountScopedStores();
   authError.set(null);
   signedOutReason.set(null);
   connectionMode.set("demo");
@@ -740,6 +865,10 @@ export function enterDemoMode(): void {
   seedDemoTeamDomain(DEMO_TEAM_SPACES[0].id);
   seedDemoTeamSpaceSettings(DEMO_TEAM_SPACES[0].id);
   seedDemoTeamWaveC();
+  seedDemoTeamP1State();
+  seedDemoTeamP2State();
+  seedDemoP2NodeState();
+  seedDemoTaskTags();
   seedDemoWaveDState();
   teamInbox.set([...DEMO_TEAM_INBOX]);
   issuesById.set({ ...DEMO_TEAM_ISSUES });
@@ -771,9 +900,25 @@ async function loadSpaceDictionary(creds: AwbSessionCredentials, spaceId: string
 
 async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<void> {
   clearTimers();
+  resetAccountScopedStores();
+  const ownerNs = accountNamespace(creds);
+  setActivePersistenceOwner(ownerNs);
+  await Promise.all([
+    hydrateSettingsP1ForAccount(ownerNs),
+    hydrateOrcaForAccount(ownerNs),
+    hydrateTaskTags(ownerNs),
+    hydrateSchedulerHost(ownerNs),
+    hydrateAutomationsForAccount(ownerNs),
+    hydrateFollowUpBehaviorForAccount(ownerNs),
+    hydrateTeamDevicePrefsForAccount(ownerNs),
+  ]).catch(() => undefined);
+  loadPersonalPrefsFromStorage(ownerNs);
+  loadWaveDPrefsFromStorage(ownerNs);
+
   try {
-    const [wsList, ccCap, cxCap, quota, hosts] = await Promise.all([
+    const [wsList, savedSshList, ccCap, cxCap, quota, hosts] = await Promise.all([
       listNodeWorkspaces(creds, refreshCurrentCredentials),
+      hydrateSshWorkspaces(ownerNs),
       fetchAgentCapabilities(creds, "claude-code", refreshCurrentCredentials).catch(
         () => DEMO_CAPABILITIES["claude-code"],
       ),
@@ -788,8 +933,8 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
     quotaStatus.set(quota);
     sshHosts.set(hosts);
 
-    const activeList = wsList.length
-      ? wsList
+    const baseList: SoloWorkspaceItem[] = wsList.length
+      ? [...wsList]
       : [
           {
             id: "default",
@@ -799,13 +944,20 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
             updatedAt: Date.now(),
           },
         ];
+    const seenUris = new Set(baseList.map((w) => w.rootUri));
+    for (const sshWs of savedSshList) {
+      if (!seenUris.has(sshWs.rootUri)) {
+        seenUris.add(sshWs.rootUri);
+        baseList.push(sshWs);
+      }
+    }
+    const activeList = baseList;
     workspaces.set(activeList);
     const nativeStore = getNativeStore();
     for (const ws of activeList) {
       persistWorkspaceRow(nativeStore, ws);
     }
 
-    const ownerNs = accountNamespace(creds);
     const hydrated = await hydrateRealAccountState(ownerNs, nativeStore, activeList);
     if (hydrated && hydrated.sessions.length > 0) {
       sessions.set(hydrated.sessions);
@@ -847,7 +999,13 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
     void refreshReviewEvidence();
     void refreshM3RealState(creds, curWs.rootUri, refreshCurrentCredentials);
     if (curSess) {
-      void loadSavepointsAction("real", creds, curWs.rootUri, curSess.id, refreshCurrentCredentials);
+      void loadSavepointsAction(
+        "real",
+        creds,
+        curWs.rootUri,
+        curSess.serverSessionId || curSess.id,
+        refreshCurrentCredentials,
+      );
     }
     const serverIds = sessions()
       .map((s) => s.serverSessionId)
@@ -881,129 +1039,218 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
     if (loadedSpaces[0]) {
       const spId = loadedSpaces[0].id;
       activeSpaceId.set(spId);
-      const [, inbox] = await Promise.all([
-        loadSpaceDictionary(creds, spId).catch(() => undefined),
-        fetchTeamInbox(creds, spId, refreshCurrentCredentials),
-        loadRealTeamDomain(creds, spId, refreshCurrentCredentials).catch(() => undefined),
-        loadRealTeamSpaceSettings(creds, spId, refreshCurrentCredentials).catch(() => undefined),
-        loadSavedViewsAction("real", creds, spId, refreshCurrentCredentials).catch(() => undefined),
-        loadSpaceSettingsP1Action("real", creds, spId, refreshCurrentCredentials).catch(() => undefined),
-        loadSpaceUsageOverviewAction("real", creds, spId, 30, refreshCurrentCredentials).catch(() => undefined),
-        loadTeamTemplatesAction("real", creds, refreshCurrentCredentials).catch(() => undefined),
-        loadRealWaveDData(creds, spId, refreshCurrentCredentials).catch(() => undefined),
-      ]);
-      teamInbox.set(inbox);
-      if (inbox[0]) {
-        await openIssue(inbox[0].issue_id);
+      if (loadedSpaces[0].role === "guest") {
+        void manageSquadSkillTemplateSpaceP2Action(
+          "real",
+          creds,
+          { kind: "guest-portal-load", spaceId: spId },
+          refreshCurrentCredentials,
+        ).catch(() => undefined);
+      } else {
+        const [, inbox] = await Promise.all([
+          loadSpaceDictionary(creds, spId).catch(() => undefined),
+          fetchTeamInbox(creds, spId, refreshCurrentCredentials),
+          loadRealTeamDomain(creds, spId, refreshCurrentCredentials).catch(() => undefined),
+          loadRealTeamSpaceSettings(creds, spId, refreshCurrentCredentials).catch(() => undefined),
+          loadSavedViewsAction("real", creds, spId, refreshCurrentCredentials).catch(() => undefined),
+          loadSpaceSettingsP1Action("real", creds, spId, refreshCurrentCredentials).catch(() => undefined),
+          loadSpaceUsageOverviewAction("real", creds, spId, 30, refreshCurrentCredentials).catch(() => undefined),
+          loadTeamTemplatesAction("real", creds, refreshCurrentCredentials).catch(() => undefined),
+          loadRealWaveDData(creds, spId, refreshCurrentCredentials).catch(() => undefined),
+        ]);
+        teamInbox.set(inbox);
+        if (inbox[0]) {
+          await openIssue(inbox[0].issue_id);
+        }
       }
     } else {
       void loadRealWaveDData(creds, undefined, refreshCurrentCredentials).catch(() => undefined);
     }
     sseState.set("closed");
+    sseDispatcher = createTeamSseDispatcher({
+      getActiveSpaceId: () => activeSpaceId(),
+      getActiveIssueId: () => activeIssueId(),
+      getActiveChatId: () => activeChatId(),
+      getActiveRunId: () => activeRunTranscript()?.runId ?? null,
+      isActiveSpaceGuest: () => activeSpace()?.role === "guest",
+      appendRunMessages: (runId, batch) => {
+        const cur = activeRunTranscript();
+        if (!cur || cur.runId !== runId) return;
+        activeRunTranscript.set({
+          ...cur,
+          messages: mergeRunMessagesBySeq(cur.messages, batch),
+        });
+      },
+      setSseConnectionState: (state) => sseState.set(state),
+      onSessionRevoked: () => {
+        void refreshCurrentCredentials().catch(() => undefined);
+      },
+      refreshQuotaAndSubscriptions: () => {
+        const cur = credentials();
+        if (!cur) return;
+        void fetchQuotaStatus(cur, refreshCurrentCredentials)
+          .then((q) => quotaStatus.set(q))
+          .catch(() => undefined);
+        void refreshSubscriptionQuotasAction("real", cur, false, refreshCurrentCredentials).catch(() => undefined);
+      },
+      refreshPersonalUsage: () => {
+        const cur = credentials();
+        if (!cur) return;
+        void refreshPersonalAndNodeUsageAction("real", cur, 30, refreshCurrentCredentials).catch(() => undefined);
+      },
+      refreshNodeUsage: () => {
+        const cur = credentials();
+        if (!cur) return;
+        void refreshPersonalAndNodeUsageAction("real", cur, 30, refreshCurrentCredentials).catch(() => undefined);
+      },
+      refreshFeedbackUpdates: () => {
+        const cur = credentials();
+        if (!cur) return;
+        void loadAndAckFeedbackUpdatesAction("real", cur, undefined, refreshCurrentCredentials).catch(() => undefined);
+      },
+      refreshModelCatalog: () => {
+        const cur = credentials();
+        if (!cur) return;
+        void Promise.all([
+          fetchAgentCapabilities(cur, "claude-code", refreshCurrentCredentials).catch(
+            () => capabilitiesByEngine()["claude-code"],
+          ),
+          fetchAgentCapabilities(cur, "codex", refreshCurrentCredentials).catch(
+            () => capabilitiesByEngine().codex,
+          ),
+        ]).then(([ccCap, cxCap]) => {
+          capabilitiesByEngine.set({ "claude-code": ccCap, codex: cxCap });
+        });
+      },
+      refreshSpaces: () => {
+        const cur = credentials();
+        if (!cur) return;
+        void fetchTeamSpaces(cur, refreshCurrentCredentials)
+          .then((list) => {
+            spaces.set(list);
+            if (activeSpaceId() && !list.some((s) => s.id === activeSpaceId())) {
+              const fallback = list[0];
+              if (fallback) void switchActiveSpace(fallback.id);
+              else activeSpaceId.set("");
+            }
+          })
+          .catch(() => undefined);
+      },
+      refreshCatalog: (spId) => {
+        const cur = credentials();
+        if (cur && spId) void loadSpaceDictionary(cur, spId).catch(() => undefined);
+      },
+      refreshInbox: (spId) => {
+        const cur = credentials();
+        if (!cur || !spId) return;
+        void fetchTeamInbox(cur, spId, refreshCurrentCredentials)
+          .then((items) => teamInbox.set(items))
+          .catch(() => undefined);
+      },
+      refreshInboxUnreadSummary: () => {
+        const cur = credentials();
+        if (!cur) return;
+        void manageInboxP2Action("real", cur, { kind: "refresh-summary" }, refreshCurrentCredentials).catch(
+          () => undefined,
+        );
+      },
+      refreshChatUnreadSummary: () => {
+        const cur = credentials();
+        if (!cur) return;
+        void fetchChatUnreadSummary(cur, refreshCurrentCredentials)
+          .then((summary) => chatUnreadBySpace.set(summary))
+          .catch(() => undefined);
+      },
+      refreshTeamDomain: (spId) => {
+        const cur = credentials();
+        if (cur && spId) void loadRealTeamDomain(cur, spId, refreshCurrentCredentials).catch(() => undefined);
+      },
+      refreshSpaceSettings: (spId) => {
+        const cur = credentials();
+        if (!cur || !spId) return;
+        void loadRealTeamSpaceSettings(cur, spId, refreshCurrentCredentials).catch(() => undefined);
+        void loadSpaceSettingsP1Action("real", cur, spId, refreshCurrentCredentials).catch(() => undefined);
+      },
+      refreshSavedViews: (spId) => {
+        const cur = credentials();
+        if (cur && spId) void loadSavedViewsAction("real", cur, spId, refreshCurrentCredentials).catch(() => undefined);
+      },
+      refreshUsageOverview: (spId) => {
+        const cur = credentials();
+        if (cur && spId) {
+          void loadSpaceUsageOverviewAction("real", cur, spId, 30, refreshCurrentCredentials).catch(() => undefined);
+        }
+      },
+      refreshTemplates: (spId) => {
+        const cur = credentials();
+        if (!cur) return;
+        void loadTeamTemplatesAction("real", cur, refreshCurrentCredentials).catch(() => undefined);
+        if (spId) {
+          void manageSquadSkillTemplateSpaceP2Action(
+            "real",
+            cur,
+            { kind: "template-installs", spaceId: spId },
+            refreshCurrentCredentials,
+          ).catch(() => undefined);
+        }
+      },
+      refreshShareLinks: (spId) => {
+        const cur = credentials();
+        if (!cur || !spId) return;
+        void manageSquadSkillTemplateSpaceP2Action(
+          "real",
+          cur,
+          { kind: "share-links-load", spaceId: spId },
+          refreshCurrentCredentials,
+        ).catch(() => undefined);
+      },
+      refreshIssueDetail: (issueId) => {
+        if (issueId) void openIssue(issueId);
+      },
+      refreshIssueRuns: (issueId) => {
+        const cur = credentials();
+        if (cur && issueId) void loadIssueRunsAction("real", cur, issueId, refreshCurrentCredentials).catch(() => undefined);
+      },
+      refreshChat: (spId, chatId, includeP2) => {
+        const cur = credentials();
+        if (!cur || !chatId) return;
+        void refreshActiveChatMessages(cur, chatId, refreshCurrentCredentials);
+        if (includeP2 && spId) {
+          void loadChatP2StateAction("real", cur, spId, chatId, refreshCurrentCredentials).catch(() => undefined);
+        }
+      },
+      refreshProjectResourceFiles: (resId) => {
+        const cur = credentials();
+        if (!cur || !resId) return;
+        const allRes = Object.values(projectResourcesByProject()).flat();
+        const match = allRes.find((r) => r.id === resId);
+        if (match) {
+          void loadProjectResourceFilesAction("real", cur, match, "", refreshCurrentCredentials).catch(() => undefined);
+        }
+      },
+      refreshEmployeeRevisions: (empId) => {
+        const cur = credentials();
+        if (!cur || !empId) return;
+        void manageEmployeeP2Action("real", cur, { kind: "detail", employeeId: empId }, refreshCurrentCredentials).catch(
+          () => undefined,
+        );
+      },
+      refreshGuestPortal: (spId) => {
+        const cur = credentials();
+        if (!cur || !spId) return;
+        void manageSquadSkillTemplateSpaceP2Action(
+          "real",
+          cur,
+          { kind: "guest-portal-load", spaceId: spId },
+          refreshCurrentCredentials,
+        ).catch(() => undefined);
+      },
+    });
+    const dispatcher = sseDispatcher;
     stopTeamSse = startTeamEventStream(
       () => credentials(),
       refreshCurrentCredentials,
-      (frame) => {
-        const sp = activeSpaceId();
-        const cur = credentials();
-        if (frame.type === "connection") {
-          sseState.set(frame.state as "open" | "closed");
-        } else if (frame.type === "session:revoked") {
-          void refreshCurrentCredentials().catch(() => undefined);
-        } else if (frame.type === "personal_quota:changed" && cur) {
-          void fetchQuotaStatus(cur, refreshCurrentCredentials)
-            .then((q) => quotaStatus.set(q))
-            .catch(() => undefined);
-        } else if (frame.type === "display:changed" && sp && cur) {
-          scheduleDisplayRefresh(sp, async () => {
-            const latest = credentials();
-            if (latest) await loadSpaceDictionary(latest, sp);
-          });
-        } else if (
-          (frame.type === "reset" ||
-            frame.type === "space:updated" ||
-            frame.type.startsWith("goal:") ||
-            frame.type.startsWith("goal_") ||
-            frame.type.startsWith("project:") ||
-            frame.type.startsWith("project_") ||
-            frame.type.startsWith("autopilot:") ||
-            frame.type.startsWith("employee:") ||
-            frame.type.startsWith("squad:") ||
-            frame.type.startsWith("skill:") ||
-            frame.type.startsWith("chat:") ||
-            frame.type.startsWith("run:") ||
-            frame.type.startsWith("wakeup:") ||
-            frame.type.startsWith("pull_request:") ||
-            frame.type.startsWith("issue:") ||
-            frame.type.startsWith("comment:") ||
-            frame.type.startsWith("inbox:")) &&
-          sp &&
-          cur
-        ) {
-          void fetchTeamInbox(cur, sp, refreshCurrentCredentials)
-            .then((items) => teamInbox.set(items))
-            .catch(() => undefined);
-
-          if (frame.type === "project_files:changed") {
-            const rawPayload = "payload" in frame ? frame.payload : undefined;
-            const payload = (rawPayload && typeof rawPayload === "object"
-              ? rawPayload
-              : {}) as Record<string, unknown>;
-            const resId = String(payload.resource_id ?? "");
-            const allRes = Object.values(projectResourcesByProject()).flat();
-            const match = allRes.find((r) => r.id === resId);
-            if (match) {
-              void loadProjectResourceFilesAction("real", cur, match, "", refreshCurrentCredentials).catch(
-                () => undefined,
-              );
-            }
-          }
-
-          if (frame.type.startsWith("chat:")) {
-            const rawPayload = "payload" in frame ? frame.payload : undefined;
-            const payload = (rawPayload && typeof rawPayload === "object"
-              ? rawPayload
-              : {}) as Record<string, unknown>;
-            const chatId = String(payload.chat_id ?? activeChatId() ?? "");
-            if (chatId) {
-              void refreshActiveChatMessages(cur, chatId, refreshCurrentCredentials);
-            }
-          }
-
-          if (
-            frame.type === "reset" ||
-            frame.type === "space:updated" ||
-            frame.type.startsWith("issue:") ||
-            frame.type.startsWith("goal:") ||
-            frame.type.startsWith("goal_") ||
-            frame.type.startsWith("project:") ||
-            frame.type.startsWith("project_") ||
-            frame.type.startsWith("autopilot:") ||
-            frame.type.startsWith("employee:") ||
-            frame.type.startsWith("squad:") ||
-            frame.type.startsWith("skill:") ||
-            frame.type.startsWith("chat:")
-          ) {
-            void loadRealTeamDomain(cur, sp, refreshCurrentCredentials).catch(() => undefined);
-          }
-
-          const openId = activeIssueId();
-          if (
-            openId &&
-            (frame.type === "reset" ||
-              frame.type.startsWith("issue:") ||
-              frame.type.startsWith("comment:") ||
-              frame.type.startsWith("run:") ||
-              frame.type.startsWith("wakeup:") ||
-              frame.type.startsWith("pull_request:"))
-          ) {
-            if (frame.type.startsWith("run:")) {
-              void loadIssueRunsAction("real", cur, openId, refreshCurrentCredentials);
-            }
-            void openIssue(openId);
-          }
-        }
-      },
+      (frame) => dispatcher.handle(frame),
     );
   } catch (err) {
     teamError.set(err instanceof Error ? err.message : String(err));
@@ -1014,6 +1261,7 @@ export async function signOut(): Promise<void> {
   const cur = credentials();
   const mode = connectionMode();
   clearTimers();
+  resetAccountScopedStores();
   settingsOpen.set(false);
   credentials.set(null);
   signedOutReason.set(null);
@@ -1040,7 +1288,13 @@ export function selectWorkspace(id: string): void {
   const ws = workspaces().find((w) => w.id === id);
   const sess = activeSession();
   if (ws && sess) {
-    void loadSavepointsAction(connectionMode(), credentials(), ws.rootUri, sess.id, refreshCurrentCredentials);
+    void loadSavepointsAction(
+      connectionMode(),
+      credentials(),
+      ws.rootUri,
+      sess.serverSessionId || sess.id,
+      refreshCurrentCredentials,
+    );
   }
 }
 
@@ -1061,7 +1315,13 @@ export function selectSoloSession(sessionId: string): void {
   }
   const ws = workspaces().find((w) => w.id === target.workspaceId);
   if (ws) {
-    void loadSavepointsAction(connectionMode(), credentials(), ws.rootUri, target.id, refreshCurrentCredentials);
+    void loadSavepointsAction(
+      connectionMode(),
+      credentials(),
+      ws.rootUri,
+      target.serverSessionId || target.id,
+      refreshCurrentCredentials,
+    );
   }
 }
 
@@ -1212,6 +1472,7 @@ export function addSshProject(host: string, dir: string): void {
   };
   workspaces.set([item, ...workspaces()]);
   selectWorkspace(item.id);
+  syncRealPersistence();
 }
 
 export function createSoloSession(workspaceId?: string): void {
@@ -1309,7 +1570,11 @@ export function toggleSessionFastMode(): void {
 export async function attachFilesToComposer(): Promise<void> {
   const ws = activeWorkspace();
   if (!ws) return;
-  await attachLocalFilesAction(connectionMode(), credentials(), ws.rootUri, refreshCurrentCredentials);
+  const targetUri = awbServerWorkdir(ws.rootUri);
+  if (connectionMode() === "real" && credentials() && ws.kind === "ssh") {
+    await ensureServerCwd(credentials()!, ws.rootUri, "", refreshCurrentCredentials).catch(() => undefined);
+  }
+  await attachLocalFilesAction(connectionMode(), credentials(), targetUri, refreshCurrentCredentials);
 }
 
 export async function refreshActiveWorktreeInfo(): Promise<void> {
@@ -1322,7 +1587,14 @@ export async function captureActiveSavepoint(label: string): Promise<void> {
   const ws = activeWorkspace();
   const sess = activeSession();
   if (!ws || !sess) return;
-  await captureSavepointAction(connectionMode(), credentials(), ws.rootUri, sess.id, label, refreshCurrentCredentials);
+  await captureSavepointAction(
+    connectionMode(),
+    credentials(),
+    ws.rootUri,
+    sess.serverSessionId || sess.id,
+    label,
+    refreshCurrentCredentials,
+  );
 }
 
 export async function previewActiveSavepoint(commit: string): Promise<void> {
@@ -1334,8 +1606,17 @@ export async function previewActiveSavepoint(commit: string): Promise<void> {
 export async function deleteWorkspaceAction(workspaceId: string): Promise<void> {
   const target = workspaces().find((w) => w.id === workspaceId);
   if (!target) return;
-  if (connectionMode() === "real" && target.kind === "awb" && credentials()) {
-    await deleteNodeWorkspace(credentials()!, target.name, refreshCurrentCredentials);
+  if (connectionMode() === "real" && credentials()) {
+    if (target.kind === "awb") {
+      await deleteNodeWorkspace(credentials()!, target.name, refreshCurrentCredentials);
+    } else if (target.kind === "ssh") {
+      const parsed = parseSshProjectWorkingDir(target.rootUri);
+      if (parsed) {
+        await removeSshProjectRpc(credentials()!, parsed.host, parsed.dir, refreshCurrentCredentials).catch(
+          () => undefined,
+        );
+      }
+    }
   }
   const remaining = workspaces().filter((w) => w.id !== workspaceId);
   workspaces.set(remaining);
@@ -1348,6 +1629,7 @@ export async function deleteWorkspaceAction(workspaceId: string): Promise<void> 
       activeWorkspaceId.set("");
     }
   }
+  syncRealPersistence();
   recordClientLog("info", "workspace", `Deleted workspace=${target.name}`);
 }
 
@@ -1359,7 +1641,7 @@ export async function deleteActiveSavepoint(commit: string): Promise<void> {
     connectionMode(),
     credentials(),
     ws.rootUri,
-    sess.id,
+    sess.serverSessionId || sess.id,
     commit,
     refreshCurrentCredentials,
   );
@@ -1409,7 +1691,14 @@ export async function restoreActiveSavepoint(commit: string): Promise<void> {
   const ws = activeWorkspace();
   const sess = activeSession();
   if (!ws || !sess) return;
-  await restoreSavepointAction(connectionMode(), credentials(), ws.rootUri, sess.id, commit, refreshCurrentCredentials);
+  await restoreSavepointAction(
+    connectionMode(),
+    credentials(),
+    ws.rootUri,
+    sess.serverSessionId || sess.id,
+    commit,
+    refreshCurrentCredentials,
+  );
 }
 
 export async function testSshHostConnection(hostId: string): Promise<{ ok: boolean; message: string }> {
@@ -1454,16 +1743,19 @@ export function renameSession(sessionId: string, title: string): void {
 
 export function setSessionEngine(engine: AgentEngine): void {
   const sess = activeSession();
-  if (!sess) return;
+  if (!sess || sess.engine === engine) return;
   const model =
     capabilitiesByEngine()[engine]?.defaultModel ??
     (engine === "codex" ? "gpt-5.4" : "claude-sonnet-4-6");
   sessions.set(
     sessions().map((item) =>
-      item.id === sess.id ? { ...item, engine, model, updatedAt: Date.now() } : item,
+      item.id === sess.id
+        ? { ...item, engine, model, resumeId: undefined, updatedAt: Date.now() }
+        : item,
     ),
   );
   syncRealPersistence();
+  void closeLiveAgent(sess.id);
   if (connectionMode() === "real" && sess.serverSessionId && credentials()) {
     void setNodeSessionEngine(
       credentials()!,
@@ -1996,11 +2288,16 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
       : sess;
     if (forkSession) clearPendingNativeFork(sess.id);
 
+    const effectiveRootUri =
+      sess.worktreePath && ws.kind === "awb"
+        ? `${ws.rootUri.replace(/\/+$/, "")}/${sess.worktreePath.replace(/^\/+/, "")}`
+        : ws.rootUri;
+
     try {
       await dispatchRealAgentTurn({
         creds,
         session: effectiveSession,
-        workspaceRootUri: ws.rootUri,
+        workspaceRootUri: effectiveRootUri,
         catalogIds,
         text: outgoingText,
         userSystemPrompt: userSystemPrompt(),
@@ -2013,7 +2310,12 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
           sessions.set(
             sessions().map((item) =>
               item.id === sess.id
-                ? { ...item, serverSessionId: patch.serverSessionId, resumeId: patch.resumeId }
+                ? {
+                    ...item,
+                    serverSessionId: patch.serverSessionId,
+                    resumeId: patch.resumeId,
+                    ...(patch.model ? { model: patch.model } : {}),
+                  }
                 : item,
             ),
           );
@@ -2696,6 +2998,12 @@ export async function loadUsageSummary(): Promise<void> {
   usageHistorySummary.set(hist);
 }
 
+function resolveTargetSpaceId(): string | null {
+  const sp = activeSpaceId();
+  if (sp) return sp;
+  return connectionMode() === "demo" ? "space-eng" : null;
+}
+
 export async function openIssue(issueId: string): Promise<void> {
   activeIssueId.set(issueId);
   const unreadInbox = teamInbox().find((item) => item.issue_id === issueId && item.unread);
@@ -2707,14 +3015,16 @@ export async function openIssue(issueId: string): Promise<void> {
   const creds = credentials();
   if (!creds) return;
   try {
-    if (unreadInbox) {
-      void markTeamInboxRead(creds, activeSpaceId() || "space-eng", unreadInbox.id, refreshCurrentCredentials).catch(
+    const spId = resolveTargetSpaceId();
+    if (unreadInbox && spId) {
+      void markTeamInboxRead(creds, spId, unreadInbox.id, refreshCurrentCredentials).catch(
         () => undefined,
       );
     }
     void loadIssueWaveCExtras("real", creds, issueId, refreshCurrentCredentials);
     void loadIssueRunsAction("real", creds, issueId, refreshCurrentCredentials);
     void loadIssueP1DetailsAction("real", creds, issueId, refreshCurrentCredentials);
+    void loadIssueP2ExtrasAction("real", creds, issueId, refreshCurrentCredentials);
     const detail = await fetchTeamIssueDetail(creds, issueId, refreshCurrentCredentials);
     // ADR-0030: resolve display names against live space catalog by actor ID
     const sp = detail.space_id || activeSpaceId();
@@ -2732,6 +3042,9 @@ export async function openIssue(issueId: string): Promise<void> {
       })),
     };
     issuesById.set({ ...issuesById(), [issueId]: enriched });
+    if (enriched.reactions) {
+      issueReactionsByIssue.set({ ...issueReactionsByIssue(), [issueId]: enriched.reactions });
+    }
   } catch (err) {
     teamError.set(err instanceof Error ? err.message : String(err));
   }
@@ -2778,7 +3091,8 @@ export async function createIssueInActiveSpace(
   title: string,
   priority?: TeamIssueSummary["priority"],
 ): Promise<void> {
-  const spId = activeSpaceId() || "space-eng";
+  const spId = resolveTargetSpaceId();
+  if (!spId) return;
   const created = await createIssueAction({
     creds: credentials(),
     mode: connectionMode(),
@@ -2847,7 +3161,8 @@ export async function toggleGoalInSpace(goalId: string, action: "pause" | "resum
 }
 
 export async function startChatWithEmployee(employee: TeamEmployeeDetail): Promise<void> {
-  const spId = activeSpaceId() || "space-eng";
+  const spId = resolveTargetSpaceId();
+  if (!spId) return;
   await selectOrStartEmployeeChat({
     creds: credentials(),
     mode: connectionMode(),
@@ -2855,6 +3170,16 @@ export async function startChatWithEmployee(employee: TeamEmployeeDetail): Promi
     employee,
     refreshToken: refreshCurrentCredentials,
   });
+  const cid = activeChatId();
+  if (cid) {
+    void loadChatP2StateAction(
+      connectionMode(),
+      credentials(),
+      spId,
+      cid,
+      refreshCurrentCredentials,
+    );
+  }
   activeTeamNav.set("chat");
 }
 
@@ -2901,10 +3226,12 @@ export async function assignActiveIssue(
 }
 
 export async function createGoalInSpace(title: string, summary?: string): Promise<void> {
+  const spId = resolveTargetSpaceId();
+  if (!spId) return;
   await createGoalAction({
     creds: credentials(),
     mode: connectionMode(),
-    spaceId: activeSpaceId() || "space-eng",
+    spaceId: spId,
     title,
     summary,
     refreshToken: refreshCurrentCredentials,
@@ -2912,10 +3239,12 @@ export async function createGoalInSpace(title: string, summary?: string): Promis
 }
 
 export async function createProjectInSpace(name: string, summary?: string): Promise<void> {
+  const spId = resolveTargetSpaceId();
+  if (!spId) return;
   await createProjectAction({
     creds: credentials(),
     mode: connectionMode(),
-    spaceId: activeSpaceId() || "space-eng",
+    spaceId: spId,
     name,
     summary,
     refreshToken: refreshCurrentCredentials,
@@ -2923,10 +3252,12 @@ export async function createProjectInSpace(name: string, summary?: string): Prom
 }
 
 export async function createAutopilotInSpace(name: string, schedule: string, prompt?: string): Promise<void> {
+  const spId = resolveTargetSpaceId();
+  if (!spId) return;
   await createAutopilotAction({
     creds: credentials(),
     mode: connectionMode(),
-    spaceId: activeSpaceId() || "space-eng",
+    spaceId: spId,
     name,
     schedule,
     prompt,
@@ -2944,10 +3275,12 @@ export async function triggerAutopilotInSpace(autopilotId: string): Promise<void
 }
 
 export async function createSquadInSpace(name: string, description?: string): Promise<void> {
+  const spId = resolveTargetSpaceId();
+  if (!spId) return;
   await createSquadAction({
     creds: credentials(),
     mode: connectionMode(),
-    spaceId: activeSpaceId() || "space-eng",
+    spaceId: spId,
     name,
     description,
     refreshToken: refreshCurrentCredentials,
@@ -2955,10 +3288,12 @@ export async function createSquadInSpace(name: string, description?: string): Pr
 }
 
 export async function createSkillInSpace(name: string, description: string, content: string): Promise<void> {
+  const spId = resolveTargetSpaceId();
+  if (!spId) return;
   await createTeamSkillAction({
     creds: credentials(),
     mode: connectionMode(),
-    spaceId: activeSpaceId() || "space-eng",
+    spaceId: spId,
     name,
     description,
     content,
@@ -2969,8 +3304,9 @@ export async function createSkillInSpace(name: string, description: string, cont
 export function archiveTeamInbox(inboxId: string): void {
   teamInbox.set(teamInbox().filter((item) => item.id !== inboxId));
   const creds = credentials();
-  if (connectionMode() === "real" && creds) {
-    void archiveTeamInboxItem(creds, activeSpaceId() || "space-eng", inboxId, refreshCurrentCredentials).catch(
+  const spId = resolveTargetSpaceId();
+  if (connectionMode() === "real" && creds && spId) {
+    void archiveTeamInboxItem(creds, spId, inboxId, refreshCurrentCredentials).catch(
       () => undefined,
     );
   }
@@ -2980,6 +3316,21 @@ export async function switchActiveSpace(spaceId: string): Promise<void> {
   if (!spaceId || activeSpaceId() === spaceId) return;
   activeSpaceId.set(spaceId);
   const creds = credentials();
+  const targetSpace = spaces().find((s) => s.id === spaceId);
+  if (targetSpace?.role === "guest") {
+    teamInbox.set([]);
+    activeIssueId.set("");
+    issuesById.set({});
+    resetTeamDomainState();
+    resetTeamSpaceSettingsState();
+    void manageSquadSkillTemplateSpaceP2Action(
+      connectionMode(),
+      creds,
+      { kind: "guest-portal-load", spaceId },
+      refreshCurrentCredentials,
+    ).catch(() => undefined);
+    return;
+  }
   if (connectionMode() === "real" && creds) {
     const [, inbox] = await Promise.all([
       loadSpaceDictionary(creds, spaceId).catch(() => undefined),
@@ -3095,7 +3446,8 @@ export async function createEmployeeInSpace(input: {
 }): Promise<{ ok: true; employee: TeamEmployeeDetail } | { ok: false; error: string }> {
   const validation = validateEmployeeCreateInput(input);
   if (!validation.ok) return validation;
-  const spId = activeSpaceId() || "space-eng";
+  const spId = resolveTargetSpaceId();
+  if (!spId) return { ok: false, error: "No active space selected" };
   const creds = credentials();
   const created =
     connectionMode() === "real" && creds
@@ -3141,7 +3493,8 @@ export async function restoreEmployeeInSpace(employeeId: string): Promise<void> 
 }
 
 export async function copyEmployeeInSpace(employeeId: string, targetSpaceId?: string): Promise<void> {
-  const target = targetSpaceId || activeSpaceId() || "space-eng";
+  const target = targetSpaceId || resolveTargetSpaceId();
+  if (!target) return;
   const creds = credentials();
   if (connectionMode() === "real" && creds) {
     await copyEmployee(creds, employeeId, target, refreshCurrentCredentials);

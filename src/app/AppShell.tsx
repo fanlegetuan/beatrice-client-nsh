@@ -24,6 +24,7 @@ import {
   settingsOpen,
 } from "../state/appStore";
 import { activeTheme } from "../theme/themeStore";
+import { tr } from "../i18n";
 import { registerAppShortcuts } from "./shortcuts";
 
 /** Full-height Desktop Shell: resizable SidebarShell + main Workspace + RightSidebar + global Settings/Modals/Confirm hosts. */
@@ -58,8 +59,8 @@ export function AppShell() {
         >
           <Text style={{ fontSize: 12, color: tokens().warning }}>
             {nodeConnectionState() === "reconnecting"
-              ? "Execution Node 连接中断，正在自动重连…"
-              : "Execution Node 暂时不可达，会话已保留，可稍后重试连接。"}
+              ? tr("shell.nodeReconnecting")
+              : tr("shell.nodeOffline")}
           </Text>
           <Button
             testID="awb-offline-retry-btn"
@@ -73,7 +74,9 @@ export function AppShell() {
               backgroundColor: tokens().accentBg,
             }}
           >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>重试连接</Text>
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              {tr("shell.retryConnection")}
+            </Text>
           </Button>
         </View>
       </If>

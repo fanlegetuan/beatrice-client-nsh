@@ -64,7 +64,7 @@ const LABEL_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#0
 /** Team Space Settings full view with all 12 AWB-safe sub-tabs (strictly omits IM channels per AWB Hide List). */
 export function TeamSpaceSettingsView() {
   const tokens = () => activeTheme().tokens;
-  const spId = () => activeSpaceId() || "space-eng";
+  const spId = () => activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
 
   // General drafts
   const nameDraft = signal(activeSpace()?.name ?? "");

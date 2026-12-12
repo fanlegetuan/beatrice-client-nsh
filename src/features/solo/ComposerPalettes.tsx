@@ -1,25 +1,43 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { tr } from "../../i18n";
 import { composerDraft, filesEntries } from "../../state/appStore";
 import { composerMentionOpen, composerSlashOpen, personalSkills } from "../../state/m3Store";
 import { activeTheme } from "../../theme/themeStore";
 
-const BUILTIN_SLASH_COMMANDS: ReadonlyArray<{ cmd: string; desc: string }> = [
-  { cmd: "/plan", desc: "切换只读规划模式并生成实施方案" },
-  { cmd: "/compact", desc: "压缩当前长对话上下文以释放窗口" },
-  { cmd: "/savepoint", desc: "立即为当前工作区创建一个 Git 快照" },
-  { cmd: "/goal", desc: "为本会话设定或更新阶段性目标" },
-  { cmd: "/clear", desc: "清空当前会话输入框草稿" },
-];
-
 /** Popover palettes for Slash commands (/) and @ workspace file mentions inside BeatriceComposer. */
 export function ComposerPalettes() {
   const tokens = () => activeTheme().tokens;
+  const builtinSlash = () => [
+    { cmd: "/plan", desc: tr("solo.slash.plan") },
+    { cmd: "/compact", desc: tr("solo.slash.compact") },
+    { cmd: "/savepoint", desc: tr("solo.slash.savepoint") },
+    { cmd: "/goal", desc: tr("solo.slash.goal") },
+    { cmd: "/clear", desc: tr("solo.slash.clear") },
+  ];
   const skillCmds = () =>
     personalSkills()
       .filter((s) => s.enabled)
-      .map((s) => ({ cmd: `/${s.name}`, desc: s.description ?? "个人 Skill" }));
+      .map((s) => ({ cmd: `/${s.name}`, desc: s.description ?? tr("solo.slash.personalSkill") }));
+
+  const filteredSlashCmds = () => {
+    const all = [...builtinSlash(), ...skillCmds()];
+    const m = composerDraft().trimStart().match(/^\/([^\s]*)/);
+    const q = (m?.[1] ?? "").toLowerCase();
+    if (!q) return all;
+    return all.filter((it) => it.cmd.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q));
+  };
+
+  const filteredMentions = () => {
+    const m = composerDraft().match(/@([^\s@]*)$/);
+    const q = (m?.[1] ?? "").toLowerCase();
+    const list = filesEntries();
+    if (!q) return list.slice(0, 8);
+    return list
+      .filter((e) => e.path.toLowerCase().includes(q) || e.name.toLowerCase().includes(q))
+      .slice(0, 8);
+  };
 
   function applySlash(cmd: string): void {
     composerSlashOpen.set(false);
@@ -53,9 +71,9 @@ export function ComposerPalettes() {
           }}
         >
           <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
-            斜杠命令与已启用 Skills
+            {tr("solo.slash.heading")}
           </Text>
-          <Each of={[...BUILTIN_SLASH_COMMANDS, ...skillCmds()]} key={(it) => it.cmd}>
+          <Each of={filteredSlashCmds()} key={(it) => it.cmd}>
             {(item) => (
               <Button
                 testID={`composer-slash-item-${item().cmd.slice(1)}`}
@@ -105,9 +123,9 @@ export function ComposerPalettes() {
           }}
         >
           <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
-            引用工作区文件 (@)
+            {tr("solo.mention.heading")}
           </Text>
-          <Each of={filesEntries().slice(0, 6)} key={(entry) => entry.path}>
+          <Each of={filteredMentions()} key={(entry) => entry.path}>
             {(entry) => (
               <Button
                 testID={`composer-mention-item-${entry().name}`}

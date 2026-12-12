@@ -1,12 +1,17 @@
 import { Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
-import { showToast } from "../../components/ui";
+import { requestConfirm, showToast } from "../../components/ui";
+import { tr } from "../../i18n";
 import {
+  activeIssue,
   activeSpaceId,
   connectionMode,
   credentials,
+  openIssue,
   refreshCurrentCredentials,
+  teamInbox,
 } from "../../state/appStore";
+import { issueDeliverablesByIssue } from "../../state/teamP1Store";
 import {
   activeBlobPreviewMeta,
   activeHandoffPreview,
@@ -27,19 +32,68 @@ import {
   previewHandoffAndTriggersAction,
   snoozeIssueInboxAction,
   spaceRunsFeed,
+  spaceRunUsageById,
   toggleIssueReactionAction,
   updateIssueChildDoneAction,
 } from "../../state/teamP2Store";
+import { spaceStatuses } from "../../state/teamSpaceSettingsStore";
+import { runsByIssue, spaceEmployees } from "../../state/teamStore";
+import { prsByIssue } from "../../state/teamWaveCStore";
 import { activeTheme } from "../../theme/themeStore";
+import { fetchTeamInbox } from "../../transport/teamClient";
+
+function resolveSpaceId(): string {
+  const sp = activeSpaceId();
+  if (sp) return sp;
+  return connectionMode() === "demo" ? "space-eng" : "";
+}
 
 /** Issue Detail P2 controls: Reactions, Snooze, PR Diff, Child-Done Override, Handoff Preview, Comment->Sub-issue, Run Transcript & Attachment Meta. */
-export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?: string; firstPrId?: string; firstRunId?: string }) {
+export function IssueDetailP2Controls(props: {
+  issueId: string;
+  firstCommentId?: string;
+  firstCommentRevision?: number;
+  firstPrId?: string;
+  firstRunId?: string;
+}) {
   const tokens = () => activeTheme().tokens;
   const subIssueTitleDraft = signal("");
   const childDoneInstrDraft = signal("");
+  const handoffTargetKey = signal("");
   const reactions = () => issueReactionsByIssue()[props.issueId] ?? {};
   const snooze = () => issueSnoozeByIssue()[props.issueId];
   const childDone = () => issueChildDoneByIssue()[props.issueId];
+
+  const resolvedPrId = () => props.firstPrId || prsByIssue()[props.issueId]?.[0]?.id || "";
+  const resolvedRunId = () => props.firstRunId || runsByIssue()[props.issueId]?.[0]?.id || "";
+  const resolvedComment = () => {
+    const issue = activeIssue();
+    if (issue?.id === props.issueId && issue.comments?.length) {
+      return issue.comments[0];
+    }
+    return props.firstCommentId
+      ? { id: props.firstCommentId, revision: props.firstCommentRevision ?? 1 }
+      : null;
+  };
+  const resolvedAttachment = () => {
+    const issue = activeIssue();
+    if (issue?.id === props.issueId && issue.attachments?.length) {
+      return issue.attachments[0];
+    }
+    const deliv = issueDeliverablesByIssue()[props.issueId]?.[0];
+    if (deliv?.latest) {
+      return { id: deliv.latest.id, blob_id: deliv.latest.blob_id, filename: deliv.latest.filename };
+    }
+    return null;
+  };
+  const effectiveHandoffStatus = () => {
+    if (handoffTargetKey()) return handoffTargetKey();
+    const list = spaceStatuses();
+    const curName = activeIssue()?.status_name ?? "";
+    const curIdx = list.findIndex((s) => s.name === curName || s.key === curName);
+    const next = curIdx >= 0 && curIdx + 1 < list.length ? list[curIdx + 1] : list[0];
+    return next?.key ?? "in_review";
+  };
 
   return (
     <View
@@ -84,29 +138,37 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
           onPress={async () => {
             const nextUntil = snooze()?.until ? null : new Date(Date.now() + 86_400_000).toISOString();
             await snoozeIssueInboxAction(connectionMode(), credentials(), props.issueId, nextUntil, refreshCurrentCredentials);
-            showToast({ title: nextUntil ? "Snoozed for 24h" : "Unsnoozed", tone: "info" });
+            showToast({
+              title: nextUntil ? tr("team.p2.snoozed24h") : tr("team.p2.unsnoozed"),
+              tone: "info",
+            });
           }}
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
           <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
-            {snooze()?.until ? "Unsnooze" : "Snooze 24h"}
+            {snooze()?.until ? tr("team.p2.unsnooze") : tr("team.p2.snooze24h")}
           </Text>
         </Button>
 
         <Button
           testID="issue-p2-pr-diff-btn"
-          onPress={() =>
+          onPress={() => {
+            const prId = resolvedPrId();
+            if (!prId) {
+              showToast({ title: tr("team.p2.noPrLinked"), tone: "info" });
+              return;
+            }
             void loadPrDiffAction(
               connectionMode(),
               credentials(),
               props.issueId,
-              props.firstPrId || "pr-1",
+              prId,
               refreshCurrentCredentials,
-            )
-          }
+            );
+          }}
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>PR Diff</Text>
+          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.prDiff")}</Text>
         </Button>
 
         <Button
@@ -115,28 +177,35 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
             void previewHandoffAndTriggersAction(
               connectionMode(),
               credentials(),
-              { kind: "handoff", issueId: props.issueId, toStatusKey: "in_review" },
+              { kind: "handoff", issueId: props.issueId, toStatusKey: effectiveHandoffStatus() },
               refreshCurrentCredentials,
             )
           }
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Handoff Preview</Text>
+          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+            {`${tr("team.p2.handoffPreview")} (${effectiveHandoffStatus()})`}
+          </Text>
         </Button>
 
         <Button
           testID="issue-p2-run-transcript-btn"
-          onPress={() =>
+          onPress={() => {
+            const runId = resolvedRunId();
+            if (!runId) {
+              showToast({ title: tr("team.p2.noRunFound"), tone: "info" });
+              return;
+            }
             void inspectTeamRunAction(
               connectionMode(),
               credentials(),
-              { kind: "open", runId: props.firstRunId || "run-1" },
+              { kind: "open", runId },
               refreshCurrentCredentials,
-            )
-          }
+            );
+          }}
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Run Transcript</Text>
+          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.runTranscript")}</Text>
         </Button>
 
         <Button
@@ -144,16 +213,41 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
           onPress={() => void loadIssueP2ExtrasAction(connectionMode(), credentials(), props.issueId, refreshCurrentCredentials)}
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
         >
-          <Text style={{ fontSize: 10, color: tokens().accentBg }}>Sync P2</Text>
+          <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("team.p2.syncExtras")}</Text>
         </Button>
       </View>
+
+      <If when={spaceStatuses().length > 0}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("team.p2.handoffTarget")}</Text>
+          <Each of={spaceStatuses()} key={(s) => s.id}>
+            {(st) => {
+              const keyVal = () => st().key || st().name;
+              return (
+                <Button
+                  onPress={() => handoffTargetKey.set(keyVal())}
+                  style={{
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    borderRadius: 4,
+                    backgroundColor:
+                      effectiveHandoffStatus() === keyVal() ? tokens().accentSoft : tokens().surfaceElevated,
+                  }}
+                >
+                  <Text style={{ fontSize: 9, color: tokens().textPrimary }}>{st().name}</Text>
+                </Button>
+              );
+            }}
+          </Each>
+        </View>
+      </If>
 
       <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
         <View style={{ flex: 1, minWidth: 140 }}>
           <Input
             testID="issue-p2-subissue-title"
             value={subIssueTitleDraft()}
-            placeholder="Promote comment to sub-issue title…"
+            placeholder={tr("team.p2.subIssueTitlePlaceholder")}
             onChange={({ value }) => subIssueTitleDraft.set(value)}
             style={{
               paddingHorizontal: 7,
@@ -170,11 +264,20 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
         <Button
           testID="issue-p2-comment-to-subissue-btn"
           onPress={async () => {
-            const title = subIssueTitleDraft().trim() || "Follow-up Sub-issue";
+            const cmt = resolvedComment();
+            if (!cmt) {
+              showToast({ title: tr("team.p2.noCommentSelected"), tone: "info" });
+              return;
+            }
+            const title = subIssueTitleDraft().trim();
+            if (!title) {
+              showToast({ title: tr("team.p2.enterSubIssueTitle"), tone: "info" });
+              return;
+            }
             const msg = await mutateCommentP2Action(
               connectionMode(),
               credentials(),
-              { kind: "convert-sub-issue", commentId: props.firstCommentId || "cmt-1", title, parentId: props.issueId },
+              { kind: "convert-sub-issue", commentId: cmt.id, title, parentId: props.issueId },
               refreshCurrentCredentials,
             );
             subIssueTitleDraft.set("");
@@ -182,37 +285,64 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
           }}
           style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>To Sub-Issue</Text>
+          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+            {tr("team.p2.toSubIssue")}
+          </Text>
         </Button>
         <Button
           testID="issue-p2-comment-edit-btn"
           onPress={async () => {
+            const cmt = resolvedComment();
+            const text = subIssueTitleDraft().trim();
+            if (!cmt) {
+              showToast({ title: tr("team.p2.noCommentSelected"), tone: "info" });
+              return;
+            }
+            if (!text) {
+              showToast({ title: tr("team.p2.enterCommentContent"), tone: "info" });
+              return;
+            }
             const msg = await mutateCommentP2Action(
               connectionMode(),
               credentials(),
-              { kind: "edit", commentId: props.firstCommentId || "cmt-1", content: subIssueTitleDraft().trim() || "Edited comment", expectedRevision: 1 },
+              { kind: "edit", commentId: cmt.id, content: text, expectedRevision: cmt.revision ?? 1 },
               refreshCurrentCredentials,
             );
+            subIssueTitleDraft.set("");
+            await openIssue(props.issueId);
             showToast({ title: msg, tone: "info" });
           }}
           style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>Edit Cmt</Text>
+          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.editComment")}</Text>
         </Button>
         <Button
           testID="issue-p2-comment-del-btn"
           onPress={async () => {
+            const cmt = resolvedComment();
+            if (!cmt) {
+              showToast({ title: tr("team.p2.noCommentSelected"), tone: "info" });
+              return;
+            }
+            const ok = await requestConfirm({
+              testID: "confirm-dialog",
+              title: tr("team.p2.deleteCommentConfirm"),
+              description: cmt.id,
+              destructive: true,
+            });
+            if (!ok) return;
             const msg = await mutateCommentP2Action(
               connectionMode(),
               credentials(),
-              { kind: "delete", commentId: props.firstCommentId || "cmt-1" },
+              { kind: "delete", commentId: cmt.id },
               refreshCurrentCredentials,
             );
+            await openIssue(props.issueId);
             showToast({ title: msg, tone: "info" });
           }}
           style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().destructive }}>Del Cmt</Text>
+          <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.deleteComment")}</Text>
         </Button>
       </View>
 
@@ -221,7 +351,7 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
           <Input
             testID="issue-p2-childdone-input"
             value={childDoneInstrDraft()}
-            placeholder={childDone()?.instruction || "Per-issue child_done wakeup override…"}
+            placeholder={childDone()?.instruction || tr("team.p2.childDonePlaceholder")}
             onChange={({ value }) => childDoneInstrDraft.set(value)}
             style={{
               paddingHorizontal: 7,
@@ -246,40 +376,59 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
               text ? { instruction: text } : { enabled: !(childDone()?.enabled ?? true) },
               refreshCurrentCredentials,
             );
-            showToast({ title: "Updated per-issue wakeup", tone: "success" });
+            showToast({ title: tr("team.p2.childDoneUpdated"), tone: "success" });
           }}
           style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Save Wakeup</Text>
+          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.saveWakeup")}</Text>
         </Button>
         <Button
           testID="issue-p2-blob-meta-btn"
-          onPress={() =>
+          onPress={() => {
+            const att = resolvedAttachment();
+            const blobId = att?.blob_id || (connectionMode() === "demo" ? "blob-demo-1" : "");
+            if (!blobId) {
+              showToast({ title: tr("team.p2.noAttachment"), tone: "info" });
+              return;
+            }
             void inspectOrDeleteAttachmentAction(
               connectionMode(),
               credentials(),
-              { kind: "preview", blobId: "blob-demo-1" },
+              { kind: "preview", blobId },
               refreshCurrentCredentials,
-            )
-          }
+            );
+          }}
           style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>Blob Meta</Text>
+          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.blobMeta")}</Text>
         </Button>
         <Button
           testID="issue-p2-att-del-btn"
           onPress={async () => {
+            const att = resolvedAttachment();
+            if (!att?.id) {
+              showToast({ title: tr("team.p2.noAttachment"), tone: "info" });
+              return;
+            }
+            const ok = await requestConfirm({
+              testID: "confirm-dialog",
+              title: tr("team.p2.detachConfirm"),
+              description: att.filename || att.id,
+              destructive: true,
+            });
+            if (!ok) return;
             await inspectOrDeleteAttachmentAction(
               connectionMode(),
               credentials(),
-              { kind: "delete", attachmentId: "att-demo-1" },
+              { kind: "delete", attachmentId: att.id },
               refreshCurrentCredentials,
             );
-            showToast({ title: "Detached attachment", tone: "info" });
+            await openIssue(props.issueId);
+            showToast({ title: tr("team.p2.detached"), tone: "info" });
           }}
           style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().destructive }}>Detach</Text>
+          <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.detach")}</Text>
         </Button>
       </View>
 
@@ -287,7 +436,7 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
         {(pr) => (
           <View testID="issue-p2-pr-diff-card" style={{ padding: 7, borderRadius: 6, backgroundColor: tokens().surfaceElevated, gap: 4 }}>
             <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textPrimary }}>
-              {`PR #${pr().prId} Diff (${pr().diff.files.length} files)`}
+              {`PR #${pr().prId} (${pr().diff.files.length})`}
             </Text>
             <Each of={pr().diff.files.slice(0, 4)} key={(f) => f.new_path}>
               {(f) => (
@@ -304,7 +453,7 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
         {(hp) => (
           <View testID="issue-p2-handoff-card" style={{ padding: 7, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
             <Text style={{ fontSize: 10, color: tokens().info }}>
-              {`Handoff (${hp().from_status} -> ${hp().to_status}): ${hp().brief || "No handoff"}`}
+              {`${tr("team.p2.handoffPreview")} (${hp().from_status} -> ${hp().to_status}): ${hp().brief || tr("team.p2.noHandoff")}`}
             </Text>
           </View>
         )}
@@ -315,7 +464,7 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
           <View testID="issue-p2-run-transcript-card" style={{ padding: 7, borderRadius: 6, backgroundColor: tokens().surfaceElevated, gap: 4 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
               <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textPrimary }}>
-                {`Run ${rt().runId} (${rt().messages.length} events)`}
+                {`${tr("team.p2.runPrefix")} ${rt().runId} (${rt().messages.length})`}
               </Text>
               <Button
                 testID="issue-p2-retry-src-ctx-btn"
@@ -326,11 +475,11 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
                     { kind: "retry-source-context", runId: rt().runId },
                     refreshCurrentCredentials,
                   );
-                  showToast({ title: "Retried source context", tone: "info" });
+                  showToast({ title: tr("team.p2.retriedSourceContext"), tone: "info" });
                 }}
                 style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
               >
-                <Text style={{ fontSize: 9, color: tokens().accentBg }}>Retry Source Context</Text>
+                <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.retrySourceContext")}</Text>
               </Button>
             </View>
             <Each of={rt().messages.slice(0, 5)} key={(m) => String(m.seq)}>
@@ -347,7 +496,7 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
       <If when={activeBlobPreviewMeta()}>
         {(meta) => (
           <Text testID="issue-p2-blob-meta-label" style={{ fontSize: 10, color: tokens().textTertiary }}>
-            {`Blob: ${meta().filename} (${meta().content_type}, ${meta().size_bytes} B${meta().hasThumbnail ? ", thumb OK" : ""})`}
+            {`${meta().filename} (${meta().content_type}, ${meta().size_bytes} B${meta().hasThumbnail ? ", thumb" : ""})`}
           </Text>
         )}
       </If>
@@ -359,7 +508,10 @@ export function IssueDetailP2Controls(props: { issueId: string; firstCommentId?:
 export function IssuesBoardQuickCreateP2Bar() {
   const tokens = () => activeTheme().tokens;
   const promptDraft = signal("");
-  const spaceId = () => activeSpaceId() || "space-eng";
+  const selectedEmpId = signal("");
+  const effectiveEmpId = () => selectedEmpId() || spaceEmployees()[0]?.id || "";
+  const defaultStatusKey = () => spaceStatuses()[0]?.key || "open";
+  const usageLoadedCount = () => Object.keys(spaceRunUsageById()).length;
 
   return (
     <View
@@ -373,12 +525,33 @@ export function IssuesBoardQuickCreateP2Bar() {
         gap: 6,
       }}
     >
+      <If when={spaceEmployees().length > 0}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("team.p2.assigneeEmployee")}</Text>
+          <Each of={spaceEmployees().slice(0, 5)} key={(emp) => emp.id}>
+            {(emp) => (
+              <Button
+                onPress={() => selectedEmpId.set(emp().id)}
+                style={{
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderRadius: 4,
+                  backgroundColor:
+                    effectiveEmpId() === emp().id ? tokens().accentSoft : tokens().surfaceElevated,
+                }}
+              >
+                <Text style={{ fontSize: 9, color: tokens().textPrimary }}>{emp().display_name}</Text>
+              </Button>
+            )}
+          </Each>
+        </View>
+      </If>
       <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <View style={{ flex: 1, minWidth: 180 }}>
           <Input
             testID="team-quick-create-prompt"
             value={promptDraft()}
-            placeholder="Quick-create agent issue prompt…"
+            placeholder={tr("team.p2.quickCreatePlaceholder")}
             onChange={({ value }) => promptDraft.set(value)}
             style={{
               paddingHorizontal: 8,
@@ -394,44 +567,78 @@ export function IssuesBoardQuickCreateP2Bar() {
         </View>
         <Button
           testID="team-quick-create-preview-btn"
-          onPress={() =>
+          onPress={() => {
+            const sp = resolveSpaceId();
+            if (!sp) return;
             void previewHandoffAndTriggersAction(
               connectionMode(),
               credentials(),
-              { kind: "create-triggers", spaceId: spaceId(), status: "todo", assigneeId: "emp-1" },
+              {
+                kind: "create-triggers",
+                spaceId: sp,
+                status: defaultStatusKey(),
+                assigneeId: effectiveEmpId() || null,
+              },
               refreshCurrentCredentials,
-            )
-          }
+            );
+          }}
           style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>Trigger Preview</Text>
+          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.triggerPreview")}</Text>
         </Button>
         <Button
           testID="team-quick-create-submit-btn"
           onPress={async () => {
-            if (!promptDraft().trim()) return;
+            const sp = resolveSpaceId();
+            const empId = effectiveEmpId();
+            if (!sp || !promptDraft().trim()) return;
+            if (!empId) {
+              showToast({ title: tr("team.p2.selectEmployeeFirst"), tone: "info" });
+              return;
+            }
             await previewHandoffAndTriggersAction(
               connectionMode(),
               credentials(),
-              { kind: "quick-create", spaceId: spaceId(), employeeId: "emp-1", prompt: promptDraft().trim() },
+              { kind: "quick-create", spaceId: sp, employeeId: empId, prompt: promptDraft().trim() },
               refreshCurrentCredentials,
             );
             promptDraft.set("");
-            showToast({ title: "Quick-create issue dispatched", tone: "success" });
+            showToast({ title: tr("team.p2.quickCreateDispatched"), tone: "success" });
           }}
           style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>Quick Create</Text>
+          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+            {tr("team.p2.quickCreate")}
+          </Text>
         </Button>
         <Button
           testID="team-space-runs-btn"
-          onPress={() => {
-            void inspectTeamRunAction(connectionMode(), credentials(), { kind: "space-runs", spaceId: spaceId() }, refreshCurrentCredentials);
-            void inspectTeamRunAction(connectionMode(), credentials(), { kind: "batch-usage", runIds: ["run-1"] }, refreshCurrentCredentials);
+          onPress={async () => {
+            const sp = resolveSpaceId();
+            if (!sp) return;
+            await inspectTeamRunAction(
+              connectionMode(),
+              credentials(),
+              { kind: "space-runs", spaceId: sp },
+              refreshCurrentCredentials,
+            );
+            const runIds = spaceRunsFeed()
+              .map((r) => String(r.id ?? ""))
+              .filter(Boolean);
+            if (runIds.length > 0) {
+              await inspectTeamRunAction(
+                connectionMode(),
+                credentials(),
+                { kind: "batch-usage", runIds },
+                refreshCurrentCredentials,
+              );
+            }
           }}
           style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{`Runs (${spaceRunsFeed().length})`}</Text>
+          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+            {`${tr("team.runs")} (${spaceRunsFeed().length}${usageLoadedCount() > 0 ? ` · ${usageLoadedCount()}` : ""})`}
+          </Text>
         </Button>
       </View>
       <If when={Boolean(lastTriggerPreviewHint())}>
@@ -446,8 +653,7 @@ export function IssuesBoardQuickCreateP2Bar() {
 /** Team Inbox P2 Archived Page, Unarchive, Mark Unread & Unsubscribe-Archive controls. */
 export function InboxArchivedP2Panel() {
   const tokens = () => activeTheme().tokens;
-  const spaceId = () => activeSpaceId() || "space-eng";
-  const lastUnsubAt = signal<string | null>(null);
+  const lastUnsubByInboxId = signal<Record<string, string | null | undefined>>({});
   const unreadSummaryTotal = () => Object.values(inboxUnreadBySpace()).reduce((a, b) => a + b, 0);
 
   return (
@@ -464,7 +670,7 @@ export function InboxArchivedP2Panel() {
     >
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
         <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
-          {`Cross-Space Inbox Unread: ${unreadSummaryTotal()}  |  Archived Loaded: ${archivedInboxItems().length}`}
+          {`${tr("team.p2.crossSpaceUnread")}: ${unreadSummaryTotal()}  |  ${tr("team.p2.archivedLoaded")}: ${archivedInboxItems().length}`}
         </Text>
         <View style={{ flexDirection: "row", gap: 5 }}>
           <Button
@@ -472,21 +678,23 @@ export function InboxArchivedP2Panel() {
             onPress={() => void manageInboxP2Action(connectionMode(), credentials(), { kind: "refresh-summary" }, refreshCurrentCredentials)}
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>Sync Summary</Text>
+            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.syncSummary")}</Text>
           </Button>
           <Button
             testID="inbox-p2-load-archived-btn"
-            onPress={() =>
+            onPress={() => {
+              const sp = resolveSpaceId();
+              if (!sp) return;
               void manageInboxP2Action(
                 connectionMode(),
                 credentials(),
-                { kind: "load-archived", spaceId: spaceId() },
+                { kind: "load-archived", spaceId: sp },
                 refreshCurrentCredentials,
-              )
-            }
+              );
+            }}
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
           >
-            <Text style={{ fontSize: 10, color: tokens().accentBg }}>Load Archived</Text>
+            <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("team.p2.loadArchived")}</Text>
           </Button>
         </View>
       </View>
@@ -494,70 +702,87 @@ export function InboxArchivedP2Panel() {
       <If when={archivedInboxItems().length > 0}>
         <View style={{ gap: 4 }}>
           <Each of={archivedInboxItems()} key={(item) => String(item.id)}>
-            {(item) => (
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
-                <Text style={{ fontSize: 11, color: tokens().textPrimary, flex: 1 }}>
-                  {String(item().title ?? item().id)}
-                </Text>
-                <Button
-                  testID={`inbox-unarchive-${String(item().id)}`}
-                  onPress={() =>
-                    void manageInboxP2Action(
-                      connectionMode(),
-                      credentials(),
-                      { kind: "unarchive", inboxId: String(item().id) },
-                      refreshCurrentCredentials,
-                    )
-                  }
-                  style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
-                >
-                  <Text style={{ fontSize: 9, color: tokens().accentBg }}>Restore</Text>
-                </Button>
-                <Button
-                  onPress={() =>
-                    void manageInboxP2Action(
-                      connectionMode(),
-                      credentials(),
-                      { kind: "unread", inboxId: String(item().id) },
-                      refreshCurrentCredentials,
-                    )
-                  }
-                  style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
-                >
-                  <Text style={{ fontSize: 9, color: tokens().textSecondary }}>Unread</Text>
-                </Button>
-                <Button
-                  onPress={async () => {
-                    const res = await manageInboxP2Action(
-                      connectionMode(),
-                      credentials(),
-                      { kind: "unsubscribe-archive", inboxId: String(item().id), scope: "issue" },
-                      refreshCurrentCredentials,
-                    );
-                    lastUnsubAt.set(res.unsubscribed_at ?? null);
-                    showToast({ title: "Unsubscribed & archived", tone: "info" });
-                  }}
-                  style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
-                >
-                  <Text style={{ fontSize: 9, color: tokens().warning }}>Mute</Text>
-                </Button>
-                <If when={lastUnsubAt() !== null}>
+            {(item) => {
+              const rowId = () => String(item().id);
+              const hasUndo = () => Object.prototype.hasOwnProperty.call(lastUnsubByInboxId(), rowId());
+              return (
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary, flex: 1 }}>
+                    {String(item().title ?? item().id)}
+                  </Text>
+                  <Button
+                    testID={`inbox-unarchive-${String(item().id)}`}
+                    onPress={async () => {
+                      await manageInboxP2Action(
+                        connectionMode(),
+                        credentials(),
+                        { kind: "unarchive", inboxId: rowId() },
+                        refreshCurrentCredentials,
+                      );
+                      const sp = resolveSpaceId();
+                      if (connectionMode() === "real" && credentials() && sp) {
+                        void fetchTeamInbox(credentials()!, sp, refreshCurrentCredentials)
+                          .then((rows) => teamInbox.set(rows))
+                          .catch(() => undefined);
+                      }
+                    }}
+                    style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
+                  >
+                    <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.restore")}</Text>
+                  </Button>
                   <Button
                     onPress={() =>
                       void manageInboxP2Action(
                         connectionMode(),
                         credentials(),
-                        { kind: "undo-unsubscribe", inboxId: String(item().id), unsubscribedAt: lastUnsubAt() },
+                        { kind: "unread", inboxId: rowId() },
                         refreshCurrentCredentials,
                       )
                     }
-                    style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
+                    style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                   >
-                    <Text style={{ fontSize: 9, color: tokens().accentBg }}>Undo</Text>
+                    <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{tr("team.p2.unread")}</Text>
                   </Button>
-                </If>
-              </View>
-            )}
+                  <Button
+                    onPress={async () => {
+                      const res = await manageInboxP2Action(
+                        connectionMode(),
+                        credentials(),
+                        { kind: "unsubscribe-archive", inboxId: rowId(), scope: "issue" },
+                        refreshCurrentCredentials,
+                      );
+                      lastUnsubByInboxId.set({
+                        ...lastUnsubByInboxId(),
+                        [rowId()]: res.unsubscribed_at ?? null,
+                      });
+                      showToast({ title: tr("team.p2.mutedArchived"), tone: "info" });
+                    }}
+                    style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
+                  >
+                    <Text style={{ fontSize: 9, color: tokens().warning }}>{tr("team.p2.mute")}</Text>
+                  </Button>
+                  <If when={hasUndo()}>
+                    <Button
+                      onPress={async () => {
+                        const ts = lastUnsubByInboxId()[rowId()] ?? null;
+                        await manageInboxP2Action(
+                          connectionMode(),
+                          credentials(),
+                          { kind: "undo-unsubscribe", inboxId: rowId(), unsubscribedAt: ts },
+                          refreshCurrentCredentials,
+                        );
+                        const next = { ...lastUnsubByInboxId() };
+                        delete next[rowId()];
+                        lastUnsubByInboxId.set(next);
+                      }}
+                      style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
+                    >
+                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.undo")}</Text>
+                    </Button>
+                  </If>
+                </View>
+              );
+            }}
           </Each>
         </View>
       </If>

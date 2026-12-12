@@ -39,10 +39,10 @@
 ### 2. 右侧栏（Right Sidebar）
 | 页签 / 能力 | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
-| Terminal (`terminal`) | `[DONE]` | `TerminalTab.tsx`, `terminalDockStore.ts`（多标签工作区隔离终端坞、Real `/term` & `/ssh-term` + Demo PTY + UTF-8 分帧重组） | P1 Wave 3 |
-| Review Diff (`diff`) | `[DONE]` | `DiffTab.tsx`, `gitReviewActions.ts`, `nodeP2Client.ts`（`review_evidence` staged/unstaged、Split/Unified `<DiffView>`、`-w` 忽略空白、Stage/Unstage/Discard/Commit/Commit&Push/Push、`git_status`、`awb://` 分支切换及 `worktree_restore`/`worktree_remove` 生命周期） | Wave A / P1 / P2 |
-| Workspace Files (`files`) | `[DONE]` | `FilesTab.tsx`, `nodeP2Client.ts`（目录树、`<Editor>` 脏保存、`fs_grep`/`fs_rename`/`fs_delete` + `/fs/download`、`git_check_ignore` 置灰、`fs_write_bytes` UTF-8 Base64、`ssh_fs_read_chunk`/`ssh_fs_write_chunk` 绝对路径分块读写、Markdown/SVG/Image/PDF/Drawio 预览） | Wave A / P1 / P2 |
-| Savepoints (`savepoints`) | `[DONE]` | `SavepointsTab.tsx` 完整支持捕获/恢复、变更清单预览（`savepoint_changed_paths`）与删除快照（`savepoint_delete`） | Wave A |
+| Terminal (`terminal`) | `[DONE]` | `TerminalTab.tsx`, `terminalDockStore.ts`（多标签工作区隔离终端坞、Store 托管 PTY WebSocket 生命周期防泄漏与登出清理、Real `/term` & `/ssh-term` + Demo PTY + UTF-8 分帧重组） | P1 / P3 |
+| Review Diff (`diff`) | `[DONE]` | `DiffTab.tsx`, `gitReviewActions.ts`, `nodeP2Client.ts`（`review_evidence` staged/unstaged、Split/Unified `<DiffView>`、`-w` 忽略空白、Stage/Unstage/Discard/Commit/Commit&Push/Push、`git_status`、`awb://` 分支切换及 `worktree_restore`/`worktree_remove` 生命周期） | Wave A / P1 / P2 / P3 |
+| Workspace Files (`files`) | `[DONE]` | `FilesTab.tsx`, `nodeP2Client.ts`（目录树、`<Editor>` 脏保存与防覆盖新建文件、`fs_grep`/`fs_rename`/`fs_delete` + `/fs/download`、`git_check_ignore` 置灰、`fs_write_bytes` UTF-8 Base64、`ssh_fs_read_chunk`/`ssh_fs_write_chunk` 路径锚定分块读写、Markdown/SVG/Image/PDF/Drawio 预览） | Wave A / P1 / P2 / P3 |
+| Savepoints (`savepoints`) | `[DONE]` | `SavepointsTab.tsx` 完整支持捕获/恢复、变更清单预览（`savepoint_changed_paths`）与删除快照（`savepoint_delete`），统一 `serverSessionId || id` 语义 | Wave A / P3 |
 | WebView (`webview`) | `[DONE]` | `WebViewTab.tsx`, `browserCommentStore.ts`（URL 导航、`hasOpenModal()` 隐藏保护、元素批注队列与发送至对话） | P1 Wave 3 |
 | Subagents (`subagents`) | `[DONE]` | `rightSidebarExtrasStore.ts` + `SubagentsTasksSideChatTabs.tsx` 展示实时子代理流与 `subagent_settings_*` 同步 | Wave A / P1 |
 | Background Tasks (`tasks`) | `[DONE]` | `SubagentsTasksSideChatTabs.tsx` + `visibleBackgroundTasks`（严格过滤 `kind === "agent"`，`task_output_get` / `workflow_progress_get`） | Wave A / P1 |
@@ -53,13 +53,13 @@
 ### 3. Team 多人协作模式
 | 能力域 | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
-| ModeSwitcher + 多空间切换 + SSE `display:changed` | `[DONE]` | `ModeSwitcher.tsx` 补齐置顶空间（`PUT /team/v1/spaces/{id}/pin`）与新建团队空间弹窗（`POST /team/v1/spaces`），`appStore.ts` 接入 `project_files:changed` SSE | Wave B / P1 |
-| Inbox（收件箱：全部 / 未读 / 归档 / 已读 / 历史分页） | `[DONE]` | `TeamWorkspace.tsx`, `IssueP2Panels.tsx`, `teamClient.ts`（修正 `/team/v1/inbox/:id/{read,archive}`，补齐 `unarchive`/`unread`/`unsubscribe-archive`+`undo`/`unread-summary`/`archived/page`） | P2 |
+| ModeSwitcher + 多空间切换 + 分桶合并 SSE & 45s 保活 | `[DONE]` | `ModeSwitcher.tsx`, `teamSseDispatcher.ts`, `teamClient.ts`（置顶/新建空间、分桶并集防抖 100ms/1s、零 HTTP `run:message` 序列合并、`chat:engine_event` 节流、多空间 `space_id` 路由、Guest 空间重连隔离、45s 空闲看门狗重连恢复） | Wave B / P1 / P3 |
+| Inbox（收件箱：全部 / 未读 / 归档 / 已读 / 历史分页） | `[DONE]` | `TeamWorkspace.tsx`, `IssueP2Panels.tsx`, `teamClient.ts`（内联 Snooze 24h / Unread / Mute+Undo、`/team/v1/inbox/:id/{read,archive}`、`unarchive`/`unread`/`unsubscribe-archive`/`unread-summary`/`archived/page`） | P2 / P3 |
 | My Issues（我的任务）& Issues 多视图（看板/列表/表格/泳道/甘特） | `[DONE]` | `IssuesBoardView.tsx`, `IssueP1Sections.tsx`, `IssueP2Panels.tsx`（5 视图含甘特图、`TeamSavedViewsBar` CRUD、批量修改/删除、自然语言 Quick Create、Trigger Preview、Facets、Space Runs 流） | Wave C / P1 / P2 |
-| Issue Detail（属性、时间线、交付物、阻塞、查重、子任务、交接、评论、Runs） | `[DONE]` | `IssueDetailPane.tsx`, `IssueP1Sections.tsx`, `IssueP2Panels.tsx`（混合时间线、评论 `PATCH`/`DELETE` 与转子任务、Reactions、Inbox Read/Snooze、PR Diff、`child_done` 覆盖、Workflow Handoff、Runs 批量/消息流/重试上下文、Blob 元数据/缩略图、附件删除） | Wave C / P1 / P2 |
+| Issue Detail（属性、时间线、交付物、阻塞、查重、子任务、交接、评论、Runs） | `[DONE]` | `IssueDetailPane.tsx`, `IssueP1Sections.tsx`, `IssueP2Panels.tsx`（保留 `comment.revision`/`issue.attachments`/`issue.reactions`、内联评论编辑/删除/转子任务/PR Diff/Run Transcript、Reactions、Inbox Read/Snooze、`child_done` 覆盖、Workflow Handoff、Runs 批量/消息流/重试上下文、Blob 元数据/缩略图、附件删除） | Wave C / P1 / P2 / P3 |
 | Goals / Projects / Autopilots 列表与项目云资源 | `[DONE]` | `TeamGoalsProjectsView.tsx`, `ProjectCloudFilesPanel.tsx`, `TeamAutopilotsUsageView.tsx`, `TeamOrgP2Panels.tsx`（Goal 合并保护与详情编辑、Project 订阅/`PUT .../archive`/`POST .../workflow`/私有项目/视图偏好/SSH 目录浏览/文件读写与 Git 大小、Autopilot 投递详情，严格零 SVN） | Wave C / P1 / P2 |
-| Digital Employees / Squads / Skills 目录与 1:1 聊天 | `[DONE]` | `TeamAiDirectoryView.tsx`, `EmployeeP1AndUsageErrorsPanels.tsx`, `EmployeeChatP2Controls.tsx`, `TeamOrgP2Panels.tsx`（员工工作区/技能/磁盘/修订记录/用量/取消任务/移交/AI 草稿构建器、1:1 聊天队列/唤醒/指令/交互/文件访问/草稿恢复、Squad 实时状态、Skill `PUT` 更新/标签/刷新/版本/URL 与本地导入） | Wave B / C / P1 / P2 |
-| Team 空间设置（`settings` 12 个 AWB 安全子页签与访客引导） | `[DONE]` | `TeamSpaceSettingsView.tsx`, `TeamSpaceSettingsP1Tabs.tsx`, `TeamOrgP2Panels.tsx`（12 子页签、Share Link 引导与撤回、Pin 排序、Leave Space、Guest Portal 预览、VCS Webhook 轮换、Workflow Brief 与列交接 `PUT /workflows/:id/handoffs/:statusKey`） | Wave B / P1 / P2 |
+| Digital Employees / Squads / Skills 目录与 1:1 聊天 | `[DONE]` | `TeamAiDirectoryView.tsx`, `EmployeeP1AndUsageErrorsPanels.tsx`, `EmployeeChatP2Controls.tsx`, `TeamOrgP2Panels.tsx`（保留 `run_id`/`failure_reason`/`skill.version`、员工工作区/技能/磁盘/修订记录/用量/取消任务/移交/AI 草稿构建器、1:1 聊天逐条队列取消/唤醒/指令/交互/文件访问/草稿恢复、Squad 实时状态、Skill `PUT` 乐观锁更新/标签/刷新/版本/URL 与本地导入） | Wave B / C / P1 / P2 / P3 |
+| Team 空间设置（`settings` 12 个 AWB 安全子页签与独立 Guest 门户） | `[DONE]` | `TeamSpaceSettingsView.tsx`, `TeamSpaceSettingsP1Tabs.tsx`, `TeamOrgP2Panels.tsx`, `TeamWorkspace.tsx`（12 子页签、独立 `role === "guest"` 只读访客门户与侧栏、`GET /share-links` 加载与吊销、Pin `pin_id` 1-based 排序、Leave Space、VCS Webhook 轮换、Workflow Brief 与列交接 `PUT /workflows/:id/handoffs/:statusKey`） | Wave B / P1 / P2 / P3 |
 | Team 模板市场与预览/发布/安装管理（`templates`） | `[DONE]` | `TeamTemplatesView.tsx`, `TeamOrgP2Panels.tsx`（浏览/预览/安装/撤销、空间模板发布/安装历史/新版本/下架） | Wave C / P2 |
 | Team 用量总览与失败追踪（`usage`） | `[DONE]` | `TeamAutopilotsUsageView.tsx`, `EmployeeP1AndUsageErrorsPanels.tsx`（`[Usage | Errors]` 子页签、30 天执行趋势与失败明细分析） | Wave D / P1 |
 

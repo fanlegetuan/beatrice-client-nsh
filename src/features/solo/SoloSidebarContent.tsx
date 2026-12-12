@@ -8,6 +8,7 @@ import {
   activeWorkspaceId,
   archiveSoloSession,
   collapsedWorkspaceIds,
+  connectionMode,
   createSoloSession,
   createSoloSessionInWorkspace,
   createWorkspace,
@@ -672,28 +673,30 @@ export function SoloSidebarContent() {
                       {tr("importWs.pickBtn")}
                     </Text>
                   </Button>
-                  <Button
-                    testID="solo-import-ws-demo-btn"
-                    onPress={() => {
-                      void handleDemoWorkspaceImport();
-                    }}
-                    disabled={importBusy()}
-                    hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-                    style={{
-                      height: 28,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: tokens().borderSubtle,
-                      backgroundColor: tokens().surfaceCard,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      paddingHorizontal: 8,
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
-                      {tr("importWs.demoBtn")}
-                    </Text>
-                  </Button>
+                  <If when={connectionMode() === "demo"}>
+                    <Button
+                      testID="solo-import-ws-demo-btn"
+                      onPress={() => {
+                        void handleDemoWorkspaceImport();
+                      }}
+                      disabled={importBusy()}
+                      hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                      style={{
+                        height: 28,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: tokens().borderSubtle,
+                        backgroundColor: tokens().surfaceCard,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        paddingHorizontal: 8,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                        {tr("importWs.demoBtn")}
+                      </Text>
+                    </Button>
+                  </If>
                 </View>
               </View>
             </AppPopover>

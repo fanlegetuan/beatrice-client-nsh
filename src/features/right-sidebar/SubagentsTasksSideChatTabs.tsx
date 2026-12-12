@@ -199,26 +199,28 @@ export function BackgroundTasksTab() {
         <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
           {`${tr("rsb.tasks.heading")} (${tasks().length})`}
         </Text>
-        <Button
-          testID="rsb-tasks-run-demo-btn"
-          onPress={() => {
-            spawnDemoBackgroundTask();
-          }}
-          style={{
-            paddingHorizontal: 9,
-            paddingVertical: 4,
-            borderRadius: 6,
-            backgroundColor: tokens().accentBg,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-          }}
-        >
-          <Icon name="play" size={11} color={tokens().accentFg} />
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
-            {tr("rsb.tasks.runDemo")}
-          </Text>
-        </Button>
+        <If when={connectionMode() === "demo"}>
+          <Button
+            testID="rsb-tasks-run-demo-btn"
+            onPress={() => {
+              spawnDemoBackgroundTask();
+            }}
+            style={{
+              paddingHorizontal: 9,
+              paddingVertical: 4,
+              borderRadius: 6,
+              backgroundColor: tokens().accentBg,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+            }}
+          >
+            <Icon name="play" size={11} color={tokens().accentFg} />
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              {tr("rsb.tasks.runDemo")}
+            </Text>
+          </Button>
+        </If>
       </View>
 
       <Scroll style={{ flex: 1, minHeight: 0 }}>

@@ -118,6 +118,21 @@ export const employeeEnvById = signal<Record<string, Record<string, string>>>({}
 export const employeeSshById = signal<Record<string, SshHostItem[]>>({});
 export const employeeMcpById = signal<Record<string, string[]>>({});
 
+export function resetTeamSpaceSettingsState(): void {
+  spaceSettingsTab.set("general");
+  spaceInviteUrl.set("");
+  spaceMembers.set([]);
+  spaceLabels.set([]);
+  spaceStatuses.set([]);
+  spaceWorkflows.set([]);
+  spaceQuickActions.set([]);
+  spaceMcpServers.set([]);
+  selectedEmployeeId.set(null);
+  employeeEnvById.set({});
+  employeeSshById.set({});
+  employeeMcpById.set({});
+}
+
 export function seedDemoTeamSpaceSettings(spaceId: string): void {
   spaceSettingsTab.set("general");
   spaceInviteUrl.set(`https://demo.local/team/join/${spaceId}-invite`);

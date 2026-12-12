@@ -83,21 +83,81 @@ export const composerSendKey = signal<"enter" | "mod+enter">("enter");
 export const notificationsEnabled = signal(true);
 export const streamFadeEnabled = signal(true);
 
-export function loadPersonalPrefsFromStorage(): void {
-  void Storage.getItem("beatrice.pref.userPrompt").then((v) => {
-    if (typeof v === "string") userSystemPrompt.set(v);
+import { scopedStorageKey } from "./persistence";
+
+const AUTOMATIONS_SUFFIX = "automations.v1";
+
+export function persistSoloAutomations(): void {
+  const key = scopedStorageKey(AUTOMATIONS_SUFFIX);
+  if (!key) return;
+  void Storage.setItem(key, JSON.stringify(soloAutomations())).catch(() => undefined);
+}
+
+export async function hydrateAutomationsForAccount(owner: string): Promise<void> {
+  const key = scopedStorageKey(AUTOMATIONS_SUFFIX, owner);
+  if (!key) {
+    soloAutomations.set([]);
+    return;
+  }
+  try {
+    const raw = await Storage.getItem(key);
+    if (!raw) {
+      soloAutomations.set([]);
+      return;
+    }
+    const parsed = JSON.parse(raw) as SoloAutomationItem[];
+    soloAutomations.set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    soloAutomations.set([]);
+  }
+}
+
+let personalPrefGeneration = 0;
+
+export function resetM3AccountState(): void {
+  personalPrefGeneration += 1;
+  soloView.set("chat");
+  composerAttachments.set([]);
+  worktreeEnabled.set(false);
+  worktreeBranch.set("");
+  worktreeBranchesList.set([]);
+  worktreeEligible.set(false);
+  savepointsBySession.set({});
+  savepointPreview.set(null);
+  savepointStatusMessage.set(null);
+  pluginsByEngine.set({ "claude-code": [], codex: [] });
+  personalSkills.set([]);
+  soloAutomations.set([]);
+  subscriptionWindowsByEngine.set({ "claude-code": [], codex: [] });
+  userSystemPrompt.set("");
+  memoryEnabled.set(true);
+  composerSendKey.set("enter");
+  notificationsEnabled.set(true);
+  streamFadeEnabled.set(true);
+}
+
+export function loadPersonalPrefsFromStorage(explicitOwner?: string): void {
+  const gen = ++personalPrefGeneration;
+  const readKey = (k: string) => scopedStorageKey(`pref.${k}`, explicitOwner) ?? `beatrice.pref.${k}`;
+  void Storage.getItem(readKey("userPrompt")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    userSystemPrompt.set(typeof v === "string" ? v : "");
   });
-  void Storage.getItem("beatrice.pref.memoryEnabled").then((v) => {
-    if (v === "false") memoryEnabled.set(false);
+  void Storage.getItem(readKey("memoryEnabled")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    memoryEnabled.set(v === "false" ? false : true);
   });
-  void Storage.getItem("beatrice.pref.composerSendKey").then((v) => {
-    if (v === "mod+enter" || v === "enter") composerSendKey.set(v);
+  void Storage.getItem(readKey("composerSendKey")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    composerSendKey.set(v === "mod+enter" ? "mod+enter" : "enter");
   });
-  void Storage.getItem("beatrice.pref.notificationsEnabled").then((v) => {
-    if (v === "false") notificationsEnabled.set(false);
+  void Storage.getItem(readKey("notificationsEnabled")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    notificationsEnabled.set(v === "false" ? false : true);
   });
-  void Storage.getItem("beatrice.pref.streamFadeEnabled").then((v) => {
-    if (v === "false") streamFadeEnabled.set(false);
+  void Storage.getItem(readKey("streamFadeEnabled")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    streamFadeEnabled.set(v === "false" ? false : true);
   });
 }
 
@@ -111,7 +171,10 @@ export function setPersonalPref(
     composerSendKey.set(value);
   } else if (key === "notificationsEnabled") notificationsEnabled.set(value === "true");
   else if (key === "streamFadeEnabled") streamFadeEnabled.set(value === "true");
-  void Storage.setItem(`beatrice.pref.${key}`, value).catch(() => undefined);
+  const storageKey = scopedStorageKey(`pref.${key}`) ?? (key === "composerSendKey" || key === "notificationsEnabled" || key === "streamFadeEnabled" ? `beatrice.pref.${key}` : null);
+  if (storageKey) {
+    void Storage.setItem(storageKey, value).catch(() => undefined);
+  }
 }
 
 export function seedDemoM3State(): void {
@@ -348,6 +411,7 @@ export function createAutomationAction(input: {
     lastRunAt: "未执行",
   };
   soloAutomations.update((prev) => [item, ...prev]);
+  persistSoloAutomations();
   return { ok: true };
 }
 

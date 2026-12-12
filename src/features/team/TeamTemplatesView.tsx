@@ -23,7 +23,7 @@ import { SpaceSettingsAndTemplateP2Controls } from "./TeamOrgP2Panels";
 /** Team Space Templates marketplace: browse, preview, install, and undo template installations. */
 export function TeamTemplatesView(props: { cardStyle: () => Record<string, unknown> }) {
   const tokens = () => activeTheme().tokens;
-  const spId = () => activeSpaceId() || "space-eng";
+  const spId = () => activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
 
   return (
     <View testID="team-templates-view" style={{ gap: 14 }}>

@@ -59,8 +59,12 @@ export async function nodeRpc<T = unknown>(
   const text = await res.text();
   const json = text ? (JSON.parse(text) as { result?: T; error?: string; code?: string }) : {};
   if (!res.ok || json.error) {
-    const err = new Error(json.error || `Node RPC HTTP ${res.status}`);
-    (err as Error & { code?: string }).code = json.code;
+    const err = new Error(json.error || `Node RPC HTTP ${res.status}`) as Error & {
+      code?: string;
+      status?: number;
+    };
+    err.code = json.code;
+    err.status = res.status;
     throw err;
   }
   return (json.result ?? json) as T;

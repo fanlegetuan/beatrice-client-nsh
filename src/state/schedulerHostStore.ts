@@ -2,10 +2,11 @@ import { Storage, signal } from "nsh";
 import { parseSshProjectWorkingDir } from "../protocol/awbProfile";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import { execWorkspaceShell, execWorkspaceShellSyntax } from "../transport/nodeM3Client";
+import { scopedStorageKey } from "./persistence";
 import type { AwbSessionCredentials, ConnectionMode, SoloAutomationItem } from "../transport/types";
 
-const SCHEDULER_RUNS_KEY = "beatrice.scheduler.runs.v1";
-const SCHEDULER_HOOKS_KEY = "beatrice.scheduler.hooks.v1";
+const SCHEDULER_RUNS_SUFFIX = "scheduler.runs.v1";
+const SCHEDULER_HOOKS_SUFFIX = "scheduler.hooks.v1";
 
 export const DEFAULT_MAX_CONCURRENT_RUNS = 8;
 
@@ -30,21 +31,34 @@ export const schedulerPreRunHooks = signal<Record<string, string>>({});
 export const schedulerHostRunning = signal(false);
 
 function persistRuns(): void {
-  void Storage.setItem(SCHEDULER_RUNS_KEY, JSON.stringify(schedulerRuns().slice(0, 80))).catch(
+  const key = scopedStorageKey(SCHEDULER_RUNS_SUFFIX);
+  if (!key) return;
+  void Storage.setItem(key, JSON.stringify(schedulerRuns().slice(0, 80))).catch(
     () => undefined,
   );
 }
 
 function persistHooks(): void {
-  void Storage.setItem(SCHEDULER_HOOKS_KEY, JSON.stringify(schedulerPreRunHooks())).catch(
+  const key = scopedStorageKey(SCHEDULER_HOOKS_SUFFIX);
+  if (!key) return;
+  void Storage.setItem(key, JSON.stringify(schedulerPreRunHooks())).catch(
     () => undefined,
   );
 }
 
+export function resetSchedulerHostState(): void {
+  schedulerRuns.set([]);
+  schedulerPreRunHooks.set({});
+}
+
 /** Cold-start hydration: marks any stale `"running"` rows as `"interrupted"` matching Beatrice scheduler.ts. */
-export async function hydrateSchedulerHost(): Promise<void> {
+export async function hydrateSchedulerHost(explicitOwner?: string): Promise<void> {
+  resetSchedulerHostState();
+  const runsKey = scopedStorageKey(SCHEDULER_RUNS_SUFFIX, explicitOwner);
+  const hooksKey = scopedStorageKey(SCHEDULER_HOOKS_SUFFIX, explicitOwner);
+  if (!runsKey || !hooksKey) return;
   try {
-    const rawRuns = await Storage.getItem(SCHEDULER_RUNS_KEY);
+    const rawRuns = await Storage.getItem(runsKey);
     if (rawRuns) {
       const parsed = JSON.parse(rawRuns) as SchedulerRunRecord[];
       if (Array.isArray(parsed)) {
@@ -64,7 +78,7 @@ export async function hydrateSchedulerHost(): Promise<void> {
         }
       }
     }
-    const rawHooks = await Storage.getItem(SCHEDULER_HOOKS_KEY);
+    const rawHooks = await Storage.getItem(hooksKey);
     if (rawHooks) {
       const parsedHooks = JSON.parse(rawHooks) as Record<string, string>;
       if (parsedHooks && typeof parsedHooks === "object") {
@@ -75,8 +89,6 @@ export async function hydrateSchedulerHost(): Promise<void> {
     // Ignore storage parse failure
   }
 }
-
-void hydrateSchedulerHost();
 
 export function setSchedulePreRunHook(scheduleId: string, cmd: string): void {
   const clean = cmd.trim();

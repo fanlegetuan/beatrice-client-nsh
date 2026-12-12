@@ -32,9 +32,9 @@ import type { AgentEngine } from "../../transport/types";
 /** Host-orchestrated Orca Multi-Worker Collaboration panel (Lead <-> Workers roster, queue/steer, & feed). */
 export function OrcaCollabPanel() {
   const tokens = () => activeTheme().tokens;
-  const leadId = () => activeSession()?.id ?? "sess-1";
-  const team = () => orcaTeamsByLead()[leadId()];
-  const workers = () => workersForLead(leadId());
+  const leadId = () => activeSession()?.id ?? (connectionMode() === "demo" ? "sess-1" : "");
+  const team = () => (leadId() ? orcaTeamsByLead()[leadId()] : undefined);
+  const workers = () => (leadId() ? workersForLead(leadId()) : []);
   const focusedWorker = () => workers().find((w) => w.focused) ?? workers()[0] ?? null;
   const worktreeGate = () => isWorktreeSupportedForWorkdir(activeWorkspace()?.rootUri ?? "");
 
@@ -47,6 +47,7 @@ export function OrcaCollabPanel() {
   const deliveryMode = signal<"queue" | "steer">("queue");
 
   async function handleCreateWorker(): Promise<void> {
+    if (!leadId()) return;
     const requestedBranch = worktreeGate().supported ? branchDraft() : "";
     const res = await createOrcaWorkerWithRuntime(
       leadId(),

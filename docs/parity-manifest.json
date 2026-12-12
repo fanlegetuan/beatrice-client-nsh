@@ -1,19 +1,20 @@
 {
   "schemaVersion": 1,
   "updatedAt": "2026-12-12",
-  "verifiedAt": "2026-12-12T05:17:35Z",
+  "verifiedAt": "2026-12-12T08:43:34Z",
   "upstreamCommit": "c836554b8602db6b13b506c0b188a4639be040cc",
   "targetCounts": {
     "teamRestRoutes": 227,
     "teamRestExactMatch": 172,
     "nodeRpcMethods": 89,
     "nodeRpcExactMatch": 81,
-    "sseEventTokens": 7,
+    "sseEventTokens": 30,
     "awbViolations": 0,
+    "i18nBrandIssues": 0,
     "unusedTransportExports": 0,
-    "nshTestsPassed": 38,
+    "nshTestsPassed": 42,
     "cargoTestsPassed": 8,
-    "devProxyTestsPassed": 2
+    "devProxyTestsPassed": 3
   },
   "allowedUnusedTransportExports": [
     "parseSseChunk",
@@ -121,6 +122,20 @@
         "team:goals-merge-protection-projects-archive-subscribe-workflow-private-prefs-ssh-browse",
         "team:squads-member-status-skills-put-labels-refresh-versions-import-url-local",
         "team:templates-publish-installs-versions-withdraw-space-leave-pins-reorder-guest-portal-vcs-rotate-workflow-handoff-save"
+      ]
+    },
+    "p3ProductionHardeningAndBilingualPolish": {
+      "status": "implemented",
+      "makerCheckerAudit": "passed-after-8-high-and-medium-fixes",
+      "notes": "Production-grade Real-mode safety, strict per-account persistence isolation (zero cross-account secret leaks), coalesced multi-space SSE dispatcher with 45s keepalive watchdog and zero-HTTP run:message streaming, dedicated Guest Space portal, and 100% symmetric zh-CN/en-US localization enforced by parity-audit.mjs --strict-guards.",
+      "items": [
+        "solo-ssh-proxy:anchored-ssh-fs-rpc-params-worktree-rel-subpaths-and-http-range-206-head-400",
+        "agent-runtime:session-get-404-vs-transient-guard-resume-id-recovery-cold-start-fallback-and-mid-session-rebuild",
+        "terminal-files-diff:store-owned-pty-lifecycle-with-signout-cleanup-safe-new-file-and-worktree-removal",
+        "persistence:strict-account-namespaced-storage-ssh-workspace-hydration-worktreePath-sqlite-and-generation-race-guards",
+        "team-real-safety:zero-hardcoded-dummy-ids-confirm-guarded-destructives-skill-version-pin-row-id-and-guest-space-portal",
+        "sse-realtime:bucket-union-coalescing-zero-http-run-message-seq-merge-space-id-isolation-guest-reset-and-45s-keepalive",
+        "i18n-brand-audit:symmetric-zh-cn-en-us-dictionary-214-new-keys-tr-app-title-guard-in-parity-audit"
       ]
     }
   }

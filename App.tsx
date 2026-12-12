@@ -4,6 +4,7 @@ import { AppShell } from "./src/app/AppShell";
 import { WallpaperBackdrop } from "./src/components/WallpaperBackdrop";
 import { AppToastHost } from "./src/components/ui";
 import { LoginView } from "./src/features/auth/LoginView";
+import { tr } from "./src/i18n";
 import { bootstrapApp, credentials } from "./src/state/appStore";
 
 bootstrapApp();
@@ -14,7 +15,7 @@ function Root() {
       fallback={(err) => (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 8 }}>
           <Text style={{ fontSize: 16, fontWeight: "700", color: "#ef4444" }}>
-            Beatrice encountered a UI error
+            {`${tr("app.title")} — ${tr("app.uiError")}`}
           </Text>
           <Text style={{ fontSize: 12, color: "#94a3b8" }}>
             {err instanceof Error ? err.message : String(err)}
@@ -46,7 +47,7 @@ function Root() {
 }
 
 mount(() => (
-  <Window id="main" title="Beatrice">
+  <Window id="main" title={tr("app.title")}>
     {Root}
   </Window>
 ));

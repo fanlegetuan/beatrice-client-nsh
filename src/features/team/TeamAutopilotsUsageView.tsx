@@ -74,10 +74,12 @@ export function TeamAutopilotsUsageView(props: {
             <Button
               testID="team-cron-preview-btn"
               onPress={() => {
+                const sp = activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+                if (!sp) return;
                 void runCronPreviewAction({
                   mode: connectionMode(),
                   creds: credentials(),
-                  spaceId: activeSpaceId() || "space-eng",
+                  spaceId: sp,
                   cron: newApCron(),
                   refreshToken: refreshCurrentCredentials,
                 });
@@ -286,10 +288,12 @@ export function TeamAutopilotsUsageView(props: {
               testID="team-usage-subtab-usage"
               onPress={() => {
                 usageSubTab.set("usage");
+                const sp = activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+                if (!sp) return;
                 void loadSpaceUsageOverviewAction(
                   connectionMode(),
                   credentials(),
-                  activeSpaceId() || "space-eng",
+                  sp,
                   30,
                   refreshCurrentCredentials,
                 );
@@ -311,10 +315,12 @@ export function TeamAutopilotsUsageView(props: {
               testID="team-usage-subtab-errors"
               onPress={() => {
                 usageSubTab.set("errors");
+                const sp = activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+                if (!sp) return;
                 void loadSpaceUsageOverviewAction(
                   connectionMode(),
                   credentials(),
-                  activeSpaceId() || "space-eng",
+                  sp,
                   30,
                   refreshCurrentCredentials,
                 );

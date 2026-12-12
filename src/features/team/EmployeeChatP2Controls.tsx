@@ -2,6 +2,7 @@ import { Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { showToast } from "../../components/ui";
+import { tr } from "../../i18n";
 import {
   activeSpaceId,
   connectionMode,
@@ -32,11 +33,14 @@ export function EmployeeChatP2Controls(props: {
   chatId: string;
   employeeId: string;
   lastMessageId?: string;
+  lastAssistantRunId?: string | null;
+  lastFailedMessageId?: string;
 }) {
   const tokens = () => activeTheme().tokens;
   const expanded = signal(false);
   const filePathDraft = signal("");
-  const spaceId = () => activeSpaceId() || "space-eng";
+  const resolveSpaceId = () =>
+    activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
   const unreadTotal = () => Object.values(chatUnreadBySpace()).reduce((a, b) => a + b, 0);
   const isEmpPinned = () => pinnedChatEmployeeIds().includes(props.employeeId);
 
@@ -56,15 +60,17 @@ export function EmployeeChatP2Controls(props: {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
           <Button
             testID="chat-p2-pin-emp-btn"
-            onPress={() =>
+            onPress={() => {
+              const sp = resolveSpaceId();
+              if (!sp) return;
               void togglePinChatEmployeeAction(
                 connectionMode(),
                 credentials(),
-                spaceId(),
+                sp,
                 props.employeeId,
                 refreshCurrentCredentials,
-              )
-            }
+              );
+            }}
             style={{
               paddingHorizontal: 7,
               paddingVertical: 3,
@@ -73,67 +79,84 @@ export function EmployeeChatP2Controls(props: {
             }}
           >
             <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
-              {isEmpPinned() ? "Unpin Employee" : "Pin Employee"}
+              {isEmpPinned() ? tr("team.p2.unpinEmployee") : tr("team.p2.pinEmployee")}
             </Text>
           </Button>
           <Button
             testID="chat-p2-read-all-btn"
             onPress={async () => {
-              await markAllSpaceChatsReadAction(connectionMode(), credentials(), spaceId(), refreshCurrentCredentials);
-              showToast({ title: "Marked all chats read", tone: "info" });
+              const sp = resolveSpaceId();
+              if (!sp) return;
+              await markAllSpaceChatsReadAction(connectionMode(), credentials(), sp, refreshCurrentCredentials);
+              showToast({ title: tr("team.p2.markedAllChatsRead"), tone: "info" });
             }}
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
           >
             <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
-              {`Read All (${unreadTotal()})`}
+              {`${tr("team.p2.readAll")} (${unreadTotal()})`}
             </Text>
           </Button>
           <Button
             testID="chat-p2-fork-btn"
             onPress={async () => {
+              const anchorRunId = props.lastAssistantRunId || activeChatPending()?.run_id || "";
+              if (!anchorRunId && connectionMode() === "real") {
+                showToast({ title: tr("team.p2.noRunToFork"), tone: "info" });
+                return;
+              }
               const res = await runChatCommandAction(
                 connectionMode(),
                 credentials(),
                 props.chatId,
-                { expected_revision: activeChatInteractions().revision, type: "fork", anchor: { kind: "assistant", seq: 1, run_id: activeChatPending()?.run_id || "run-1" } },
+                {
+                  expected_revision: activeChatInteractions().revision,
+                  type: "fork",
+                  anchor: { kind: "assistant", seq: 1, run_id: anchorRunId || "demo-run" },
+                },
                 refreshCurrentCredentials,
               );
-              showToast({ title: `Fork command: ${res.status}`, tone: "success" });
+              showToast({ title: `${tr("team.p2.forkChat")}: ${res.status}`, tone: "success" });
             }}
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Fork Chat</Text>
+            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.forkChat")}</Text>
           </Button>
           <Button
             testID="chat-p2-regen-qa-btn"
             onPress={async () => {
+              if (!props.lastMessageId) {
+                showToast({ title: tr("team.p2.noMessageTarget"), tone: "info" });
+                return;
+              }
               await regenerateChatQuickActionsAction(
                 connectionMode(),
                 credentials(),
                 props.chatId,
-                props.lastMessageId || "msg-last",
+                props.lastMessageId,
                 refreshCurrentCredentials,
               );
-              showToast({ title: "Quick actions refreshed", tone: "info" });
+              showToast({ title: tr("team.p2.quickActionsRefreshed"), tone: "info" });
             }}
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>Regen Actions</Text>
+            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.regenActions")}</Text>
           </Button>
         </View>
 
         <View style={{ flexDirection: "row", gap: 5 }}>
           <Button
             testID="chat-p2-sync-btn"
-            onPress={() =>
+            onPress={() => {
+              const sp = resolveSpaceId();
+              if (!sp) return;
               void loadChatP2StateAction(
                 connectionMode(),
                 credentials(),
-                spaceId(),
+                sp,
                 props.chatId,
                 refreshCurrentCredentials,
-              )
-            }
+              );
+            }}
             style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
           >
             <Icon name="refresh-cw" size={11} color={tokens().textSecondary} />
@@ -144,7 +167,9 @@ export function EmployeeChatP2Controls(props: {
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
           >
             <Text style={{ fontSize: 10, color: tokens().accentBg }}>
-              {expanded() ? "Hide Controls" : `Wakeups & Queue (${activeChatWakeups().length})`}
+              {expanded()
+                ? tr("team.p2.hideControls")
+                : `${tr("team.p2.wakeupsAndQueue")} (${activeChatWakeups().length})`}
             </Text>
           </Button>
         </View>
@@ -156,7 +181,7 @@ export function EmployeeChatP2Controls(props: {
             <View style={{ gap: 4 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                 <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textSecondary }}>
-                  {`Queued Turns (${activeChatPending()!.queued.length})`}
+                  {`${tr("team.p2.queuedTurns")} (${activeChatPending()!.queued.length})`}
                 </Text>
                 <Button
                   onPress={() =>
@@ -170,7 +195,7 @@ export function EmployeeChatP2Controls(props: {
                   }
                   style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                 >
-                  <Text style={{ fontSize: 9, color: tokens().destructive }}>Clear Queue</Text>
+                  <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("team.p2.clearQueue")}</Text>
                 </Button>
               </View>
               <Each of={activeChatPending()!.queued} key={(q) => q.run_id}>
@@ -191,7 +216,22 @@ export function EmployeeChatP2Controls(props: {
                       }
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>Prioritize</Text>
+                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.prioritize")}</Text>
+                    </Button>
+                    <Button
+                      testID={`chat-queue-cancel-${q().run_id}`}
+                      onPress={() =>
+                        void manageChatQueueAction(
+                          connectionMode(),
+                          credentials(),
+                          props.chatId,
+                          { kind: "cancel", runId: q().run_id },
+                          refreshCurrentCredentials,
+                        )
+                      }
+                      style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
+                    >
+                      <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("common.cancel")}</Text>
                     </Button>
                   </View>
                 )}
@@ -202,7 +242,7 @@ export function EmployeeChatP2Controls(props: {
           <If when={activeChatWakeups().length > 0}>
             <View style={{ gap: 4 }}>
               <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textSecondary }}>
-                Chat Wakeups
+                {tr("team.p2.chatWakeups")}
               </Text>
               <Each of={activeChatWakeups()} key={(w) => w.id}>
                 {(w) => (
@@ -224,7 +264,7 @@ export function EmployeeChatP2Controls(props: {
                       }
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>Retry</Text>
+                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.retry")}</Text>
                     </Button>
                     <Button
                       testID={`chat-wakeup-cancel-${w().id}`}
@@ -240,7 +280,7 @@ export function EmployeeChatP2Controls(props: {
                       }
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().destructive }}>Cancel</Text>
+                      <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("common.cancel")}</Text>
                     </Button>
                   </View>
                 )}
@@ -253,7 +293,9 @@ export function EmployeeChatP2Controls(props: {
               <Each of={activeChatDraftRestores()} key={(r) => r.id}>
                 {(r) => (
                   <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 5, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}>
-                    <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{`Restored Draft: ${r().content.slice(0, 48)}`}</Text>
+                    <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                      {`${tr("team.p2.restoredDraft")}: ${r().content.slice(0, 48)}`}
+                    </Text>
                     <Button
                       onPress={() =>
                         void dismissChatDraftRestoreAction(
@@ -279,7 +321,7 @@ export function EmployeeChatP2Controls(props: {
               <Input
                 testID="chat-p2-file-path-input"
                 value={filePathDraft()}
-                placeholder="Request employee chat file ticket (e.g. report.md)"
+                placeholder={tr("team.p2.fileTicketPlaceholder")}
                 onChange={({ value }) => filePathDraft.set(value)}
                 style={{
                   paddingHorizontal: 7,
@@ -304,26 +346,31 @@ export function EmployeeChatP2Controls(props: {
                   filePathDraft().trim(),
                   refreshCurrentCredentials,
                 );
-                showToast({ title: `File ticket ready: ${t.path}`, tone: "success" });
+                showToast({ title: `${tr("team.p2.fileTicketReady")}: ${t.path}`, tone: "success" });
               }}
               style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Download Ticket</Text>
+              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.downloadTicket")}</Text>
             </Button>
             <Button
               testID="chat-p2-dismiss-fail-btn"
-              onPress={() =>
+              onPress={() => {
+                const targetMsgId = props.lastFailedMessageId || props.lastMessageId || "";
+                if (!targetMsgId) {
+                  showToast({ title: tr("team.p2.noMessageTarget"), tone: "info" });
+                  return;
+                }
                 void manageChatQueueAction(
                   connectionMode(),
                   credentials(),
                   props.chatId,
-                  { kind: "dismiss-failure", messageId: props.lastMessageId || "msg-last" },
+                  { kind: "dismiss-failure", messageId: targetMsgId },
                   refreshCurrentCredentials,
-                )
-              }
+                );
+              }}
               style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>Dismiss Error</Text>
+              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.dismissError")}</Text>
             </Button>
           </View>
         </View>

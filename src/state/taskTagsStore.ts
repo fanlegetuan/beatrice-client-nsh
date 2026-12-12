@@ -55,7 +55,9 @@ interface PersistedTaskTagsState {
   sessionTagIds: Record<string, string[]>;
 }
 
-const TASK_TAGS_STORAGE_KEY = "beatrice.nsh.taskTags.v1";
+import { scopedStorageKey } from "./persistence";
+
+const TASK_TAGS_STORAGE_SUFFIX = "taskTags.v1";
 
 const DEFAULT_TASK_TAGS: TaskTagItem[] = [
   { id: "tag-bug", name: "Bug", color: "red" },
@@ -64,34 +66,51 @@ const DEFAULT_TASK_TAGS: TaskTagItem[] = [
   { id: "tag-review", name: "Review", color: "purple" },
 ];
 
-const DEFAULT_SESSION_TAG_IDS: Record<string, string[]> = {
+const DEMO_SESSION_TAG_IDS: Record<string, string[]> = {
   "sess-demo-1": ["tag-wip"],
 };
 
 export const taskTags = signal<TaskTagItem[]>([...DEFAULT_TASK_TAGS]);
-export const sessionTagIds = signal<Record<string, string[]>>({ ...DEFAULT_SESSION_TAG_IDS });
+export const sessionTagIds = signal<Record<string, string[]>>({});
 export const selectedTagFilterIds = signal<string[]>([]);
+
+export function resetTaskTagsState(): void {
+  taskTags.set([...DEFAULT_TASK_TAGS]);
+  sessionTagIds.set({});
+  selectedTagFilterIds.set([]);
+}
+
+export function seedDemoTaskTags(): void {
+  taskTags.set([...DEFAULT_TASK_TAGS]);
+  sessionTagIds.set({ ...DEMO_SESSION_TAG_IDS });
+  selectedTagFilterIds.set([]);
+}
 
 function isValidTagColor(color: unknown): color is TaskTagColor {
   return typeof color === "string" && TASK_TAG_COLOR_ORDER.includes(color as TaskTagColor);
 }
 
 function persistTaskTags(): void {
+  const key = scopedStorageKey(TASK_TAGS_STORAGE_SUFFIX);
+  if (!key) return;
   const payload: PersistedTaskTagsState = {
     tags: taskTags(),
     sessionTagIds: sessionTagIds(),
   };
   try {
-    void Promise.resolve(Storage.setItem(TASK_TAGS_STORAGE_KEY, JSON.stringify(payload))).catch(() => undefined);
+    void Promise.resolve(Storage.setItem(key, JSON.stringify(payload))).catch(() => undefined);
   } catch {
     // Ignore storage unavailability in headless unit test environments
   }
 }
 
-/** Loads persisted session tags and assignments without overwriting starter defaults on invalid data. */
-export async function hydrateTaskTags(): Promise<void> {
+/** Loads persisted session tags and assignments for the active Real account namespace. */
+export async function hydrateTaskTags(explicitOwner?: string): Promise<void> {
+  resetTaskTagsState();
+  const key = scopedStorageKey(TASK_TAGS_STORAGE_SUFFIX, explicitOwner);
+  if (!key) return;
   try {
-    const raw = await Storage.getItem(TASK_TAGS_STORAGE_KEY);
+    const raw = await Storage.getItem(key);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<PersistedTaskTagsState>;
     if (Array.isArray(parsed.tags) && parsed.tags.length > 0) {

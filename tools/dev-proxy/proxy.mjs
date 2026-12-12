@@ -20,7 +20,15 @@ const MIME_TYPES = {
   '.png': 'image/png',
 };
 
-function serveStaticFile(staticDir, pathname, res) {
+function serveStaticFile(staticDir, req, rawPathname, res) {
+  let pathname;
+  try {
+    pathname = decodeURIComponent(rawPathname);
+  } catch {
+    res.writeHead(400, { 'content-type': 'text/plain' });
+    res.end('Bad Request');
+    return;
+  }
   const cleanRel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   const rootAbs = path.resolve(staticDir);
   const fileAbs = path.resolve(rootAbs, cleanRel);
@@ -41,12 +49,64 @@ function serveStaticFile(staticDir, pathname, res) {
       return;
     }
     const ext = path.extname(fileAbs).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : '';
+    const isHead = req.method === 'HEAD';
+
+    if (rangeHeader && /^bytes=\d*-\d*$/.test(rangeHeader.trim())) {
+      const [startRaw, endRaw] = rangeHeader.trim().slice('bytes='.length).split('-');
+      if (!startRaw && !endRaw) {
+        res.writeHead(416, { 'content-range': `bytes */${st.size}` });
+        res.end();
+        return;
+      }
+      let start = startRaw ? Number.parseInt(startRaw, 10) : 0;
+      let end = endRaw ? Number.parseInt(endRaw, 10) : st.size - 1;
+      if (!startRaw && endRaw) {
+        const suffix = Number.parseInt(endRaw, 10);
+        start = Math.max(0, st.size - suffix);
+        end = st.size - 1;
+      }
+      if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start >= st.size || end < start) {
+        res.writeHead(416, { 'content-range': `bytes */${st.size}` });
+        res.end();
+        return;
+      }
+      end = Math.min(end, st.size - 1);
+      res.writeHead(206, {
+        'content-type': contentType,
+        'content-length': String(end - start + 1),
+        'content-range': `bytes ${start}-${end}/${st.size}`,
+        'accept-ranges': 'bytes',
+        'cache-control': 'no-cache',
+      });
+      if (isHead) {
+        res.end();
+        return;
+      }
+      const stream = fs.createReadStream(fileAbs, { start, end });
+      stream.on('error', () => {
+        if (!res.writableEnded) res.end();
+      });
+      stream.pipe(res);
+      return;
+    }
+
     res.writeHead(200, {
-      'content-type': MIME_TYPES[ext] || 'application/octet-stream',
+      'content-type': contentType,
       'content-length': String(st.size),
+      'accept-ranges': 'bytes',
       'cache-control': 'no-cache',
     });
-    fs.createReadStream(fileAbs).pipe(res);
+    if (isHead) {
+      res.end();
+      return;
+    }
+    const stream = fs.createReadStream(fileAbs);
+    stream.on('error', () => {
+      if (!res.writableEnded) res.end();
+    });
+    stream.pipe(res);
   });
 }
 
@@ -75,12 +135,12 @@ function buildUpstreamUrl(baseUrl, strippedPathname, origSearchParams, stripKeys
 
 function applyCorsHeaders(res, origin) {
   res.setHeader('Access-Control-Allow-Origin', origin || '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, Accept, X-Target-Control-Plane, X-Target-Node, Cache-Control',
+    'Content-Type, Authorization, Accept, X-Target-Control-Plane, X-Target-Node, Cache-Control, Range',
   );
-  res.setHeader('Access-Control-Expose-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Type, Content-Disposition, Content-Range, Accept-Ranges');
 }
 
 function filterRequestHeaders(headers, targetHost, extraHeaders = {}) {
@@ -130,7 +190,14 @@ export function createDevProxyServer(options = {}) {
   const staticDir = staticDirRaw && staticDirRaw.trim() ? path.resolve(staticDirRaw.trim()) : null;
 
   const server = http.createServer((req, res) => {
-    const reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    let reqUrl;
+    try {
+      reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Bad Request');
+      return;
+    }
     applyCorsHeaders(res, typeof req.headers.origin === 'string' ? req.headers.origin : '*');
 
     if (req.method === 'OPTIONS') {
@@ -149,7 +216,7 @@ export function createDevProxyServer(options = {}) {
       const subPath = reqUrl.pathname.slice('/_node'.length) || '/';
       upstreamUrl = buildUpstreamUrl(base, subPath, reqUrl.searchParams, ['_node']);
     } else if (staticDir) {
-      serveStaticFile(staticDir, decodeURIComponent(reqUrl.pathname), res);
+      serveStaticFile(staticDir, req, reqUrl.pathname, res);
       return;
     } else {
       upstreamUrl = buildUpstreamUrl(nshWebFallback, reqUrl.pathname, reqUrl.searchParams);
@@ -200,7 +267,14 @@ export function createDevProxyServer(options = {}) {
   });
 
   server.on('upgrade', (req, clientSocket, clientHead) => {
-    const reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    let reqUrl;
+    try {
+      reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    } catch {
+      clientSocket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+      clientSocket.destroy();
+      return;
+    }
 
     let upstreamUrl;
     const extraHeaders = {

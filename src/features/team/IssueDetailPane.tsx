@@ -13,7 +13,7 @@ import {
   type SelectItem,
 } from "nsh/base";
 import { Icon } from "../../components/Icon";
-import { beatriceTooltip, showToast } from "../../components/ui";
+import { beatriceTooltip, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeIssue,
@@ -22,6 +22,7 @@ import {
   connectionMode,
   credentials,
   issuesById,
+  openIssue,
   patchActiveIssue,
   postTeamComment,
   refreshCurrentCredentials,
@@ -35,6 +36,7 @@ import {
   spaceIssues,
   togglePinTeamItem,
 } from "../../state/teamStore";
+import { inspectTeamRunAction, loadPrDiffAction, mutateCommentP2Action } from "../../state/teamP2Store";
 import { spaceLabels, spaceQuickActions, spaceStatuses } from "../../state/teamSpaceSettingsStore";
 import {
   createIssueWakeupAction,
@@ -77,6 +79,8 @@ export function IssueDetailPane() {
   const metaKeyDraft = signal("");
   const metaValDraft = signal("");
   const extrasOpen = signal(false);
+  const editingCommentId = signal<string | null>(null);
+  const editingCommentDraft = signal("");
 
   const commentEditor = createRichEditor({
     extensions: [StarterKit],
@@ -343,6 +347,29 @@ export function IssueDetailPane() {
                           </If>
                         </View>
                         <View style={{ flexDirection: "row", gap: 4 }}>
+                          <Button
+                            testID={`team-issue-run-transcript-${run().id}`}
+                            onPress={() => {
+                              void inspectTeamRunAction(
+                                connectionMode(),
+                                credentials(),
+                                { kind: "open", runId: run().id },
+                                refreshCurrentCredentials,
+                              );
+                            }}
+                            style={{
+                              paddingHorizontal: 7,
+                              paddingVertical: 4,
+                              borderRadius: 5,
+                              borderWidth: 1,
+                              borderColor: tokens().borderDefault,
+                              backgroundColor: tokens().surfaceElevated,
+                            }}
+                          >
+                            <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+                              {tr("team.p2.runTranscript")}
+                            </Text>
+                          </Button>
                           <If when={run().status === "running" || run().status === "queued"}>
                             <Button
                               testID={`team-issue-run-cancel-${run().id}`}
@@ -531,10 +558,12 @@ export function IssueDetailPane() {
                     <Button
                       testID="team-subissue-add-btn"
                       onPress={() => {
+                        const sp = issue().space_id || activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+                        if (!sp) return;
                         void createSubIssueAction({
                           mode: connectionMode(),
                           creds: credentials(),
-                          spaceId: issue().space_id || activeSpaceId() || "space-eng",
+                          spaceId: sp,
                           parentIssueId: issue().id,
                           title: subIssueDraft(),
                           refreshToken: refreshCurrentCredentials,
@@ -666,6 +695,21 @@ export function IssueDetailPane() {
                           {`PR [${pr().state}] ${pr().title}`}
                         </Text>
                         <Button
+                          testID={`team-pr-diff-${pr().id}`}
+                          onPress={() => {
+                            void loadPrDiffAction(
+                              connectionMode(),
+                              credentials(),
+                              issue().id,
+                              pr().id,
+                              refreshCurrentCredentials,
+                            );
+                          }}
+                          style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
+                        >
+                          <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.prDiff")}</Text>
+                        </Button>
+                        <Button
                           testID={`team-pr-unlink-${pr().id}`}
                           onPress={() => {
                             void unlinkIssuePrAction({
@@ -791,6 +835,7 @@ export function IssueDetailPane() {
             <IssueDetailP2Controls
               issueId={issue().id}
               firstCommentId={issue().comments?.[0]?.id}
+              firstCommentRevision={issue().comments?.[0]?.revision}
               firstPrId={prsByIssue()[issue().id]?.[0]?.id}
               firstRunId={runsByIssue()[issue().id]?.[0]?.id}
             />
@@ -800,34 +845,134 @@ export function IssueDetailPane() {
                 {tr("team.comments")}
               </Text>
               <Each of={issue().comments} key={(c) => c.id}>
-                {(comment) => (
-                  <View
-                    testID={`team-comment-${comment().id}`}
-                    style={{
-                      padding: 12,
-                      borderRadius: 8,
-                      borderWidth: 1,
-                      borderColor: tokens().borderSubtle,
-                      backgroundColor: withBackdropAlpha(tokens().surfaceElevated, wallpaperMode(), "eb"),
-                      gap: 6,
-                    }}
-                  >
-                    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-                        {resolveActorName(
-                          issue().space_id || activeSpaceId(),
-                          comment().author_type,
-                          comment().author_id,
-                          comment().author_name,
-                        )}
-                      </Text>
-                      <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
-                        {comment().created_at}
-                      </Text>
+                {(comment) => {
+                  const isEditingThis = () => editingCommentId() === comment().id;
+                  return (
+                    <View
+                      testID={`team-comment-${comment().id}`}
+                      style={{
+                        padding: 12,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: tokens().borderSubtle,
+                        backgroundColor: withBackdropAlpha(tokens().surfaceElevated, wallpaperMode(), "eb"),
+                        gap: 6,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                        <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                          {resolveActorName(
+                            issue().space_id || activeSpaceId(),
+                            comment().author_type,
+                            comment().author_id,
+                            comment().author_name,
+                          )}
+                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                            {comment().created_at}
+                          </Text>
+                          <Button
+                            testID={`team-comment-edit-${comment().id}`}
+                            onPress={() => {
+                              editingCommentId.set(comment().id);
+                              editingCommentDraft.set(comment().content);
+                            }}
+                            style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
+                          >
+                            <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{tr("team.p2.edit")}</Text>
+                          </Button>
+                          <Button
+                            testID={`team-comment-subissue-${comment().id}`}
+                            onPress={async () => {
+                              const title = comment().content.replace(/\s+/g, " ").trim().slice(0, 72) || issue().title;
+                              const msg = await mutateCommentP2Action(
+                                connectionMode(),
+                                credentials(),
+                                { kind: "convert-sub-issue", commentId: comment().id, title, parentId: issue().id },
+                                refreshCurrentCredentials,
+                              );
+                              showToast({ title: msg, tone: "success" });
+                            }}
+                            style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
+                          >
+                            <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.toSubIssue")}</Text>
+                          </Button>
+                          <Button
+                            testID={`team-comment-del-${comment().id}`}
+                            onPress={async () => {
+                              const ok = await requestConfirm({
+                                testID: "confirm-dialog",
+                                title: tr("team.p2.deleteCommentConfirm"),
+                                description: comment().content.slice(0, 60),
+                                destructive: true,
+                              });
+                              if (!ok) return;
+                              const msg = await mutateCommentP2Action(
+                                connectionMode(),
+                                credentials(),
+                                { kind: "delete", commentId: comment().id },
+                                refreshCurrentCredentials,
+                              );
+                              await openIssue(issue().id);
+                              showToast({ title: msg, tone: "info" });
+                            }}
+                            style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
+                          >
+                            <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
+                          </Button>
+                        </View>
+                      </View>
+                      <If when={isEditingThis()}>
+                        <View style={{ gap: 6 }}>
+                          <Input
+                            value={editingCommentDraft()}
+                            multiline
+                            onChange={({ value }) => editingCommentDraft.set(value)}
+                            style={miniInputStyle()}
+                          />
+                          <View style={{ flexDirection: "row", gap: 6 }}>
+                            <Button
+                              onPress={async () => {
+                                const text = editingCommentDraft().trim();
+                                if (!text) return;
+                                await mutateCommentP2Action(
+                                  connectionMode(),
+                                  credentials(),
+                                  {
+                                    kind: "edit",
+                                    commentId: comment().id,
+                                    content: text,
+                                    expectedRevision: comment().revision ?? 1,
+                                  },
+                                  refreshCurrentCredentials,
+                                );
+                                editingCommentId.set(null);
+                                editingCommentDraft.set("");
+                                await openIssue(issue().id);
+                              }}
+                              style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentBg }}
+                            >
+                              <Text style={{ fontSize: 10, color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
+                            </Button>
+                            <Button
+                              onPress={() => {
+                                editingCommentId.set(null);
+                                editingCommentDraft.set("");
+                              }}
+                              style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                            >
+                              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("common.cancel")}</Text>
+                            </Button>
+                          </View>
+                        </View>
+                      </If>
+                      <If when={!isEditingThis()}>
+                        <TextView markdown={comment().content} selectable />
+                      </If>
                     </View>
-                    <TextView markdown={comment().content} selectable />
-                  </View>
-                )}
+                  );
+                }}
               </Each>
             </View>
 

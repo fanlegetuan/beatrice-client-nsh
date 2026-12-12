@@ -1,9 +1,11 @@
 import { awbServerWorkdir, parseAwbWorkdir, parseSshProjectWorkingDir } from "../protocol/awbProfile";
-import { liveSessionNeedsModelRebuild } from "../protocol/sessionModelStale";
+import { liveSessionNeedsModelRebuild, reconcileSessionModel } from "../protocol/sessionModelStale";
 import {
   createNodeSession,
   createNodeWorkspace,
+  getNodeSession,
   getNodeWorkspace,
+  setNodeSessionEngine,
   setNodeSessionResume,
   setSshTarget,
   type RefreshTokenFn,
@@ -19,9 +21,31 @@ import { startClaudeRuntime } from "./claudeRuntime";
 import { startCodexRuntime } from "./codexRuntime";
 import type { AgentApprovalResolution, AgentEvent, AgentRuntimeHandle } from "./types";
 
-const liveRuntimes = new Map<string, AgentRuntimeHandle>();
+interface TrackedRuntime {
+  handle: AgentRuntimeHandle;
+  configFingerprint: string;
+}
 
-async function ensureServerCwd(
+const liveRuntimes = new Map<string, TrackedRuntime>();
+
+function normalizeWireEngine(raw: string | undefined): "claude-code" | "codex" {
+  return raw === "codex" ? "codex" : "claude-code";
+}
+
+function runtimeConfigFingerprint(params: {
+  effort?: string;
+  fastMode?: boolean;
+  userSystemPrompt?: string;
+  customMcpServers?: readonly CustomMcpServerConfig[];
+  workspaceRootUri: string;
+}): string {
+  const mcpKey = (params.customMcpServers ?? [])
+    .map((m) => `${m.id}:${m.enabled}:${m.transport}:${m.url ?? ""}:${m.command ?? ""}:${m.bearerToken ?? ""}`)
+    .join("|");
+  return `${params.workspaceRootUri}::${params.effort ?? ""}::${Boolean(params.fastMode)}::${params.userSystemPrompt ?? ""}::${mcpKey}`;
+}
+
+export async function ensureServerCwd(
   creds: AwbSessionCredentials,
   rootUri: string,
   awbSessionId: string,
@@ -39,7 +63,7 @@ async function ensureServerCwd(
     wsInfo = await getNodeWorkspace(creds, workspace, refreshToken);
   }
 
-  if (ssh) {
+  if (ssh && awbSessionId) {
     await setSshTarget(
       creds,
       { sessionId: awbSessionId, host: ssh.host, cwd: ssh.dir },
@@ -62,27 +86,95 @@ export async function dispatchRealAgentTurn(params: {
   resumeSessionAt?: string | null;
   refreshToken?: RefreshTokenFn;
   onConnectionState?: (state: "connected" | "reconnecting" | "offline") => void;
-  onSessionBound: (patch: { serverSessionId: string; resumeId?: string | null }) => void;
+  onSessionBound: (patch: { serverSessionId: string; resumeId?: string | null; model?: string }) => void;
   onEvent: (event: AgentEvent) => void;
 }): Promise<void> {
-  let handle = liveRuntimes.get(params.session.id);
+  const fallbackModel = reconcileSessionModel(params.session.model, params.catalogIds);
+  const effectiveModel = fallbackModel ?? params.session.model;
+  const desiredFingerprint = runtimeConfigFingerprint({
+    effort: params.session.effort,
+    fastMode: params.session.fastMode,
+    userSystemPrompt: params.userSystemPrompt,
+    customMcpServers: params.customMcpServers,
+    workspaceRootUri: params.workspaceRootUri,
+  });
 
-  if (handle) {
+  let tracked = liveRuntimes.get(params.session.id);
+
+  if (tracked) {
     const staleModel = liveSessionNeedsModelRebuild({
-      liveModel: handle.appliedModel,
-      desiredModel: params.session.model,
+      liveModel: tracked.handle.appliedModel,
+      desiredModel: effectiveModel,
       catalogIds: params.catalogIds,
     });
-    if (handle.engine !== params.session.engine || staleModel) {
+    if (
+      tracked.handle.engine !== params.session.engine ||
+      staleModel ||
+      tracked.configFingerprint !== desiredFingerprint
+    ) {
       liveRuntimes.delete(params.session.id);
-      await handle.close().catch(() => undefined);
-      handle = undefined;
+      await tracked.handle.close().catch(() => undefined);
+      tracked = undefined;
     }
   }
 
-  if (!handle) {
+  if (!tracked) {
     const { workspace } = parseAwbWorkdir(awbServerWorkdir(params.workspaceRootUri));
     let serverSessionId = params.session.serverSessionId;
+    let effectiveResumeId = params.session.resumeId;
+
+    const isAwbNotFound = (err: unknown): boolean => {
+      if (!err || typeof err !== "object") return false;
+      const e = err as { status?: number; code?: string };
+      return e.status === 404 || e.code === "not_found" || e.code === "awb_workspace_not_found";
+    };
+
+    if (serverSessionId) {
+      let existing: { id: string; workspace_name: string; engine: string; resume_id: string | null } | null = null;
+      try {
+        existing = await getNodeSession(params.creds, serverSessionId, params.refreshToken);
+      } catch (err) {
+        if (!isAwbNotFound(err)) {
+          throw err;
+        }
+        existing = null;
+      }
+      if (!existing || (existing.workspace_name && existing.workspace_name !== workspace)) {
+        serverSessionId = undefined;
+        effectiveResumeId = undefined;
+      } else if (normalizeWireEngine(existing.engine) !== params.session.engine) {
+        await setNodeSessionEngine(
+          params.creds,
+          serverSessionId,
+          params.session.engine,
+          params.refreshToken,
+        );
+        const rechecked = await getNodeSession(params.creds, serverSessionId, params.refreshToken);
+        if (!rechecked || normalizeWireEngine(rechecked.engine) !== params.session.engine) {
+          throw new Error(`session_engine_mismatch: failed to switch server session ${serverSessionId} to ${params.session.engine}`);
+        }
+        effectiveResumeId = rechecked.resume_id ?? undefined;
+        params.onSessionBound({
+          serverSessionId,
+          resumeId: effectiveResumeId ?? null,
+          ...(fallbackModel ? { model: effectiveModel } : {}),
+        });
+      } else {
+        let resumeRecovered = false;
+        if (!effectiveResumeId && existing.resume_id) {
+          effectiveResumeId = existing.resume_id;
+          resumeRecovered = true;
+        }
+        if (fallbackModel || resumeRecovered) {
+          params.onSessionBound({
+            serverSessionId,
+            resumeId: effectiveResumeId ?? null,
+            ...(fallbackModel ? { model: effectiveModel } : {}),
+          });
+        }
+      }
+    }
+
     if (!serverSessionId) {
       const created = await createNodeSession(
         params.creds,
@@ -90,7 +182,11 @@ export async function dispatchRealAgentTurn(params: {
         params.refreshToken,
       );
       serverSessionId = created.id;
-      params.onSessionBound({ serverSessionId, resumeId: params.session.resumeId });
+      params.onSessionBound({
+        serverSessionId,
+        resumeId: effectiveResumeId ?? null,
+        ...(fallbackModel ? { model: effectiveModel } : {}),
+      });
     }
 
     const cwd = await ensureServerCwd(
@@ -100,13 +196,14 @@ export async function dispatchRealAgentTurn(params: {
       params.refreshToken,
     );
 
+    let createdHandle: AgentRuntimeHandle | undefined;
     const common = {
       creds: params.creds,
       awbSessionId: serverSessionId,
       cwd,
-      model: params.session.model,
+      model: effectiveModel,
       permissionMode: params.session.permissionMode,
-      resumeId: params.session.resumeId,
+      resumeId: effectiveResumeId,
       forkSession: params.forkSession,
       resumeSessionAt: params.resumeSessionAt,
       effort: params.session.effort,
@@ -124,7 +221,7 @@ export async function dispatchRealAgentTurn(params: {
             params.refreshToken,
           ).catch(() => undefined);
         } else if (ev.type === "closed") {
-          if (liveRuntimes.get(params.session.id) === handle) {
+          if (liveRuntimes.get(params.session.id)?.handle === createdHandle) {
             liveRuntimes.delete(params.session.id);
           }
         }
@@ -133,7 +230,7 @@ export async function dispatchRealAgentTurn(params: {
     };
 
     if (params.session.engine === "codex") {
-      handle = await startCodexRuntime({
+      createdHandle = await startCodexRuntime({
         ...common,
         configOverrides: params.customMcpServers?.length
           ? buildCodexCustomMcpConfigOverrides(params.customMcpServers)
@@ -153,23 +250,24 @@ export async function dispatchRealAgentTurn(params: {
           args: ["/opt/awb/libexec/awb-image-mcp.py", "--session", serverSessionId],
         };
       }
-      handle = await startClaudeRuntime({
+      createdHandle = await startClaudeRuntime({
         ...common,
         mcpServers: Object.keys(mergedMcp).length > 0 ? mergedMcp : undefined,
       });
     }
-    liveRuntimes.set(params.session.id, handle);
+    tracked = { handle: createdHandle, configFingerprint: desiredFingerprint };
+    liveRuntimes.set(params.session.id, tracked);
   }
 
-  await handle.send(params.text);
+  await tracked.handle.send(params.text);
 }
 
 export async function steerLiveAgent(sessionId: string, text: string): Promise<void> {
-  const handle = liveRuntimes.get(sessionId);
-  if (!handle) {
+  const tracked = liveRuntimes.get(sessionId);
+  if (!tracked) {
     throw new Error("No active live turn to steer");
   }
-  await handle.steer(text);
+  await tracked.handle.steer(text);
 }
 
 export async function rewindLiveAgentFiles(
@@ -183,36 +281,36 @@ export async function rewindLiveAgentFiles(
   insertions?: number;
   deletions?: number;
 }> {
-  const handle = liveRuntimes.get(sessionId);
-  if (!handle?.rewindFiles) {
+  const tracked = liveRuntimes.get(sessionId);
+  if (!tracked?.handle.rewindFiles) {
     return { canRewind: false, error: "Live runtime does not support query/rewindFiles" };
   }
-  return handle.rewindFiles(userUuid, dryRun);
+  return tracked.handle.rewindFiles(userUuid, dryRun);
 }
 
 export async function stopLiveAgentTask(sessionId: string, taskId: string): Promise<void> {
-  const handle = liveRuntimes.get(sessionId);
-  if (handle?.stopTask) {
-    await handle.stopTask(taskId).catch(() => undefined);
+  const tracked = liveRuntimes.get(sessionId);
+  if (tracked?.handle.stopTask) {
+    await tracked.handle.stopTask(taskId).catch(() => undefined);
   }
 }
 
 export async function closeLiveAgent(sessionId: string): Promise<void> {
-  const handle = liveRuntimes.get(sessionId);
-  if (handle) {
+  const tracked = liveRuntimes.get(sessionId);
+  if (tracked) {
     liveRuntimes.delete(sessionId);
-    await handle.close().catch(() => undefined);
+    await tracked.handle.close().catch(() => undefined);
   }
 }
 
 export async function interruptLiveAgent(sessionId: string): Promise<void> {
-  const handle = liveRuntimes.get(sessionId);
-  if (handle) await handle.interrupt().catch(() => undefined);
+  const tracked = liveRuntimes.get(sessionId);
+  if (tracked) await tracked.handle.interrupt().catch(() => undefined);
 }
 
 export async function setLivePermissionMode(sessionId: string, mode: PermissionMode): Promise<void> {
-  const handle = liveRuntimes.get(sessionId);
-  if (handle) await handle.setPermissionMode(mode).catch(() => undefined);
+  const tracked = liveRuntimes.get(sessionId);
+  if (tracked) await tracked.handle.setPermissionMode(mode).catch(() => undefined);
 }
 
 export async function resolveLiveApproval(
@@ -220,12 +318,12 @@ export async function resolveLiveApproval(
   requestId: string,
   resolution: AgentApprovalResolution,
 ): Promise<void> {
-  const handle = liveRuntimes.get(sessionId);
-  if (handle) await handle.resolveApproval(requestId, resolution);
+  const tracked = liveRuntimes.get(sessionId);
+  if (tracked) await tracked.handle.resolveApproval(requestId, resolution);
 }
 
 export async function closeAllLiveAgents(): Promise<void> {
   const entries = [...liveRuntimes.values()];
   liveRuntimes.clear();
-  await Promise.all(entries.map((h) => h.close().catch(() => undefined)));
+  await Promise.all(entries.map((t) => t.handle.close().catch(() => undefined)));
 }

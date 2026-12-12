@@ -104,8 +104,8 @@ const DEFAULT_BACKGROUND_TASKS: BackgroundTaskItem[] = [
   },
 ];
 
-export const subagentRuns = signal<SubagentRunItem[]>([...DEFAULT_SUBAGENT_RUNS]);
-export const backgroundTasks = signal<BackgroundTaskItem[]>([...DEFAULT_BACKGROUND_TASKS]);
+export const subagentRuns = signal<SubagentRunItem[]>([]);
+export const backgroundTasks = signal<BackgroundTaskItem[]>([]);
 export const sideChatByWorkspace = signal<Record<string, SideChatMessage[]>>({});
 export const sideChatBusy = signal(false);
 
@@ -480,4 +480,6 @@ export function clearExtrasForRealMode(): void {
   backgroundTasks.set([]);
   sideChatByWorkspace.set({});
   learnSkillModalOpen.set(false);
+  learnSkillNameDraft.set("");
+  learnSkillBodyDraft.set("");
 }

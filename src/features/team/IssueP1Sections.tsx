@@ -481,11 +481,12 @@ export function TeamSavedViewsBar(props: {
 
   async function handleSaveCurrentView(): Promise<void> {
     const name = viewNameDraft().trim();
-    if (!name) return;
+    const sp = activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+    if (!name || !sp) return;
     await createSavedViewAction(
       connectionMode(),
       credentials(),
-      activeSpaceId() || "space-eng",
+      sp,
       name,
       viewShared(),
       { scope: "issues", mode: props.currentMode },

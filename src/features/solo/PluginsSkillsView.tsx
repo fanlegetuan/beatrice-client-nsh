@@ -9,6 +9,7 @@ import {
   installSkillAction,
   personalSkills,
   pluginsByEngine,
+  refreshM3RealState,
   togglePluginAction,
   toggleSkillAction,
   uninstallPluginAction,
@@ -300,6 +301,59 @@ export function PluginsSkillsView() {
                 </View>
               )}
             </Each>
+
+            <View
+              testID="plugins-p2-zip-import"
+              style={{
+                padding: 12,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: tokens().borderSubtle,
+                backgroundColor: tokens().surfaceCard,
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: 8,
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                {tr("plugins.p2.pluginZipTitle")}
+              </Text>
+              <Button
+                testID="plugin-p2-zip-install-btn"
+                onPress={async () => {
+                  const targetAgent: AgentEngine = activeTab() === "codex" ? "codex" : "claude-code";
+                  let archiveBase64 = "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==";
+                  let pkgName = "zip-plugin";
+                  if (connectionMode() === "real") {
+                    const picked = await Picker.pickFiles({ multiple: false }).catch(() => []);
+                    const first = picked.find((p) => p.file && p.status !== "tooLarge");
+                    if (!first?.file) return;
+                    const bytes = new Uint8Array(await first.file.arrayBuffer());
+                    let bin = "";
+                    for (let i = 0; i < bytes.length; i += 0x8000) {
+                      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+                    }
+                    archiveBase64 = btoa(bin);
+                    pkgName = first.name.replace(/\.zip$/i, "") || "zip-plugin";
+                  }
+                  const res = await installPluginPackageAction(
+                    connectionMode(),
+                    credentials(),
+                    { agent: targetAgent, archiveBase64, overwrite: true, name: pkgName },
+                    refreshCurrentCredentials,
+                  );
+                  if (connectionMode() === "real" && credentials()) {
+                    void refreshM3RealState(credentials()!, "awb://default", refreshCurrentCredentials);
+                  }
+                  showToast({ title: `${tr("plugins.p2.pluginInstalled")}: ${res.name ?? pkgName}`, tone: "success" });
+                }}
+                style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
+              >
+                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("plugins.p2.installPluginZip")}</Text>
+              </Button>
+            </View>
           </View>
         </If>
 
@@ -519,63 +573,35 @@ export function PluginsSkillsView() {
               }}
             >
               <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-                Personal Package Import (ZIP — Operator HOME)
+                {tr("plugins.p2.skillZipTitle")}
               </Text>
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                <Button
-                  testID="skill-p2-zip-install-btn"
-                  onPress={async () => {
-                    let archiveBytes = new Uint8Array([80, 75, 5, 6]);
-                    let pkgName = "zip-skill";
-                    if (connectionMode() === "real") {
-                      const picked = await Picker.pickFiles({ multiple: false }).catch(() => []);
-                      const first = picked.find((p) => p.file && p.status !== "tooLarge");
-                      if (!first?.file) return;
-                      archiveBytes = new Uint8Array(await first.file.arrayBuffer());
-                      pkgName = first.name.replace(/\.zip$/i, "") || "zip-skill";
-                    }
-                    const res = await installSkillPackageAction(
-                      connectionMode(),
-                      credentials(),
-                      { archiveBytes, overwrite: true, name: pkgName },
-                      refreshCurrentCredentials,
-                    );
-                    showToast({ title: `Skill package installed: ${res.name ?? pkgName}`, tone: "success" });
-                  }}
-                  style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
-                >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Install Skill ZIP</Text>
-                </Button>
-                <Button
-                  testID="plugin-p2-zip-install-btn"
-                  onPress={async () => {
-                    let archiveBase64 = "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==";
-                    let pkgName = "zip-plugin";
-                    if (connectionMode() === "real") {
-                      const picked = await Picker.pickFiles({ multiple: false }).catch(() => []);
-                      const first = picked.find((p) => p.file && p.status !== "tooLarge");
-                      if (!first?.file) return;
-                      const bytes = new Uint8Array(await first.file.arrayBuffer());
-                      let bin = "";
-                      for (let i = 0; i < bytes.length; i += 0x8000) {
-                        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-                      }
-                      archiveBase64 = btoa(bin);
-                      pkgName = first.name.replace(/\.zip$/i, "") || "zip-plugin";
-                    }
-                    const res = await installPluginPackageAction(
-                      connectionMode(),
-                      credentials(),
-                      { agent: activeTab() === "codex" ? "codex" : "claude-code", archiveBase64, overwrite: true, name: pkgName },
-                      refreshCurrentCredentials,
-                    );
-                    showToast({ title: `Plugin package installed: ${res.name ?? pkgName}`, tone: "success" });
-                  }}
-                  style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
-                >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Install Plugin ZIP</Text>
-                </Button>
-              </View>
+              <Button
+                testID="skill-p2-zip-install-btn"
+                onPress={async () => {
+                  let archiveBytes = new Uint8Array([80, 75, 5, 6]);
+                  let pkgName = "zip-skill";
+                  if (connectionMode() === "real") {
+                    const picked = await Picker.pickFiles({ multiple: false }).catch(() => []);
+                    const first = picked.find((p) => p.file && p.status !== "tooLarge");
+                    if (!first?.file) return;
+                    archiveBytes = new Uint8Array(await first.file.arrayBuffer());
+                    pkgName = first.name.replace(/\.zip$/i, "") || "zip-skill";
+                  }
+                  const res = await installSkillPackageAction(
+                    connectionMode(),
+                    credentials(),
+                    { archiveBytes, overwrite: true, name: pkgName },
+                    refreshCurrentCredentials,
+                  );
+                  if (connectionMode() === "real" && credentials()) {
+                    void refreshM3RealState(credentials()!, "awb://default", refreshCurrentCredentials);
+                  }
+                  showToast({ title: `${tr("plugins.p2.skillInstalled")}: ${res.name ?? pkgName}`, tone: "success" });
+                }}
+                style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
+              >
+                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("plugins.p2.installSkillZip")}</Text>
+              </Button>
             </View>
           </View>
         </If>

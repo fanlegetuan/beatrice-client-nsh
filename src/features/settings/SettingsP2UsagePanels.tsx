@@ -1,13 +1,17 @@
-import { Text, View, signal } from "nsh";
+import { Text, View, effect, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { showToast } from "../../components/ui";
 import { tr } from "../../i18n";
+import { buildSshProjectWorkingDir } from "../../protocol/awbProfile";
 import {
+  addSshProject,
   connectionMode,
   credentials,
+  deleteWorkspaceAction,
   refreshCurrentCredentials,
   sshHosts,
+  workspaces,
 } from "../../state/appStore";
 import {
   activeFeedbackIssueDetail,
@@ -56,17 +60,17 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
       <View style={props.cardStyle()}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
-            Subscription Quota Windows (Claude / Codex)
+            {tr("settings.p2.subscriptionWindows")}
           </Text>
           <Button
             testID="usage-p2-refresh-subs"
             onPress={() => {
               void refreshSubscriptionQuotasAction(connectionMode(), credentials(), true, refreshCurrentCredentials);
-              showToast({ title: "Subscription quotas refreshed", tone: "info" });
+              showToast({ title: tr("settings.p2.quotasRefreshed"), tone: "info" });
             }}
             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Refresh</Text>
+            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("common.refresh")}</Text>
           </Button>
         </View>
 
@@ -83,10 +87,10 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
             }}
           >
             <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-              {`Claude Code · ${claudeSubUsage()?.planDisplayName || "Server Gateway"}`}
+              {`Claude Code · ${claudeSubUsage()?.planDisplayName || tr("settings.p2.serverGateway")}`}
             </Text>
             <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-              {`5h Window: ${claudeSubUsage()?.fiveHour?.utilization ?? 0}%  |  7d Window: ${claudeSubUsage()?.sevenDay?.utilization ?? 0}%`}
+              {`${tr("settings.p2.window5h")}: ${claudeSubUsage()?.fiveHour?.utilization ?? 0}%  |  ${tr("settings.p2.window7d")}: ${claudeSubUsage()?.sevenDay?.utilization ?? 0}%`}
             </Text>
           </View>
 
@@ -102,10 +106,10 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
             }}
           >
             <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-              {`Codex · ${codexSubUsage()?.plan_type || "Gateway"}`}
+              {`Codex · ${codexSubUsage()?.plan_type || tr("settings.p2.gateway")}`}
             </Text>
             <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-              {`Primary: ${codexSubUsage()?.rate_limit?.primary_window?.used_percent ?? 0}%  |  Secondary: ${codexSubUsage()?.rate_limit?.secondary_window?.used_percent ?? 0}%`}
+              {`${tr("settings.p2.primaryWindow")}: ${codexSubUsage()?.rate_limit?.primary_window?.used_percent ?? 0}%  |  ${tr("settings.p2.secondaryWindow")}: ${codexSubUsage()?.rate_limit?.secondary_window?.used_percent ?? 0}%`}
             </Text>
           </View>
         </View>
@@ -128,7 +132,7 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
               }}
             >
               <Text style={{ fontSize: 11, fontWeight: "600", color: nodeUsageScope() === "personal" ? tokens().accentFg : tokens().textPrimary }}>
-                Personal History
+                {tr("settings.p2.personalHistory")}
               </Text>
             </Button>
             <If when={nodeUsageAllowed()}>
@@ -146,7 +150,7 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
                 }}
               >
                 <Text style={{ fontSize: 11, fontWeight: "600", color: nodeUsageScope() === "node" ? tokens().accentFg : tokens().textPrimary }}>
-                  Node Leader Report
+                  {tr("settings.p2.nodeLeaderReport")}
                 </Text>
               </Button>
             </If>
@@ -175,10 +179,10 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
         <If when={nodeUsageScope() === "personal"}>
           <View style={{ gap: 8 }}>
             <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-              {`Cross-Node Total (${daysWindow()}d): ${(totalHistoryTokens() / 1000).toFixed(1)}k tokens across ${personalUsageHistoryRows().length} day-model rows`}
+              {`${tr("settings.p2.crossNodeTotal")} (${daysWindow()}d): ${(totalHistoryTokens() / 1000).toFixed(1)}k tokens (${personalUsageHistoryRows().length})`}
             </Text>
             <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
-              Session Token Ranking
+              {tr("settings.p2.sessionTokenRanking")}
             </Text>
             <View style={{ gap: 4 }}>
               <Each of={personalUsageTaskRanking().slice(0, 8)} key={(row) => row.session_id}>
@@ -212,7 +216,7 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
           {(q) => (
             <View testID="usage-node-quotas-table" style={{ gap: 6 }}>
               <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                {`Node: ${q().node.name} (${q().members.length} members)`}
+                {`${tr("settings.p2.nodeLabel")}: ${q().node.name} (${q().members.length})`}
               </Text>
               <Each of={q().members} key={(m) => m.user_id}>
                 {(member) => (
@@ -230,7 +234,7 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
                       {`${member().name} (@${member().username})`}
                     </Text>
                     <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                      {`${member().token_quota_used_percent ?? 0}% used`}
+                      {`${member().token_quota_used_percent ?? 0}% ${tr("settings.p2.used")}`}
                     </Text>
                   </View>
                 )}
@@ -251,11 +255,12 @@ export function SshHostP2RemoteToolsCard(props: {
   const selectedHost = signal(sshHosts()[0]?.id ?? "");
   const remoteDirDraft = signal("/srv/app");
   const loadedSecretHint = signal("");
+  const effectiveHost = () => selectedHost() || sshHosts()[0]?.id || "";
 
   return (
     <View testID="settings-p2-ssh-tools" style={props.cardStyle()}>
       <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
-        Server SSH Projects & Saved Credential Inspection
+        {tr("settings.p2.sshProjectsTitle")}
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
         <Each of={sshHosts()} key={(h) => h.id}>
@@ -267,7 +272,7 @@ export function SshHostP2RemoteToolsCard(props: {
                 paddingHorizontal: 8,
                 paddingVertical: 4,
                 borderRadius: 6,
-                backgroundColor: selectedHost() === h().id ? tokens().accentSoft : tokens().surfaceElevated,
+                backgroundColor: effectiveHost() === h().id ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
               <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{h().id}</Text>
@@ -277,14 +282,19 @@ export function SshHostP2RemoteToolsCard(props: {
         <Button
           testID="ssh-p2-load-secret-btn"
           onPress={async () => {
-            const id = selectedHost() || sshHosts()[0]?.id;
-            if (!id) return;
+            const id = effectiveHost();
+            if (!id) {
+              showToast({ title: tr("settings.p2.noSshHostConfigured"), tone: "info" });
+              return;
+            }
             const res = await loadSshHostSecretAction(connectionMode(), credentials(), id, refreshCurrentCredentials);
-            loadedSecretHint.set(`Host ${id}: auth=${res.auth ?? "key"} (${res.secret ? "secret present" : "no secret"})`);
+            loadedSecretHint.set(
+              `${id}: auth=${res.auth ?? "key"} (${res.secret ? tr("settings.p2.secretPresent") : tr("settings.p2.noSecret")})`,
+            );
           }}
           style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Inspect Saved Secret</Text>
+          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("settings.p2.inspectSecret")}</Text>
         </Button>
       </View>
       <If when={Boolean(loadedSecretHint())}>
@@ -314,24 +324,45 @@ export function SshHostP2RemoteToolsCard(props: {
         <Button
           testID="ssh-p2-add-proj-btn"
           onPress={async () => {
-            const host = selectedHost() || sshHosts()[0]?.id || "dev-227";
-            await registerSshProjectAction(connectionMode(), credentials(), host, remoteDirDraft(), refreshCurrentCredentials);
-            showToast({ title: `Registered ssh://${host}${remoteDirDraft()}`, tone: "success" });
+            const host = effectiveHost();
+            const dir = remoteDirDraft().trim();
+            if (!host || !dir) {
+              showToast({ title: tr("settings.p2.noSshHostConfigured"), tone: "info" });
+              return;
+            }
+            await registerSshProjectAction(connectionMode(), credentials(), host, dir, refreshCurrentCredentials);
+            const targetUri = buildSshProjectWorkingDir(host, dir);
+            if (!workspaces().some((w) => w.rootUri === targetUri)) {
+              addSshProject(host, dir);
+            }
+            showToast({ title: `${tr("settings.p2.sshProjectBound")}: ${targetUri}`, tone: "success" });
           }}
           style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>Bind SSH Project</Text>
+          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+            {tr("settings.p2.bindSshProject")}
+          </Text>
         </Button>
         <Button
           testID="ssh-p2-remove-proj-btn"
           onPress={async () => {
-            const host = selectedHost() || sshHosts()[0]?.id || "dev-227";
-            await unregisterSshProjectAction(connectionMode(), credentials(), host, remoteDirDraft(), refreshCurrentCredentials);
-            showToast({ title: `Removed ssh://${host}${remoteDirDraft()}`, tone: "info" });
+            const host = effectiveHost();
+            const dir = remoteDirDraft().trim();
+            if (!host || !dir) {
+              showToast({ title: tr("settings.p2.noSshHostConfigured"), tone: "info" });
+              return;
+            }
+            await unregisterSshProjectAction(connectionMode(), credentials(), host, dir, refreshCurrentCredentials);
+            const targetUri = buildSshProjectWorkingDir(host, dir);
+            const existing = workspaces().find((w) => w.rootUri === targetUri);
+            if (existing) {
+              await deleteWorkspaceAction(existing.id);
+            }
+            showToast({ title: `${tr("settings.p2.sshProjectUnbound")}: ${targetUri}`, tone: "info" });
           }}
           style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 11, color: tokens().destructive }}>Unbind</Text>
+          <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("settings.p2.unbind")}</Text>
         </Button>
       </View>
     </View>
@@ -343,19 +374,26 @@ export function ServerProfileP2Card(props: {
   cardStyle: () => Record<string, unknown>;
 }) {
   const tokens = () => activeTheme().tokens;
-  const nameDraft = signal(serverProfile().display_name || "Allen");
+  const nameDraft = signal(serverProfile().display_name || credentials()?.displayName || "");
+
+  effect(() => {
+    const loaded = serverProfile().display_name;
+    if (loaded && !nameDraft()) {
+      nameDraft.set(loaded);
+    }
+  });
 
   return (
     <View testID="settings-p2-profile-card" style={props.cardStyle()}>
       <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
-        {`${tr("app.title")} Server Profile`}
+        {`${tr("app.title")} · ${tr("settings.p2.serverProfile")}`}
       </Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         <View style={{ flex: 1 }}>
           <Input
             testID="settings-profile-display-name"
             value={nameDraft()}
-            placeholder="Display Name"
+            placeholder={tr("settings.p2.displayNamePlaceholder")}
             onChange={({ value }) => nameDraft.set(value)}
             style={{
               paddingHorizontal: 8,
@@ -382,22 +420,26 @@ export function ServerProfileP2Card(props: {
           }}
           style={{ paddingHorizontal: 9, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Sync</Text>
+          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("settings.p2.sync")}</Text>
         </Button>
         <Button
           testID="settings-profile-save-btn"
           onPress={async () => {
+            const clean = nameDraft().trim();
+            if (!clean) return;
             await manageSquadSkillTemplateSpaceP2Action(
               connectionMode(),
               credentials(),
-              { kind: "profile-save", displayName: nameDraft().trim() || "Operator" },
+              { kind: "profile-save", displayName: clean },
               refreshCurrentCredentials,
             );
-            showToast({ title: "Profile updated", tone: "success" });
+            showToast({ title: tr("settings.p2.profileUpdated"), tone: "success" });
           }}
           style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>Save Profile</Text>
+          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+            {tr("settings.p2.saveProfile")}
+          </Text>
         </Button>
       </View>
     </View>
@@ -409,7 +451,7 @@ export function AwbFeedbackTrackerPanel(props: {
   cardStyle: () => Record<string, unknown>;
 }) {
   const tokens = () => activeTheme().tokens;
-  const issueNumDraft = signal("42");
+  const issueNumDraft = signal("");
 
   return (
     <View testID="settings-p2-feedback-tracker" style={props.cardStyle()}>
@@ -417,7 +459,7 @@ export function AwbFeedbackTrackerPanel(props: {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Icon name="message-square" size={14} color={tokens().accentBg} />
           <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
-            {`In-App Feedback Updates (${feedbackUpdatesList().length})`}
+            {`${tr("settings.p2.feedbackUpdates")} (${feedbackUpdatesList().length})`}
           </Text>
         </View>
         <View style={{ flexDirection: "row", gap: 6 }}>
@@ -426,7 +468,7 @@ export function AwbFeedbackTrackerPanel(props: {
             onPress={() => void loadAndAckFeedbackUpdatesAction(connectionMode(), credentials(), undefined, refreshCurrentCredentials)}
             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Refresh</Text>
+            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("common.refresh")}</Text>
           </Button>
           <If when={feedbackUpdatesList().length > 0}>
             <Button
@@ -441,7 +483,7 @@ export function AwbFeedbackTrackerPanel(props: {
               }
               style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentSoft }}
             >
-              <Text style={{ fontSize: 11, color: tokens().accentBg }}>Mark Read</Text>
+              <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.chat.markRead")}</Text>
             </Button>
           </If>
         </View>
@@ -452,7 +494,7 @@ export function AwbFeedbackTrackerPanel(props: {
           <Input
             testID="feedback-issue-num-input"
             value={issueNumDraft()}
-            placeholder="#42"
+            placeholder="#"
             onChange={({ value }) => issueNumDraft.set(value)}
             style={{
               paddingHorizontal: 8,
@@ -469,14 +511,17 @@ export function AwbFeedbackTrackerPanel(props: {
         <Button
           testID="feedback-inspect-issue-btn"
           onPress={() => {
-            const num = Number(issueNumDraft().trim());
+            const raw = issueNumDraft().trim() || String(feedbackUpdatesList()[0]?.number ?? "");
+            const num = Number(raw);
             if (Number.isFinite(num) && num > 0) {
               void loadFeedbackIssueDetailAction(connectionMode(), credentials(), num, refreshCurrentCredentials);
+            } else {
+              showToast({ title: tr("settings.p2.enterFeedbackIssueNum"), tone: "info" });
             }
           }}
           style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Inspect Issue</Text>
+          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("settings.p2.inspectIssue")}</Text>
         </Button>
       </View>
 
@@ -511,7 +556,7 @@ export function AwbFeedbackTrackerPanel(props: {
               <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{detail().item.description}</Text>
             </If>
             <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
-              {`Comments: ${detail().comments?.length ?? 0}`}
+              {`${tr("team.comments")}: ${detail().comments?.length ?? 0}`}
             </Text>
           </View>
         )}

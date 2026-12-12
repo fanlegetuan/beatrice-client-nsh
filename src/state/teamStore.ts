@@ -195,6 +195,28 @@ export async function refreshActiveChatMessages(
   }
 }
 
+export function resetTeamDomainState(): void {
+  spaceIssues.set([]);
+  myIssues.set([]);
+  issueViewMode.set("board");
+  issueFilterPriority.set("all");
+  issueSearchQuery.set("");
+  spaceGoals.set([]);
+  spaceProjects.set([]);
+  spaceAutopilots.set([]);
+  spaceEmployees.set([]);
+  spaceSquads.set([]);
+  spaceSkills.set([]);
+  selectedSkillId.set("");
+  teamChats.set([]);
+  activeChatId.set("");
+  chatMessagesById.set({});
+  spaceUsageOverview.set(null);
+  inboxFilter.set("all");
+  pinnedTeamItems.set([]);
+  runsByIssue.set({});
+}
+
 export function seedDemoTeamDomain(spaceId: string): void {
   setSpaceCatalog(spaceId, DEMO_TEAM_CATALOG);
   spaceIssues.set([...DEMO_SPACE_ISSUES]);

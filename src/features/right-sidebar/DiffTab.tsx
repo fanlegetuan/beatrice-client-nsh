@@ -14,6 +14,7 @@ import {
   refreshReviewEvidence,
   reviewDiffScope,
   reviewEvidence,
+  sessions,
   switchWorkspaceGitBranch,
 } from "../../state/appStore";
 import {
@@ -376,7 +377,9 @@ export function DiffTab() {
             <Button
               testID="rsb-wt-remove-btn"
               onPress={async () => {
-                const name = activeSession()!.worktreeBranch!.replace(/^beatrice\//, "");
+                const curSess = activeSession();
+                if (!curSess?.worktreeBranch) return;
+                const name = curSess.worktreeBranch.replace(/^beatrice\//, "");
                 const ok = await removeManagedWorktreeAction(
                   connectionMode(),
                   credentials(),
@@ -384,11 +387,18 @@ export function DiffTab() {
                   name,
                   refreshCurrentCredentials,
                 );
-                showToast({ title: ok ? "Worktree removed" : "Remove skipped", tone: "info" });
+                if (ok) {
+                  sessions.set(
+                    sessions().map((s) =>
+                      s.id === curSess.id ? { ...s, worktreeBranch: undefined, worktreePath: undefined } : s,
+                    ),
+                  );
+                }
+                showToast({ title: ok ? tr("rsb.diff.wtRemoved") : tr("rsb.diff.wtRemoveSkipped"), tone: "info" });
               }}
               style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 9, color: tokens().destructive }}>Remove</Text>
+              <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("rsb.diff.wtRemove")}</Text>
             </Button>
           </View>
         </View>
@@ -412,7 +422,10 @@ export function DiffTab() {
           <Scroll style={{ maxHeight: 84 }}>
             <View style={{ gap: 4 }}>
               <Each of={gitStatusFiles()} key={(f) => f.path}>
-                {(file, idx) => (
+                {(file, idx) => {
+                  const isFileStaged = () =>
+                    (reviewEvidence()?.stagedFiles ?? []).includes(file().path);
+                  return (
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5 }}>
                     <Text
                       style={{
@@ -443,12 +456,12 @@ export function DiffTab() {
                     <Button
                       testID={`rsb-diff-stage-file-${idx()}`}
                       onPress={() => {
-                        void handleStageToggle(file().path, reviewDiffScope() === "staged");
+                        void handleStageToggle(file().path, isFileStaged());
                       }}
                       style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                     >
                       <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
-                        {reviewDiffScope() === "staged" ? "-" : "+"}
+                        {isFileStaged() ? "-" : "+"}
                       </Text>
                     </Button>
                     <Button
@@ -461,7 +474,8 @@ export function DiffTab() {
                       <Icon name="undo-2" size={10} color={tokens().destructive} />
                     </Button>
                   </View>
-                )}
+                  );
+                }}
               </Each>
             </View>
           </Scroll>

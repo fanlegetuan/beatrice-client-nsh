@@ -11,7 +11,7 @@ import {
   runAutomationInSolo,
   workspaces,
 } from "../../state/appStore";
-import { createAutomationAction, soloAutomations } from "../../state/m3Store";
+import { createAutomationAction, persistSoloAutomations, soloAutomations } from "../../state/m3Store";
 import {
   runScheduleInHost,
   schedulerHostRunning,
@@ -126,6 +126,7 @@ export function AutomationsView() {
     });
     if (!ok) return;
     soloAutomations.update((list) => list.filter((a) => a.id !== id));
+    persistSoloAutomations();
     showToast({ title: tr("toast.automationRemoved"), description: name, tone: "info" });
   }
 
@@ -439,6 +440,7 @@ export function AutomationsView() {
                       soloAutomations.update((list) =>
                         list.map((a) => (a.id === item().id ? { ...a, enabled: checked } : a)),
                       );
+                      persistSoloAutomations();
                     }}
                   />
                   <Button

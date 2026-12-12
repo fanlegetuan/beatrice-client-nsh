@@ -51,48 +51,15 @@ export function defaultUsageRange(days = 30): { startDate: string; endDate: stri
 // Reactive State — Usage, Subscriptions, Skills Editor, Worktree, Git Ignore, Feedback
 // ---------------------------------------------------------------------------
 
-export const claudeSubUsage = signal<ClaudeSubscriptionUsageResult | null>({
-  available: true,
-  planDisplayName: "Claude Max",
-  fiveHour: { utilization: 34, resetsAt: Math.floor(Date.now() / 1000) + 7200 },
-  sevenDay: { utilization: 21, resetsAt: Math.floor(Date.now() / 1000) + 259200 },
-  updatedAt: Date.now(),
-});
-
-export const codexSubUsage = signal<CodexSubscriptionUsageResult | null>({
-  available: true,
-  plan_type: "chatgpt_pro",
-  rate_limit: {
-    limit_reached: false,
-    primary_window: { limit_window_seconds: 18000, used_percent: 18 },
-    secondary_window: { limit_window_seconds: 604800, used_percent: 12 },
-  },
-});
-
-export const personalUsageHistoryRows = signal<UsageHistoryRow[]>([
-  { day: "2026-12-09", engine: "claude-code", model: "claude-sonnet-4-6", input_tokens: 94200, output_tokens: 21300 },
-  { day: "2026-12-10", engine: "codex", model: "gpt-5.4", input_tokens: 68100, output_tokens: 15400 },
-  { day: "2026-12-11", engine: "claude-code", model: "claude-sonnet-4-6", input_tokens: 128500, output_tokens: 30400 },
-]);
-export const personalUsageTaskRanking = signal<PersonalUsageTaskRow[]>([
-  { session_id: "sess-1", title: "P2 Wire Contract Parity", total_tokens: 148200, model: "claude-sonnet-4-6", engine: "claude-code", auth_mode: "claude_subscription" },
-  { session_id: "sess-2", title: "Right Sidebar Diff & Editor", total_tokens: 83500, model: "gpt-5.4", engine: "codex", auth_mode: "gateway" },
-]);
-export const sessionTokenTotalsById = signal<Record<string, number>>({
-  "sess-1": 148200,
-  "sess-2": 83500,
-});
+export const claudeSubUsage = signal<ClaudeSubscriptionUsageResult | null>(null);
+export const codexSubUsage = signal<CodexSubscriptionUsageResult | null>(null);
+export const personalUsageHistoryRows = signal<UsageHistoryRow[]>([]);
+export const personalUsageTaskRanking = signal<PersonalUsageTaskRow[]>([]);
+export const sessionTokenTotalsById = signal<Record<string, number>>({});
 
 export const nodeUsageScope = signal<"personal" | "node">("personal");
-export const nodeUsageAllowed = signal(true);
-export const nodeUsageQuotas = signal<NodeUsageQuotaResult | null>({
-  node: { id: "node-demo-1", name: "awb-node-sh-01" },
-  updated_at: "2026-12-12T04:00:00Z",
-  members: [
-    { user_id: "u-1", name: "Allen", username: "allen", available: true, token_quota_used: 420000, token_quota_limit: 2000000, token_quota_used_percent: 21, token_quota_resets_at: null },
-    { user_id: "u-2", name: "Lin", username: "lin", available: true, token_quota_used: 690000, token_quota_limit: 2000000, token_quota_used_percent: 34.5, token_quota_resets_at: null },
-  ],
-});
+export const nodeUsageAllowed = signal(false);
+export const nodeUsageQuotas = signal<NodeUsageQuotaResult | null>(null);
 export const nodeUsageHistory = signal<NodeUsageHistoryResult | null>(null);
 
 // Skill file browser/editor state
@@ -113,6 +80,69 @@ export const worktreeRestoreProbeStatus = signal<{
 
 // AWB Feedback tracker issue detail
 export const activeFeedbackIssueDetail = signal<FeedbackIssueDetail | null>(null);
+
+export function resetP2NodeState(): void {
+  claudeSubUsage.set(null);
+  codexSubUsage.set(null);
+  personalUsageHistoryRows.set([]);
+  personalUsageTaskRanking.set([]);
+  sessionTokenTotalsById.set({});
+  nodeUsageScope.set("personal");
+  nodeUsageAllowed.set(false);
+  nodeUsageQuotas.set(null);
+  nodeUsageHistory.set(null);
+  inspectedSkillFiles.set([]);
+  inspectedSkillFilePath.set("");
+  inspectedSkillFileContent.set("");
+  inspectedSkillFileDirty.set(false);
+  gitIgnoredPathsByWorkspace.set({});
+  worktreeRestoreProbeStatus.set(null);
+  activeFeedbackIssueDetail.set(null);
+}
+
+export function seedDemoP2NodeState(): void {
+  claudeSubUsage.set({
+    available: true,
+    planDisplayName: "Claude Max",
+    fiveHour: { utilization: 34, resetsAt: Math.floor(Date.now() / 1000) + 7200 },
+    sevenDay: { utilization: 21, resetsAt: Math.floor(Date.now() / 1000) + 259200 },
+    updatedAt: Date.now(),
+  });
+  codexSubUsage.set({
+    available: true,
+    plan_type: "chatgpt_pro",
+    rate_limit: {
+      limit_reached: false,
+      primary_window: { limit_window_seconds: 18000, used_percent: 18 },
+      secondary_window: { limit_window_seconds: 604800, used_percent: 12 },
+    },
+  });
+  personalUsageHistoryRows.set([
+    { day: "2026-12-09", engine: "claude-code", model: "claude-sonnet-4-6", input_tokens: 94200, output_tokens: 21300 },
+    { day: "2026-12-10", engine: "codex", model: "gpt-5.4", input_tokens: 68100, output_tokens: 15400 },
+    { day: "2026-12-11", engine: "claude-code", model: "claude-sonnet-4-6", input_tokens: 128500, output_tokens: 30400 },
+  ]);
+  personalUsageTaskRanking.set([
+    { session_id: "sess-1", title: "P2 Wire Contract Parity", total_tokens: 148200, model: "claude-sonnet-4-6", engine: "claude-code", auth_mode: "claude_subscription" },
+    { session_id: "sess-2", title: "Right Sidebar Diff & Editor", total_tokens: 83500, model: "gpt-5.4", engine: "codex", auth_mode: "gateway" },
+  ]);
+  sessionTokenTotalsById.set({
+    "sess-1": 148200,
+    "sess-2": 83500,
+  });
+  nodeUsageScope.set("personal");
+  nodeUsageAllowed.set(true);
+  nodeUsageQuotas.set({
+    node: { id: "node-demo-1", name: "awb-node-sh-01" },
+    updated_at: "2026-12-12T04:00:00Z",
+    members: [
+      { user_id: "u-1", name: "Allen", username: "allen", available: true, token_quota_used: 420000, token_quota_limit: 2000000, token_quota_used_percent: 21, token_quota_resets_at: null },
+      { user_id: "u-2", name: "Lin", username: "lin", available: true, token_quota_used: 690000, token_quota_limit: 2000000, token_quota_used_percent: 34.5, token_quota_resets_at: null },
+    ],
+  });
+  nodeUsageHistory.set(null);
+  activeFeedbackIssueDetail.set(null);
+}
 
 // ---------------------------------------------------------------------------
 // Actions — Usage & Subscriptions

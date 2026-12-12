@@ -1,6 +1,8 @@
 import { signal } from "nsh";
 import { tr } from "../i18n";
-import { spaceEmployees, spaceSkills } from "./teamStore";
+import { spaceAutopilots, spaceEmployees, spaceSkills, spaceSquads } from "./teamStore";
+import { spaceLabels, spaceQuickActions, spaceWorkflows } from "./teamSpaceSettingsStore";
+import { savedIssueViews } from "./teamP1Store";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import {
   addTeamSkillLabel,
@@ -63,6 +65,7 @@ import {
   fetchSpacePendingChats,
   fetchSpaceProjectPreferences,
   fetchSpaceRuns,
+  fetchSpaceShareLinks,
   fetchSpaceTemplateInstalls,
   fetchSquadDetailById,
   fetchSquadMembersStatus,
@@ -141,28 +144,15 @@ import type { AwbSessionCredentials, ConnectionMode } from "../transport/types";
 // Signals — Chat 1:1 Depth
 // ---------------------------------------------------------------------------
 
-export const chatUnreadBySpace = signal<Record<string, number>>({ "space-eng": 2 });
-export const pinnedChatEmployeeIds = signal<string[]>(["emp-1"]);
+export const chatUnreadBySpace = signal<Record<string, number>>({});
+export const pinnedChatEmployeeIds = signal<string[]>([]);
 export const spacePendingChats = signal<Array<{ run_id: string; status: string; chat_id: string; awaiting: boolean }>>([]);
 export const activeChatPending = signal<ChatPendingRun | null>({
   run_id: null,
   status: null,
   queued: [],
 });
-export const activeChatWakeups = signal<ChatWakeupItem[]>([
-  {
-    id: "cw-demo-1",
-    title: "Check nightly parity build status",
-    kind: "time",
-    status: "active",
-    source_message_id: null,
-    last_run_id: null,
-    last_run_status: null,
-    next_eval_at: "2026-12-13T09:00:00Z",
-    expires_at: "2026-12-20T09:00:00Z",
-    end_reason: null,
-  },
-]);
+export const activeChatWakeups = signal<ChatWakeupItem[]>([]);
 export const activeChatInteractions = signal<{
   interactions: ChatInteractionItem[];
   generation: string;
@@ -174,16 +164,14 @@ export const activeChatDraftRestores = signal<ChatDraftRestoreItem[]>([]);
 // Signals — Issues, Comments, Inbox, Runs, Blobs & Feedback
 // ---------------------------------------------------------------------------
 
-export const issueReactionsByIssue = signal<Record<string, Record<string, number>>>({
-  "iss-1": { "👍": 2, "🚀": 1 },
-});
+export const issueReactionsByIssue = signal<Record<string, Record<string, number>>>({});
 export const issueSnoozeByIssue = signal<Record<string, { eligible: boolean; until: string | null }>>({});
 export const activePrDiffPreview = signal<{ prId: string; diff: IssuePullRequestDiff } | null>(null);
 export const issueChildDoneByIssue = signal<Record<string, IssueChildDoneState>>({});
 export const issueChildrenGroups = signal<Array<{ stage: number | null; issue_ids: string[]; total: number; closed: number }>>([]);
 export const activeHandoffPreview = signal<WorkflowHandoffPreview | null>(null);
 export const lastTriggerPreviewHint = signal<string>("");
-export const inboxUnreadBySpace = signal<Record<string, number>>({ "space-eng": 3 });
+export const inboxUnreadBySpace = signal<Record<string, number>>({});
 export const archivedInboxItems = signal<Array<Record<string, unknown>>>([]);
 export const archivedInboxCursor = signal<string | null>(null);
 export const activeRunTranscript = signal<{
@@ -192,6 +180,7 @@ export const activeRunTranscript = signal<{
   messages: TeamRunMessageEntry[];
 } | null>(null);
 export const spaceRunsFeed = signal<Array<Record<string, unknown>>>([]);
+export const spaceRunUsageById = signal<Record<string, Record<string, unknown>>>({});
 export const activeBlobPreviewMeta = signal<{
   blob_id: string;
   filename: string;
@@ -199,9 +188,7 @@ export const activeBlobPreviewMeta = signal<{
   size_bytes: number;
   hasThumbnail: boolean;
 } | null>(null);
-export const feedbackUpdatesList = signal<FeedbackUpdateEvent[]>([
-  { id: "fb-1", number: 42, kind: "reply", noteId: 101, occurredAt: "2026-12-12T03:00:00Z" },
-]);
+export const feedbackUpdatesList = signal<FeedbackUpdateEvent[]>([]);
 
 // ---------------------------------------------------------------------------
 // Signals — Employees, Goals, Projects, Squads, Skills, Templates, Space & Profile
@@ -225,13 +212,11 @@ export const ownerPrivateProjects = signal<Array<{ id: string; title: string; ic
 export const projectViewPrefs = signal<Record<string, unknown>>({ sort: "name", dir: "asc", mode: "table", group: "none" });
 export const projectSshBrowseEntries = signal<{ path: string; entries: Array<{ name?: string; type?: string }> } | null>(null);
 export const squadMembersStatusById = signal<Record<string, SquadMemberStatusEntry[]>>({});
-export const myServerLocalSkills = signal<MyServerLocalSkill[]>([
-  { name: "parity-migration", description: "Dual-repo wire audit helper", provider: "claude-code", path: "/home/operator/.agents/skills/parity-migration", disabled: false },
-]);
+export const myServerLocalSkills = signal<MyServerLocalSkill[]>([]);
 export const spaceTemplateInstalls = signal<Array<Record<string, unknown>>>([]);
 export const activeTemplateDetail = signal<Record<string, unknown> | null>(null);
 export const serverProfile = signal<ServerProfileInfo>({
-  display_name: "Allen",
+  display_name: "",
   avatar: "",
   avatar_missing: false,
 });
@@ -243,6 +228,88 @@ export const guestSpacePreview = signal<{
 } | null>(null);
 export const activeWorkflowBriefPreview = signal<string>("");
 export const activeAutopilotRunDetail = signal<Record<string, unknown> | null>(null);
+export const spaceShareLinks = signal<Array<{ id: string; code: string; role: string; created_at?: string; expires_at?: string | null }>>([]);
+
+export function resetTeamP2State(): void {
+  chatUnreadBySpace.set({});
+  pinnedChatEmployeeIds.set([]);
+  spacePendingChats.set([]);
+  activeChatPending.set({ run_id: null, status: null, queued: [] });
+  activeChatWakeups.set([]);
+  activeChatInteractions.set({ interactions: [], generation: "", revision: 0 });
+  activeChatDraftRestores.set([]);
+  issueReactionsByIssue.set({});
+  issueSnoozeByIssue.set({});
+  activePrDiffPreview.set(null);
+  issueChildDoneByIssue.set({});
+  issueChildrenGroups.set([]);
+  activeHandoffPreview.set(null);
+  lastTriggerPreviewHint.set("");
+  inboxUnreadBySpace.set({});
+  archivedInboxItems.set([]);
+  archivedInboxCursor.set(null);
+  activeRunTranscript.set(null);
+  spaceRunsFeed.set([]);
+  spaceRunUsageById.set({});
+  activeBlobPreviewMeta.set(null);
+  feedbackUpdatesList.set([]);
+  employeeDiskUsageById.set({});
+  employeeRevisionsById.set({});
+  employeeUsageById.set({});
+  employeeDraftSessions.set([]);
+  activeDraftSession.set(null);
+  goalMergeProtectionByGoal.set({});
+  projectSubscribedById.set({});
+  projectFileContentPreview.set(null);
+  projectGitSizesByResource.set({});
+  ownerPrivateProjects.set([]);
+  projectViewPrefs.set({ sort: "name", dir: "asc", mode: "table", group: "none" });
+  projectSshBrowseEntries.set(null);
+  squadMembersStatusById.set({});
+  myServerLocalSkills.set([]);
+  spaceTemplateInstalls.set([]);
+  activeTemplateDetail.set(null);
+  serverProfile.set({ display_name: "", avatar: "", avatar_missing: false });
+  spaceGuestProjectsCatalog.set([]);
+  guestSpacePreview.set(null);
+  activeWorkflowBriefPreview.set("");
+  activeAutopilotRunDetail.set(null);
+  spaceShareLinks.set([]);
+}
+
+export function seedDemoTeamP2State(): void {
+  resetTeamP2State();
+  chatUnreadBySpace.set({ "space-eng": 2 });
+  pinnedChatEmployeeIds.set(["emp-amadeus"]);
+  activeChatWakeups.set([
+    {
+      id: "cw-demo-1",
+      title: "Check nightly parity build status",
+      kind: "time",
+      status: "active",
+      source_message_id: null,
+      last_run_id: null,
+      last_run_status: null,
+      next_eval_at: "2026-12-13T09:00:00Z",
+      expires_at: "2026-12-20T09:00:00Z",
+      end_reason: null,
+    },
+  ]);
+  issueReactionsByIssue.set({
+    "iss-101": { "👍": 2, "🚀": 1 },
+  });
+  inboxUnreadBySpace.set({ "space-eng": 3 });
+  feedbackUpdatesList.set([
+    { id: "fb-1", number: 42, kind: "reply", noteId: 101, occurredAt: "2026-12-12T03:00:00Z" },
+  ]);
+  myServerLocalSkills.set([
+    { name: "parity-migration", description: "Dual-repo wire audit helper", provider: "claude-code", path: "/demo/skills/parity-migration", disabled: false },
+  ]);
+  serverProfile.set({ display_name: "Demo Operator", avatar: "", avatar_missing: false });
+  spaceShareLinks.set([
+    { id: "sl-demo-1", code: "demo-invite-2026", role: "member", created_at: "2026-12-10T00:00:00Z", expires_at: null },
+  ]);
+}
 
 // ---------------------------------------------------------------------------
 // Actions — Chat 1:1 Depth
@@ -695,6 +762,12 @@ export async function inspectTeamRunAction(
       spaceRunsFeed.set([
         { id: "run-demo-1", status: "completed", issue_identifier: "BEA-101", model: "claude-sonnet-4-6" },
       ]);
+    } else if (op.kind === "batch-usage") {
+      const nextMap = { ...spaceRunUsageById() };
+      for (const id of op.runIds) {
+        nextMap[id] = { id, status: "completed", model: "claude-sonnet-4-6", usage: { input_tokens: 14200, output_tokens: 3100, cost_usd: 0.09 } };
+      }
+      spaceRunUsageById.set(nextMap);
     }
     return;
   }
@@ -709,7 +782,14 @@ export async function inspectTeamRunAction(
   } else if (op.kind === "space-runs") {
     spaceRunsFeed.set(await fetchSpaceRuns(creds, op.spaceId, { employeeId: op.employeeId, includeChats: true }, refreshToken).catch(() => []));
   } else {
-    await fetchRunsBatch(creds, op.runIds, refreshToken).catch(() => []);
+    const rows = await fetchRunsBatch(creds, op.runIds, refreshToken).catch(() => []);
+    if (rows.length > 0) {
+      const nextMap = { ...spaceRunUsageById() };
+      for (const row of rows) {
+        if (row.id) nextMap[row.id] = row as unknown as Record<string, unknown>;
+      }
+      spaceRunUsageById.set(nextMap);
+    }
   }
 }
 
@@ -1025,12 +1105,25 @@ export async function manageSquadSkillTemplateSpaceP2Action(
     | { kind: "profile-save"; displayName: string; avatar?: string }
     | { kind: "space-leave"; spaceId: string }
     | { kind: "pins-reorder"; spaceId: string; items: Array<{ id: string; position: number }> }
+    | { kind: "share-links-load"; spaceId: string }
     | { kind: "share-link-revoke"; spaceId: string; linkId: string }
     | { kind: "guest-projects-catalog"; spaceId: string }
     | { kind: "guest-portal-load"; spaceId: string }
     | { kind: "vcs-rotate-webhook"; connId: string }
-    | { kind: "workflow-brief"; workflowId: string; statusKey: string; instructions: string }
-    | { kind: "workflow-handoff-save"; workflowId: string; statusKey: string; instructions: string }
+    | {
+        kind: "workflow-brief";
+        workflowId: string;
+        statusKey: string;
+        instructions: string;
+        handler?: { type: "none" | "employee" | "member" | "squad" | "project_lead"; id?: string };
+      }
+    | {
+        kind: "workflow-handoff-save";
+        workflowId: string;
+        statusKey: string;
+        instructions: string;
+        handler?: { type: "none" | "employee" | "member" | "squad" | "project_lead"; id?: string };
+      }
     | { kind: "autopilot-run-detail"; autopilotId: string; runId: string },
   refreshToken?: RefreshTokenFn,
 ): Promise<string> {
@@ -1038,17 +1131,17 @@ export async function manageSquadSkillTemplateSpaceP2Action(
     if (op.kind === "squad-status") {
       squadMembersStatusById.set({
         ...squadMembersStatusById(),
-        [op.squadId]: [{ member_type: "employee", member_id: "emp-1", status: "working", active_issues: [], last_active_at: "just now" }],
+        [op.squadId]: [{ member_type: "employee", member_id: "emp-amadeus", status: "working", active_issues: [], last_active_at: "just now" }],
       });
     } else if (op.kind === "profile-save") {
       serverProfile.set({ display_name: op.displayName, avatar: op.avatar ?? "", avatar_missing: false });
     } else if (op.kind === "guest-projects-catalog") {
-      spaceGuestProjectsCatalog.set([{ id: "proj-1", title: `${tr("app.title")} NSH Desktop` }]);
+      spaceGuestProjectsCatalog.set([{ id: "proj-nsh", title: `${tr("app.title")} NSH Desktop` }]);
     } else if (op.kind === "guest-portal-load") {
       guestSpacePreview.set({
-        projects: [{ id: "proj-1", title: `${tr("app.title")} NSH Desktop`, description: "Guest visible project" }],
-        issues: [{ id: "iss-1", identifier: "BEA-101", title: "Verify Guest Portal", status: "in_progress" }],
-        notices: [{ id: "gn-1", issue_id: "iss-1", title: "New comment on BEA-101", read: false }],
+        projects: [{ id: "proj-nsh", title: `${tr("app.title")} NSH Desktop`, description: "Guest visible project" }],
+        issues: [{ id: "iss-101", identifier: "BEA-101", title: "Verify Guest Portal", status: "in_progress" }],
+        notices: [{ id: "gn-1", issue_id: "iss-101", title: "New comment on BEA-101", read: false }],
       });
     } else if (op.kind === "workflow-brief") {
       activeWorkflowBriefPreview.set(`Brief (${op.statusKey}): ${op.instructions || "Standard handoff checklist"}`);
@@ -1056,6 +1149,14 @@ export async function manageSquadSkillTemplateSpaceP2Action(
       activeAutopilotRunDetail.set({ id: op.runId, status: "completed", raw_body: "{\"event\":\"push\"}", response_body: "{\"ok\":true}" });
     } else if (op.kind === "template-installs") {
       spaceTemplateInstalls.set([{ id: "inst-demo-1", template_name: "Engineering Delivery Kit", installed_at: "2h ago" }]);
+    } else if (op.kind === "share-links-load") {
+      if (spaceShareLinks().length === 0) {
+        spaceShareLinks.set([
+          { id: "sl-demo-1", code: "demo-invite-2026", role: "member", created_at: "2026-12-10T00:00:00Z", expires_at: null },
+        ]);
+      }
+    } else if (op.kind === "share-link-revoke") {
+      spaceShareLinks.set(spaceShareLinks().filter((l) => l.id !== op.linkId));
     }
     return `Completed ${op.kind}`;
   }
@@ -1075,12 +1176,42 @@ export async function manageSquadSkillTemplateSpaceP2Action(
         [op.squadId]: await fetchSquadMembersStatus(creds, op.squadId, refreshToken),
       });
       return "Loaded squad status";
-    case "skill-detail":
-      await fetchTeamSkillDetailById(creds, op.skillId, refreshToken);
+    case "skill-detail": {
+      const detail = await fetchTeamSkillDetailById(creds, op.skillId, refreshToken);
+      if (detail && typeof detail === "object") {
+        const rec = detail as Record<string, unknown>;
+        const nextVer = typeof rec.version === "number" ? rec.version : undefined;
+        const nextContent = typeof rec.content === "string" ? rec.content : typeof rec.skill_md === "string" ? rec.skill_md : undefined;
+        spaceSkills.update((list) =>
+          list.map((s) =>
+            s.id === op.skillId
+              ? {
+                  ...s,
+                  ...(nextVer !== undefined ? { version: nextVer } : {}),
+                  ...(nextContent !== undefined ? { content: nextContent } : {}),
+                }
+              : s,
+          ),
+        );
+      }
       return "Loaded skill detail";
-    case "skill-update":
-      await updateTeamSkill(creds, op.skillId, { content: op.content, expected_version: op.expectedVersion }, refreshToken);
+    }
+    case "skill-update": {
+      const updated = await updateTeamSkill(
+        creds,
+        op.skillId,
+        { content: op.content, expected_version: op.expectedVersion },
+        refreshToken,
+      );
+      const nextVer =
+        updated && typeof updated === "object" && typeof (updated as Record<string, unknown>).version === "number"
+          ? ((updated as Record<string, unknown>).version as number)
+          : op.expectedVersion + 1;
+      spaceSkills.update((list) =>
+        list.map((s) => (s.id === op.skillId ? { ...s, content: op.content, version: nextVer } : s)),
+      );
       return "Skill updated";
+    }
     case "skill-delete":
       await deleteTeamSkill(creds, op.skillId, refreshToken);
       return "Skill deleted";
@@ -1118,13 +1249,13 @@ export async function manageSquadSkillTemplateSpaceP2Action(
           description: op.description,
           employee_ids: spaceEmployees().map((e) => e.id),
           skill_ids: spaceSkills().map((s) => s.id),
-          squad_ids: [],
-          workflow_ids: [],
-          quick_action_ids: [],
-          label_ids: [],
-          skill_label_ids: [],
-          view_ids: [],
-          autopilot_ids: [],
+          squad_ids: spaceSquads().map((sq) => sq.id),
+          workflow_ids: spaceWorkflows().map((wf) => wf.id),
+          quick_action_ids: spaceQuickActions().map((qa) => qa.id),
+          label_ids: spaceLabels().filter((l) => l.resource_type !== "skill").map((l) => l.id),
+          skill_label_ids: spaceLabels().filter((l) => l.resource_type === "skill").map((l) => l.id),
+          view_ids: savedIssueViews().map((v) => v.id),
+          autopilot_ids: spaceAutopilots().map((a) => a.id),
         },
         refreshToken,
       );
@@ -1144,13 +1275,13 @@ export async function manageSquadSkillTemplateSpaceP2Action(
           description: op.description,
           employee_ids: spaceEmployees().map((e) => e.id),
           skill_ids: spaceSkills().map((s) => s.id),
-          squad_ids: [],
-          workflow_ids: [],
-          quick_action_ids: [],
-          label_ids: [],
-          skill_label_ids: [],
-          view_ids: [],
-          autopilot_ids: [],
+          squad_ids: spaceSquads().map((sq) => sq.id),
+          workflow_ids: spaceWorkflows().map((wf) => wf.id),
+          quick_action_ids: spaceQuickActions().map((qa) => qa.id),
+          label_ids: spaceLabels().filter((l) => l.resource_type !== "skill").map((l) => l.id),
+          skill_label_ids: spaceLabels().filter((l) => l.resource_type === "skill").map((l) => l.id),
+          view_ids: savedIssueViews().map((v) => v.id),
+          autopilot_ids: spaceAutopilots().map((a) => a.id),
         },
         refreshToken,
       );
@@ -1170,8 +1301,12 @@ export async function manageSquadSkillTemplateSpaceP2Action(
     case "pins-reorder":
       await reorderSpacePins(creds, op.spaceId, op.items, refreshToken);
       return "Pins reordered";
+    case "share-links-load":
+      spaceShareLinks.set(await fetchSpaceShareLinks(creds, op.spaceId, refreshToken));
+      return "Loaded share links";
     case "share-link-revoke":
       await revokeSpaceShareLink(creds, op.spaceId, op.linkId, refreshToken);
+      spaceShareLinks.set(spaceShareLinks().filter((l) => l.id !== op.linkId));
       return "Share link revoked";
     case "guest-projects-catalog":
       spaceGuestProjectsCatalog.set(await fetchSpaceGuestProjectsCatalog(creds, op.spaceId, refreshToken));
@@ -1187,7 +1322,7 @@ export async function manageSquadSkillTemplateSpaceP2Action(
       const res = await previewWorkflowBrief(
         creds,
         op.workflowId,
-        { status_key: op.statusKey, handler: { type: "none" }, instructions: op.instructions },
+        { status_key: op.statusKey, handler: op.handler ?? { type: "none" }, instructions: op.instructions },
         refreshToken,
       );
       activeWorkflowBriefPreview.set(res.brief);
@@ -1198,7 +1333,7 @@ export async function manageSquadSkillTemplateSpaceP2Action(
         creds,
         op.workflowId,
         op.statusKey,
-        { handler: { type: "none" }, instructions: op.instructions },
+        { handler: op.handler ?? { type: "none" }, instructions: op.instructions },
         refreshToken,
       );
       return "Column handoff saved";

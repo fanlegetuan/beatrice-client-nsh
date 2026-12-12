@@ -251,6 +251,69 @@ function checkStoreHydrationWiring() {
   return warnings;
 }
 
+function checkI18nAndBrandGuards(srcFiles) {
+  const issues = [];
+  const i18nFile = path.join(ROOT, 'src', 'i18n', 'index.ts');
+  if (fs.existsSync(i18nFile)) {
+    const text = fs.readFileSync(i18nFile, 'utf8');
+    const zhIdx = text.indexOf('"zh-CN": {');
+    const enIdx = text.indexOf('"en-US": {');
+    if (zhIdx >= 0 && enIdx > zhIdx) {
+      const zhSlice = text.slice(zhIdx + 10, enIdx);
+      const enSlice = text.slice(enIdx + 10);
+      const extractKeys = (slice) => {
+        const s = new Set();
+        for (const m of slice.matchAll(/^\s*"([^"]+)":/gm)) s.add(m[1]);
+        return s;
+      };
+      const zhKeys = extractKeys(zhSlice);
+      const enKeys = extractKeys(enSlice);
+      for (const k of zhKeys) {
+        if (!enKeys.has(k)) issues.push(`i18n key "${k}" present in zh-CN but missing in en-US`);
+      }
+      for (const k of enKeys) {
+        if (!zhKeys.has(k)) issues.push(`i18n key "${k}" present in en-US but missing in zh-CN`);
+      }
+      const scanFiles = [...srcFiles, path.join(ROOT, 'App.tsx')].filter(
+        (f) => fs.existsSync(f) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'),
+      );
+      const missingReported = new Set();
+      for (const f of scanFiles) {
+        const body = fs.readFileSync(f, 'utf8');
+        for (const m of body.matchAll(/\btr\(\s*"([^"]+)"/g)) {
+          const key = m[1];
+          if ((!zhKeys.has(key) || !enKeys.has(key)) && !missingReported.has(key)) {
+            missingReported.add(key);
+            issues.push(`Missing i18n key "${key}" used in ${path.relative(ROOT, f)}`);
+          }
+        }
+      }
+    }
+  }
+
+  const uiFiles = [
+    path.join(ROOT, 'App.tsx'),
+    ...srcFiles.filter(
+      (f) =>
+        f.endsWith('.tsx') &&
+        !f.endsWith('.test.tsx') &&
+        (f.includes(`${path.sep}app${path.sep}`) ||
+          f.includes(`${path.sep}features${path.sep}`) ||
+          f.includes(`${path.sep}components${path.sep}`)),
+    ),
+  ].filter((f) => fs.existsSync(f));
+
+  for (const f of uiFiles) {
+    const raw = fs.readFileSync(f, 'utf8');
+    const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    if (/>[^<{]*\bBeatrice\b[^<]*</.test(stripped) || /\b(?:title|placeholder|label)\s*=\s*["'][^"']*\bBeatrice\b[^"']*["']/.test(stripped)) {
+      issues.push(`Hardcoded "Beatrice" UI string in ${path.relative(ROOT, f)} — use tr("app.title") instead`);
+    }
+  }
+
+  return issues;
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const manifest = loadManifest();
@@ -262,10 +325,16 @@ function main() {
   const unusedExports = checkUnusedTransportExports(targetFiles, allowedUnused);
   const awbViolations = checkAwbRedLines();
   const wiringWarnings = checkStoreHydrationWiring();
+  const i18nBrandIssues = checkI18nAndBrandGuards(targetFiles);
 
   const targetTeamPaths = extractTeamPaths(targetFiles);
   const targetRpcMethods = extractNodeRpcMethods(targetFiles, 'target');
-  const sseHandlers = extractSsePrefixes(path.join(ROOT, 'src', 'state', 'appStore.ts'));
+  const sseHandlers = [
+    ...new Set([
+      ...extractSsePrefixes(path.join(ROOT, 'src', 'state', 'appStore.ts')),
+      ...extractSsePrefixes(path.join(ROOT, 'src', 'state', 'teamSseDispatcher.ts')),
+    ]),
+  ].sort();
 
   let refStats = null;
   if (refDir) {
@@ -298,9 +367,10 @@ function main() {
   }
 
   const report = {
-    ok: awbViolations.length === 0 && wiringWarnings.length === 0,
+    ok: awbViolations.length === 0 && wiringWarnings.length === 0 && i18nBrandIssues.length === 0,
     awbViolations,
     wiringWarnings,
+    i18nBrandIssues,
     unusedTransportExports: unusedExports,
     targetCounts: {
       teamRestRoutes: targetTeamPaths.size,
@@ -321,6 +391,8 @@ function main() {
     for (const v of awbViolations) console.log(`  [FAIL] ${v}`);
     console.log(`Critical wiring checks: ${wiringWarnings.length === 0 ? 'OK' : `${wiringWarnings.length} issue(s)`}`);
     for (const w of wiringWarnings) console.log(`  [WARN] ${w}`);
+    console.log(`i18n & brand guards: ${i18nBrandIssues.length === 0 ? 'OK' : `${i18nBrandIssues.length} issue(s)`}`);
+    for (const ib of i18nBrandIssues) console.log(`  [FAIL] ${ib}`);
     console.log(`Unused transport exports: ${unusedExports.length}`);
     for (const u of unusedExports) console.log(`  [UNUSED] ${u.file}: ${u.name}`);
     if (refStats) {
@@ -336,7 +408,10 @@ function main() {
     }
   }
 
-  if (awbViolations.length > 0 || (args.strictGuards && (wiringWarnings.length > 0 || unusedExports.length > 0))) {
+  if (
+    awbViolations.length > 0 ||
+    (args.strictGuards && (wiringWarnings.length > 0 || unusedExports.length > 0 || i18nBrandIssues.length > 0))
+  ) {
     process.exit(1);
   }
 }

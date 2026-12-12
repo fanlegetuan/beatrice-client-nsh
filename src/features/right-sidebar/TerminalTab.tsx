@@ -6,10 +6,17 @@ import { activeWorkspace, connectionMode, credentials } from "../../state/appSto
 import {
   activeTerminalTabByWorkspace,
   addWorkspaceTerminalTab,
+  appendTabPtyBuffer,
+  closeTabPty,
   closeWorkspaceTerminalTab,
+  deleteTabRemotePty,
   ensureWorkspaceTerminalTab,
+  getTabPtyBuffer,
+  getTabRemotePty,
   restartWorkspaceTerminalTab,
   selectWorkspaceTerminalTab,
+  setTabPtyBuffer,
+  setTabRemotePty,
   setTerminalDockMode,
   terminalDockMode,
   terminalTabsByWorkspace,
@@ -24,18 +31,13 @@ export function TerminalTab() {
   const tokens = () => activeTheme().tokens;
   const termNode = signal<TerminalRef | null>(null);
   let lineBuffer = "";
-  let remoteTerm: {
-    write(data: string): Promise<void>;
-    resize(cols: number, rows: number): Promise<void>;
-    close(): Promise<void>;
-  } | null = null;
 
   const wsKey = () => terminalWorkspaceKey(activeWorkspace()?.rootUri ?? "awb://default");
   const tabs = () => terminalTabsByWorkspace()[wsKey()] ?? [];
   const activeTabId = () => activeTerminalTabByWorkspace()[wsKey()] ?? tabs()[0]?.id ?? "";
   const activeTab = () => tabs().find((t) => t.id === activeTabId()) ?? tabs()[0] ?? null;
   const ptyStatusText = signal("");
-  let lastOpenedPtyKey = "";
+  let lastRenderedSessionKey = "";
 
   effect(() => {
     const key = wsKey();
@@ -53,105 +55,132 @@ export function TerminalTab() {
     const key = wsKey();
     if (!term || !tab) return;
     const sessionKey = `${mode}|${creds?.nodeUrl ?? ""}|${ws?.rootUri ?? ""}|${key}|${tab.id}|${tab.restartNonce}`;
-    if (sessionKey === lastOpenedPtyKey) return;
-    lastOpenedPtyKey = sessionKey;
+    if (sessionKey === lastRenderedSessionKey) return;
+    lastRenderedSessionKey = sessionKey;
 
-    if (remoteTerm) {
-      void remoteTerm.close().catch(() => undefined);
-      remoteTerm = null;
+    const existing = getTabRemotePty(tab.id);
+    if (existing && existing.sessionKey === sessionKey) {
+      // Tab already has a live PTY; replay buffered output without killing the socket
+      term.reset();
+      const buffered = getTabPtyBuffer(tab.id);
+      if (buffered) term.write(buffered);
+      ptyStatusText.set(tab.statusMessage || tr("rsb.tab.terminal"));
+      return;
+    }
+
+    if (existing) {
+      closeTabPty(tab.id);
     }
 
     if (mode === "real" && creds && ws) {
       const targetEndpoint = ws.rootUri.startsWith("ssh://") ? "/ssh-term" : "/term";
       ptyStatusText.set(`Connecting ${targetEndpoint} (${ws.name})…`);
-      let cancelled = false;
+      term.reset();
+      const currentTabId = tab.id;
       void openNodeTermSession(creds, {
         workdir: ws.rootUri,
         cols: 80,
         rows: 24,
         onReady: (pid) => {
-          if (cancelled) return;
-          ptyStatusText.set(`Connected ${targetEndpoint} PID ${pid}`);
-          updateWorkspaceTerminalTab(key, tab.id, (t) => ({
+          const msg = `Connected ${targetEndpoint} PID ${pid}`;
+          if (activeTab()?.id === currentTabId) ptyStatusText.set(msg);
+          updateWorkspaceTerminalTab(key, currentTabId, (t) => ({
             ...t,
             status: "ready",
             pid,
-            statusMessage: `Connected ${targetEndpoint} PID ${pid}`,
+            statusMessage: msg,
           }));
         },
-        onData: (chunk) => term.write(chunk),
+        onData: (chunk) => {
+          appendTabPtyBuffer(currentTabId, chunk);
+          if (activeTab()?.id === currentTabId) {
+            termNode()?.write(chunk);
+          }
+        },
         onExit: (code) => {
-          if (cancelled) return;
+          deleteTabRemotePty(currentTabId);
           if (code === 0 && tabs().length > 1) {
-            closeWorkspaceTerminalTab(key, tab.id);
+            closeWorkspaceTerminalTab(key, currentTabId);
             return;
           }
-          ptyStatusText.set(`Exited (${code})`);
-          updateWorkspaceTerminalTab(key, tab.id, (t) => ({
+          const msg = `Exited (${code})`;
+          if (activeTab()?.id === currentTabId) ptyStatusText.set(msg);
+          updateWorkspaceTerminalTab(key, currentTabId, (t) => ({
             ...t,
             status: "exited",
             exitCode: code,
-            statusMessage: `Exited (${code})`,
+            statusMessage: msg,
           }));
         },
         onError: (err) => {
-          if (cancelled) return;
-          ptyStatusText.set(`Error: ${err.message}`);
-          term.write(`\r\n[term error] ${err.message}\r\n`);
+          const msg = `Error: ${err.message}`;
+          if (activeTab()?.id === currentTabId) {
+            ptyStatusText.set(msg);
+            termNode()?.write(`\r\n[term error] ${err.message}\r\n`);
+          }
         },
       }).then(
         (handle) => {
-          if (cancelled) {
+          // Only keep handle if tab still exists in workspace
+          const stillExists = (terminalTabsByWorkspace()[key] ?? []).some((t) => t.id === currentTabId);
+          if (!stillExists) {
             void handle.close().catch(() => undefined);
             return;
           }
-          remoteTerm = handle;
+          setTabRemotePty(currentTabId, sessionKey, handle);
         },
         (err) => {
-          if (!cancelled) {
+          if (activeTab()?.id === currentTabId) {
             ptyStatusText.set(err instanceof Error ? err.message : String(err));
           }
         },
       );
-      return () => {
-        cancelled = true;
-        if (remoteTerm) {
-          void remoteTerm.close().catch(() => undefined);
-          remoteTerm = null;
-        }
-      };
+      return;
     }
 
     const ordinal = Math.max(1, tabs().findIndex((t) => t.id === tab.id) + 1);
     ptyStatusText.set(`Local Demo PTY · Terminal ${ordinal} (${key})`);
     term.reset();
-    term.write(`\x1b[33m${tr("app.title")} Terminal ${ordinal}\x1b[0m (${key}) — CJK/UTF-8 ready.\r\n$ `);
-    return undefined;
+    const banner = `\x1b[33m${tr("app.title")} Terminal ${ordinal}\x1b[0m (${key}) — CJK/UTF-8 ready.\r\n$ `;
+    const buffered = getTabPtyBuffer(tab.id);
+    if (buffered) {
+      term.write(buffered);
+    } else {
+      appendTabPtyBuffer(tab.id, banner);
+      term.write(banner);
+    }
   });
 
   function handleTermData(data: string): void {
-    if (remoteTerm) {
-      void remoteTerm.write(data).catch(() => undefined);
+    const tab = activeTab();
+    const live = tab ? getTabRemotePty(tab.id)?.handle : undefined;
+    if (live) {
+      void live.write(data).catch(() => undefined);
       return;
     }
     const term = termNode();
-    if (!term) return;
+    if (!term || !tab) return;
     if (data === "\r" || data === "\n") {
       const cmd = lineBuffer.trim();
       lineBuffer = "";
-      term.write("\r\n");
+      let out = "\r\n";
       if (cmd === "help") {
-        term.write("Commands: help, ls, uname, clear\r\n");
+        out += "Commands: help, ls, uname, clear\r\n";
       } else if (cmd === "ls") {
-        term.write("nsh.json  App.tsx  ext/beatrice-native  src/  tools/\r\n");
+        out += "nsh.json  App.tsx  ext/beatrice-native  src/  tools/\r\n";
       } else if (cmd === "uname") {
-        term.write(`${tr("app.title")} NSH (GPUI + beatrice-native 0.1.0)\r\n`);
+        out += `${tr("app.title")} NSH (GPUI + beatrice-native 0.1.0)\r\n`;
       } else if (cmd === "clear") {
         term.reset();
+        setTabPtyBuffer(tab.id, "$ ");
+        term.write("$ ");
+        return;
       } else if (cmd.length > 0) {
-        term.write(`echo: ${cmd}\r\n`);
+        out += `echo: ${cmd}\r\n`;
       }
-      term.write("$ ");
+      out += "$ ";
+      appendTabPtyBuffer(tab.id, out);
+      term.write(out);
       return;
     }
     if (data === "\x7f" || data === "\b") {
@@ -162,6 +191,7 @@ export function TerminalTab() {
       return;
     }
     lineBuffer += data;
+    appendTabPtyBuffer(tab.id, data);
     term.write(data);
   }
 
@@ -196,7 +226,10 @@ export function TerminalTab() {
                     <If when={tabs().length > 1}>
                       <Button
                         testID={`rsb-term-close-${idx()}`}
-                        onPress={() => closeWorkspaceTerminalTab(wsKey(), tab().id)}
+                        onPress={() => {
+                          closeTabPty(tab().id);
+                          closeWorkspaceTerminalTab(wsKey(), tab().id);
+                        }}
                         style={{ padding: 1 }}
                       >
                         <Icon name="x" size={10} color={tokens().textTertiary} />
@@ -277,8 +310,10 @@ export function TerminalTab() {
           fontSize={13}
           onData={({ data }) => handleTermData(data)}
           onResize={({ cols, rows }) => {
-            if (remoteTerm) {
-              void remoteTerm.resize(cols, rows).catch(() => undefined);
+            const tab = activeTab();
+            const live = tab ? getTabRemotePty(tab.id)?.handle : undefined;
+            if (live) {
+              void live.resize(cols, rows).catch(() => undefined);
             }
           }}
           style={{ flex: 1 }}

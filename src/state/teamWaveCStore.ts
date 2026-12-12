@@ -136,6 +136,28 @@ export const teamTemplates = signal<TeamTemplateItem[]>([]);
 export const templatePreviewById = signal<Record<string, TeamTemplatePreview>>({});
 export const templateInstalls = signal<TeamTemplateInstallRecord[]>([]);
 
+export function resetTeamWaveCState(): void {
+  selectedIssueIds.set([]);
+  wakeupsByIssue.set({});
+  prsByIssue.set({});
+  selectedGoalDetailId.set(null);
+  goalRunsById.set({});
+  goalCommentsById.set({});
+  selectedProjectDetailId.set(null);
+  projectProgressById.set({});
+  projectActivityById.set({});
+  projectMembersById.set({});
+  selectedAutopilotDetailId.set(null);
+  autopilotRunsById.set({});
+  cronPreviewList.set([]);
+  skillFilesById.set({});
+  skillVersionsById.set({});
+  showArchivedChats.set(false);
+  teamTemplates.set([]);
+  templatePreviewById.set({});
+  templateInstalls.set([]);
+}
+
 export function seedDemoTeamWaveC(): void {
   selectedIssueIds.set([]);
   wakeupsByIssue.set({

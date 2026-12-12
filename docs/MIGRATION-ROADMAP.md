@@ -135,3 +135,27 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
   - 7 项门禁全绿：`parity-audit.mjs --strict-guards` 通过、`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`tools/dev-proxy/proxy.test.mjs` **2/2**、`nsh check` 通过、`nsh test` **38/38**（含 P2 线缆契约单测与 P2 全链路 E2E）、`./scripts/package-web.sh` 通过（`.nsh/out/Beatrice`，34.1 MB）。
   - 浏览器 1440×900 实机走查确认：**0 `pageerror`**、Solo/Team/11 页签全局设置零重叠零溢出、AWB 隐藏清单 100% 合规。
 
+---
+
+## P3 Production Hardening, Real-Mode Safety & Bilingual i18n Pass（生产级真实联调加固、账号隔离与双语门禁 — *Completed*）
+
+基于独立深度差距审计与 Maker-Checker 交叉核查，针对真实联调（Real Mode）边界安全、跨账号持久化隔离、Team P2 真实数据驱动、高频 SSE 防风暴与中英双语完整性完成全链路 8 波次加固：
+
+- **Solo / SSH FS / Agent 运行时与 Dev-Proxy 加固（Wave 1）**:
+  - `nodeM3Client.ts` / `FilesTab.tsx`：`ssh_fs_mkdir`/`ssh_fs_delete`/`ssh_fs_write_chunk` 统一 `{ host, path }` 并严格锚定于 `ssh.dir`（防前导 `/` 或 `..` 路径逃逸），AWB Worktree 操作保留 `rel` 子目录路径；`FilesTab` 新增防静默覆盖的新建文件按钮（`rsb-files-newfile-btn`）与 `editorDraft` 脏保存；`DiffTab` 接入真实 `stagedFiles` 与 `worktree_remove` 清理。
+  - `agentManager.ts` / `nodeClient.ts` / `appStore.ts`：为 Node RPC 错误附加 HTTP `status`，`session_get` 仅在确认 `404`/`not_found`/`awb_workspace_not_found` 时重建服务端会话（瞬态 5xx/网络错误不丢 `serverSessionId`/`resumeId`），并支持冷启动 `resume_id` 自动恢复、冷启动模型回退、配置指纹变化自动重建会话、`setSessionEngine` 清空 `resumeId` 及 `worktreePath` 完整透传。
+  - `terminalDockStore.ts` / `TerminalTab.tsx`：PTY WebSocket 句柄与输出缓冲提升至 Store 统一管理，切换页签不中断连接，关闭页签与登出/切号时确定性释放全部 PTY。
+  - `tools/dev-proxy/proxy.mjs`：静态服务补齐 HTTP `Range` (`206 Partial Content` / 后缀范围 / `416` 越界及 `bytes=-` 拦截)、`HEAD`、流错误监听及畸形 URI/Host `400 Bad Request` 保护。
+- **跨账号隔离持久化与 Real-Mode 纯净度（Wave 2）**:
+  - `persistence.ts` 及全部 13 个状态 Store：通过 `scopedStorageKey` 将 `customMcpServers`（含 `bearerToken`）、`builtinTools`、`shortcutOverrides`、`helpThread`、`soloAutomations`、`sshWorkspaces`、`orca`、`taskTags`、`schedulerHost` 及空间偏好全部按 `controlPlaneUrl::username` 隔离；Desktop SQLite `SessionExtendedMeta` 持久化 `worktreePath`；异步偏好回放增加单调代际号防跨账号竞态覆盖；`resetAccountScopedStores()` 集中清理全部用户状态、PTY 与草稿；消除模块加载期 Demo 夹具与 Real 模式 `"space-eng"` / `"sess-1"` 兜底泄露。
+- **Team P2 真实数据驱动、破坏性确认与 Guest 空间门户（Wave 3）**:
+  - `types.ts` / `teamClient.ts` / `teamP2Client.ts` / `teamP2Store.ts`：保留 `comment.revision`、`issue.attachments`、`issue.reactions`、`chatMessage.run_id`/`failure_reason`、`skill.version` 与 `TeamSpaceMember.role: "guest"`；补齐 `GET /team/v1/spaces/:id/share-links`、`fetchRunsBatch` 入库与 `pins/reorder` 行 ID (`pin_id`) + 1-based 排序；全部 Team/Settings P2 面板消除硬编码假 ID 与静默覆盖，增加破坏性操作二次确认、Issue 内联 PR Diff / Run Transcript / 评论操作与 Inbox 内联 Snooze / Unread / Mute+Undo，并新增独立 `role === "guest"` 只读访客门户及侧栏。
+- **分桶并集 SSE 调度器与 45s 保活看门狗（Wave 4）**:
+  - 新建 `src/state/teamSseDispatcher.ts`：`run:message` 零 HTTP 请求 100ms 批量按 `seq` 合并写入活跃运行日志、`chat:engine_event` 仅节流刷新当前对话、非活跃 `space_id` 仅刷新跨空间未读角标、同窗事件采用脏标记并集（绝不覆盖丢失 `run:completed` 等关键刷新）、Guest 空间 `reset`/`project_access:changed` 严格跳过成员专属接口，并覆盖 30 类 SSE 事件令牌；`teamClient.ts` 为 SSE 流增加 45s 空闲看门狗与 `stop()` 退避定时器即时取消。
+- **中英双语全覆盖、品牌卫兵与 7 项门禁验收（Waves 5–8）**:
+  - 消除 `App.tsx` / `AppShell.tsx` / `SettingsGeneralPanels.tsx` 残留硬编码产品名与单语文案，对称补齐 **214** 组 `zh-CN` / `en-US` 双语键；在 `scripts/parity-audit.mjs` 增加双语键对称性/缺失检测与硬编码 `"Beatrice"` JSX 卫兵。
+  - **独立只读 Maker-Checker 审查**（0 CRITICAL，修复全部 8 项 HIGH 及核心 MEDIUM/LOW 问题并补齐回归单测）。
+  - **7 项门禁全绿**：`parity-audit.mjs --strict-guards` 通过（**227** Team REST 路由、**89** Node RPC 方法、**30** SSE 事件令牌、**0** AWB 红线违规、**0** 双语/品牌问题、**0** 死代码导出）、`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`tools/dev-proxy/proxy.test.mjs` **3/3**、`nsh check` 通过、`nsh test` **42/42**、`./scripts/package-web.sh` 通过（`.nsh/out/Beatrice`，34.2 MB）。
+  - **1440×900 浏览器实机走查**：**0 `pageerror`**、Solo / 9 页签右侧栏 / Team / 11 页签设置零重叠零溢出、中英双语切换无原始键泄露、AWB 隐藏清单 100% 合规。
+
+

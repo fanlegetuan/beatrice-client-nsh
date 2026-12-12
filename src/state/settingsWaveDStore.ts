@@ -133,7 +133,9 @@ export function aggregateOperatorUsage(
   };
 }
 
-const STORAGE_DENSITY_KEY = "beatrice.pref.chatDensity";
+import { scopedStorageKey } from "./persistence";
+
+const STORAGE_DENSITY_SUFFIX = "pref.chatDensity";
 
 export const highlightedSettingsSection = signal<string | null>(null);
 export const chatDensity = signal<ChatLayoutDensity>("comfortable");
@@ -149,19 +151,37 @@ export const selectedTranscriptPath = signal<string>("");
 export const selectedTranscriptContent = signal<string>("");
 export const personalStorageStat = signal<{ path: string; type: string; size: number; mtime: string } | null>(null);
 
-export function loadWaveDPrefsFromStorage(): void {
-  void Storage.getItem(STORAGE_DENSITY_KEY)
+let waveDPrefGeneration = 0;
+
+export function resetWaveDState(): void {
+  waveDPrefGeneration += 1;
+  highlightedSettingsSection.set(null);
+  teamSoloAttached.set(false);
+  memoryRecords.set([]);
+  operatorUsageRecords.set([]);
+  operatorUsageEngineFilter.set("all");
+  employeeRunCounts.set([]);
+  transcriptFiles.set([]);
+  selectedTranscriptPath.set("");
+  selectedTranscriptContent.set("");
+  personalStorageStat.set(null);
+}
+
+export function loadWaveDPrefsFromStorage(explicitOwner?: string): void {
+  const gen = ++waveDPrefGeneration;
+  const key = scopedStorageKey(STORAGE_DENSITY_SUFFIX, explicitOwner) ?? "beatrice.pref.chatDensity";
+  void Storage.getItem(key)
     .then((val) => {
-      if (val === "compact" || val === "comfortable") {
-        chatDensity.set(val);
-      }
+      if (gen !== waveDPrefGeneration) return;
+      chatDensity.set(val === "compact" ? "compact" : "comfortable");
     })
     .catch(() => undefined);
 }
 
 export function setChatDensityPref(density: ChatLayoutDensity): void {
   chatDensity.set(density);
-  void Storage.setItem(STORAGE_DENSITY_KEY, density).catch(() => undefined);
+  const key = scopedStorageKey(STORAGE_DENSITY_SUFFIX) ?? "beatrice.pref.chatDensity";
+  void Storage.setItem(key, density).catch(() => undefined);
 }
 
 export function seedDemoWaveDState(): void {
@@ -222,12 +242,14 @@ export async function loadRealWaveDData(
     fetchPersonalStorageStat(creds, "", refreshToken).catch(() => null),
   ]);
   memoryRecords.set(mem);
-  if (usage.length > 0) operatorUsageRecords.set(usage);
+  operatorUsageRecords.set(usage);
   transcriptFiles.set([...ccTrans, ...cxTrans]);
-  if (stat) personalStorageStat.set(stat);
+  personalStorageStat.set(stat);
   if (spaceId) {
     const counts = await fetchEmployeeRunCounts(creds, spaceId, refreshToken).catch(() => []);
-    if (counts.length > 0) employeeRunCounts.set(counts);
+    employeeRunCounts.set(counts);
+  } else {
+    employeeRunCounts.set([]);
   }
 }
 

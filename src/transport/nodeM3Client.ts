@@ -28,6 +28,34 @@ function assertAwbWorkspaceName(rootUri: string, gateFn: (u: string) => { suppor
 
 // --- Workspace Uploads, Archives & Directory Mutations ---
 
+function joinPosixPath(baseDir: string, relPath: string): string {
+  const normalizedBase = baseDir.replace(/\\/g, "/").replace(/\/+$/, "");
+  const cleanRel = relPath
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((seg) => seg && seg !== "." && seg !== "..")
+    .join("/");
+  if (!cleanRel) return normalizedBase || "/";
+  return normalizedBase ? `${normalizedBase}/${cleanRel}` : `/${cleanRel}`;
+}
+
+function joinAwbRelPath(baseRel: string, childRel: string): string {
+  const a = baseRel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const b = childRel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  return [a, b].filter(Boolean).join("/");
+}
+
+function bytesToBase64Chunk(bytes: Uint8Array): string {
+  let binary = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
+}
+
+const SSH_UPLOAD_CHUNK_BYTES = 1_048_576;
+
 export async function uploadWorkspaceFile(
   creds: AwbSessionCredentials,
   workdir: string,
@@ -40,14 +68,32 @@ export async function uploadWorkspaceFile(
   const relPath = `uploads/${Date.now()}-${cleanName}`;
   const ssh = parseSshProjectWorkingDir(workdir);
   if (ssh) {
-    const decoder = new TextDecoder();
-    const content = decoder.decode(bytes);
-    await nodeRpc(
-      creds,
-      "ssh_fs_write",
-      { host: ssh.host, cwd: ssh.dir, path: relPath, content },
-      refreshToken,
-    );
+    const absPath = joinPosixPath(ssh.dir, relPath);
+    if (bytes.byteLength === 0) {
+      await nodeRpc(
+        creds,
+        "ssh_fs_write_chunk",
+        { host: ssh.host, path: absPath, offset: 0, data_b64: "", last: true },
+        refreshToken,
+      );
+    } else {
+      for (let offset = 0; offset < bytes.byteLength; offset += SSH_UPLOAD_CHUNK_BYTES) {
+        const slice = bytes.subarray(offset, Math.min(bytes.byteLength, offset + SSH_UPLOAD_CHUNK_BYTES));
+        const last = offset + slice.byteLength >= bytes.byteLength;
+        await nodeRpc(
+          creds,
+          "ssh_fs_write_chunk",
+          {
+            host: ssh.host,
+            path: absPath,
+            offset,
+            data_b64: bytesToBase64Chunk(slice),
+            last,
+          },
+          refreshToken,
+        );
+      }
+    }
     return {
       id: `att-${Date.now()}-${cleanName}`,
       name: fileName,
@@ -57,8 +103,9 @@ export async function uploadWorkspaceFile(
     };
   }
 
-  const { workspace } = parseAwbWorkdir(workdir);
-  const qs = new URLSearchParams({ workspace, path: relPath }).toString();
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const effectiveRel = joinAwbRelPath(rel, relPath);
+  const qs = new URLSearchParams({ workspace, path: effectiveRel }).toString();
   const { url, extraHeaders } = buildNodeFetchTarget(creds.nodeUrl, `/fs/upload?${qs}`);
   const bodyCopy = new Uint8Array(bytes.byteLength);
   bodyCopy.set(bytes);
@@ -83,7 +130,7 @@ export async function uploadWorkspaceFile(
   return {
     id: `att-${Date.now()}-${cleanName}`,
     name: fileName,
-    remotePath: relPath,
+    remotePath: effectiveRel,
     size: bytes.byteLength,
     mimeType,
   };
@@ -97,11 +144,16 @@ export async function createWorkspaceDir(
 ): Promise<void> {
   const ssh = parseSshProjectWorkingDir(workdir);
   if (ssh) {
-    await nodeRpc(creds, "ssh_fs_mkdir", { host: ssh.host, cwd: ssh.dir, path: relPath }, refreshToken);
+    await nodeRpc(
+      creds,
+      "ssh_fs_mkdir",
+      { host: ssh.host, path: joinPosixPath(ssh.dir, relPath) },
+      refreshToken,
+    );
     return;
   }
-  const { workspace } = parseAwbWorkdir(workdir);
-  await nodeRpc(creds, "fs_mkdir", { workspace, path: relPath }, refreshToken);
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  await nodeRpc(creds, "fs_mkdir", { workspace, path: joinAwbRelPath(rel, relPath) }, refreshToken);
 }
 
 export async function deleteWorkspacePath(
@@ -112,11 +164,16 @@ export async function deleteWorkspacePath(
 ): Promise<void> {
   const ssh = parseSshProjectWorkingDir(workdir);
   if (ssh) {
-    await nodeRpc(creds, "ssh_fs_delete", { host: ssh.host, cwd: ssh.dir, path: relPath }, refreshToken);
+    await nodeRpc(
+      creds,
+      "ssh_fs_delete",
+      { host: ssh.host, path: joinPosixPath(ssh.dir, relPath) },
+      refreshToken,
+    );
     return;
   }
-  const { workspace } = parseAwbWorkdir(workdir);
-  await nodeRpc(creds, "fs_delete", { workspace, path: relPath }, refreshToken);
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  await nodeRpc(creds, "fs_delete", { workspace, path: joinAwbRelPath(rel, relPath) }, refreshToken);
 }
 
 export async function extractWorkspaceArchive(
@@ -584,7 +641,7 @@ export async function renameWorkspacePath(
   );
 }
 
-/** Downloads a file from an `awb://` workspace via `GET /fs/download?workspace=...&path=...`. */
+/** Downloads a file from an `awb://` workspace (`GET /fs/download`) or `ssh://` workspace (`ssh_fs_read_chunk`). */
 export async function downloadWorkspaceFile(
   creds: AwbSessionCredentials,
   workdir: string,
@@ -593,7 +650,40 @@ export async function downloadWorkspaceFile(
 ): Promise<{ filename: string; bytes: Uint8Array; contentType: string; content: string; size: number }> {
   const ssh = parseSshProjectWorkingDir(workdir);
   if (ssh) {
-    throw new Error("SSH 远端文件下载请通过文件预览或终端传输");
+    const absPath = joinPosixPath(ssh.dir, relPath);
+    const chunks: Uint8Array[] = [];
+    let offset = 0;
+    const maxBytes = 16 * 1024 * 1024;
+    while (offset < maxBytes) {
+      const chunkRes = await nodeRpc<{ data_b64?: string; eof?: boolean; size?: number }>(
+        creds,
+        "ssh_fs_read_chunk",
+        { host: ssh.host, path: absPath, offset, length: SSH_UPLOAD_CHUNK_BYTES },
+        refreshToken,
+      );
+      if (!chunkRes?.data_b64) break;
+      const bin = atob(chunkRes.data_b64);
+      const part = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) part[i] = bin.charCodeAt(i);
+      if (part.length === 0) break;
+      chunks.push(part);
+      offset += part.length;
+      if (chunkRes.eof) break;
+    }
+    const bytes = new Uint8Array(offset);
+    let pos = 0;
+    for (const part of chunks) {
+      bytes.set(part, pos);
+      pos += part.length;
+    }
+    const parts = absPath.split("/");
+    return {
+      filename: parts[parts.length - 1] || "download.bin",
+      bytes,
+      contentType: "application/octet-stream",
+      content: new TextDecoder().decode(bytes),
+      size: bytes.byteLength,
+    };
   }
   const { workspace, rel } = parseAwbWorkdir(workdir);
   const fullRel = [rel, relPath.replace(/^\/+/, "")].filter(Boolean).join("/");

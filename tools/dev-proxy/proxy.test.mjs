@@ -243,3 +243,59 @@ test('dev-proxy serves staticDir assets with MIME types and blocks traversal whi
     await Promise.all([closeServer(proxy), closeServer(mockCp)]);
   }
 });
+
+test('dev-proxy supports HTTP Range 206, 416, HEAD, and returns 400 on malformed URI encoding', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'beatrice-range-'));
+  fs.writeFileSync(path.join(tmpDir, 'sample.txt'), '0123456789abcdef', 'utf8');
+
+  const proxy = createDevProxyServer({ staticDir: tmpDir });
+  const proxyPort = await listen(proxy);
+
+  try {
+    // 1. Explicit byte range 206 Partial Content
+    const rangeRes = await fetch(`http://127.0.0.1:${proxyPort}/sample.txt`, {
+      headers: { Range: 'bytes=4-9' },
+    });
+    assert.equal(rangeRes.status, 206);
+    assert.equal(rangeRes.headers.get('accept-ranges'), 'bytes');
+    assert.equal(rangeRes.headers.get('content-range'), 'bytes 4-9/16');
+    assert.equal(rangeRes.headers.get('content-length'), '6');
+    assert.equal(await rangeRes.text(), '456789');
+
+    // 2. Suffix byte range 206 Partial Content
+    const suffixRes = await fetch(`http://127.0.0.1:${proxyPort}/sample.txt`, {
+      headers: { Range: 'bytes=-4' },
+    });
+    assert.equal(suffixRes.status, 206);
+    assert.equal(suffixRes.headers.get('content-range'), 'bytes 12-15/16');
+    assert.equal(await suffixRes.text(), 'cdef');
+
+    // 3. Out-of-bounds and empty range return 416
+    const oobRes = await fetch(`http://127.0.0.1:${proxyPort}/sample.txt`, {
+      headers: { Range: 'bytes=999-1000' },
+    });
+    assert.equal(oobRes.status, 416);
+    assert.equal(oobRes.headers.get('content-range'), 'bytes */16');
+
+    const emptyRangeRes = await fetch(`http://127.0.0.1:${proxyPort}/sample.txt`, {
+      headers: { Range: 'bytes=-' },
+    });
+    assert.equal(emptyRangeRes.status, 416);
+
+    // 4. HEAD returns headers with empty body
+    const headRes = await fetch(`http://127.0.0.1:${proxyPort}/sample.txt`, {
+      method: 'HEAD',
+    });
+    assert.equal(headRes.status, 200);
+    assert.equal(headRes.headers.get('content-length'), '16');
+    assert.equal(headRes.headers.get('accept-ranges'), 'bytes');
+    assert.equal(await headRes.text(), '');
+
+    // 5. Malformed percent-encoding returns 400 Bad Request without crashing server
+    const badUriRes = await fetch(`http://127.0.0.1:${proxyPort}/%E0%A4%A`);
+    assert.equal(badUriRes.status, 400);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await closeServer(proxy);
+  }
+});

@@ -34,6 +34,7 @@ interface SessionExtendedMeta {
   pinned?: boolean;
   archived?: boolean;
   worktreeBranch?: string | null;
+  worktreePath?: string | null;
   effort?: string;
   fastMode?: boolean;
   goal?: SoloSessionItem["goal"];
@@ -55,6 +56,24 @@ const ACCT_META_PREF_PREFIX = "acct.meta.";
 const ACCT_MSG_META_PREF_PREFIX = "acct.msgmeta.";
 const ACCT_STORAGE_PREFIX = "beatrice.acct.v1.";
 
+let activePersistenceOwnerValue: string | null = null;
+
+/** Sets the current Real-mode account persistence namespace (`null` in Demo / signed-out mode). */
+export function setActivePersistenceOwner(owner: string | null): void {
+  activePersistenceOwnerValue = owner && owner !== "anonymous" ? owner : null;
+}
+
+export function getActivePersistenceOwner(): string | null {
+  return activePersistenceOwnerValue;
+}
+
+/** Returns an account-isolated Storage key in Real mode, or `null` in Demo/signed-out mode. */
+export function scopedStorageKey(suffix: string, explicitOwner?: string | null): string | null {
+  const owner = explicitOwner !== undefined ? explicitOwner : activePersistenceOwnerValue;
+  if (!owner || owner === "anonymous") return null;
+  return `${ACCT_STORAGE_PREFIX}${owner}.${suffix}`;
+}
+
 /** Stable per-account namespace isolating Control Plane URL + operator identity. */
 export function accountNamespace(
   creds: Pick<AwbSessionCredentials, "controlPlaneUrl" | "username"> | { controlPlaneUrl: string; username?: string; userId?: string } | null,
@@ -63,6 +82,31 @@ export function accountNamespace(
   const base = creds.controlPlaneUrl.trim().replace(/\/+$/, "").toLowerCase();
   const op = (creds.username || ("userId" in creds ? creds.userId : "") || "operator").trim().toLowerCase();
   return `${base}::${op}`;
+}
+
+/** Persists account-scoped SSH Solo workspaces so cold restart retains SSH projects & sessions. */
+export function persistSshWorkspaces(owner: string, wsList: readonly SoloWorkspaceItem[]): void {
+  const key = scopedStorageKey("sshWorkspaces", owner);
+  if (!key) return;
+  const sshOnly = wsList.filter((w) => w.kind === "ssh");
+  void Storage.setItem(key, JSON.stringify(sshOnly)).catch(() => undefined);
+}
+
+/** Hydrates account-scoped SSH Solo workspaces before session restoration. */
+export async function hydrateSshWorkspaces(owner: string): Promise<SoloWorkspaceItem[]> {
+  const key = scopedStorageKey("sshWorkspaces", owner);
+  if (!key) return [];
+  try {
+    const raw = await Storage.getItem(key);
+    const parsed = parseJsonSafe<SoloWorkspaceItem[]>(raw, []);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (w): w is SoloWorkspaceItem =>
+        Boolean(w) && typeof w.id === "string" && typeof w.rootUri === "string" && w.rootUri.startsWith("ssh://"),
+    );
+  } catch {
+    return [];
+  }
 }
 
 function parseJsonSafe<T>(raw: string | null | undefined, fallback: T): T {
@@ -120,6 +164,7 @@ export function persistRealAccountState(
         pinned: s.pinned,
         archived: s.archived,
         worktreeBranch: s.worktreeBranch,
+        worktreePath: s.worktreePath,
         effort: s.effort,
         fastMode: s.fastMode,
         goal: s.goal,
@@ -240,6 +285,7 @@ export async function hydrateRealAccountState(
             serverSessionId: ext.serverSessionId,
             resumeId: ext.resumeId,
             worktreeBranch: ext.worktreeBranch,
+            worktreePath: ext.worktreePath,
             effort: ext.effort,
             fastMode: ext.fastMode,
             goal: ext.goal,

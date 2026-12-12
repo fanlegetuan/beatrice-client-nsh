@@ -1830,6 +1830,34 @@ export async function reorderSpacePins(
   );
 }
 
+export interface SpaceShareLinkItem {
+  id: string;
+  code: string;
+  role: string;
+  url?: string;
+  use_count?: number;
+  created_at?: string;
+  expires_at?: string | null;
+}
+
+export async function fetchSpaceShareLinks(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<SpaceShareLinkItem[]> {
+  const res = await teamRequest<SpaceShareLinkItem[] | { share_links?: SpaceShareLinkItem[]; items?: SpaceShareLinkItem[] }>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/share-links`,
+    undefined,
+    refreshToken,
+  );
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.share_links)) return res.share_links;
+  if (Array.isArray(res?.items)) return res.items;
+  return [];
+}
+
 export async function revokeSpaceShareLink(
   creds: AwbSessionCredentials,
   spaceId: string,

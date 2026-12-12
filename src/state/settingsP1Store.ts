@@ -2,12 +2,13 @@ import { Storage, signal } from "nsh";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import { runModelOneshot } from "../transport/nodeM3Client";
 import { patchTeamMeSettings } from "../transport/teamP1Client";
+import { scopedStorageKey } from "./persistence";
 import type { AgentEngine, AwbSessionCredentials, ConnectionMode } from "../transport/types";
 
-const CUSTOM_MCP_STORAGE_KEY = "beatrice.customMcpServers.v1";
-const BUILTIN_TOOLS_STORAGE_KEY = "beatrice.builtinTools.v1";
-const SHORTCUT_OVERRIDES_STORAGE_KEY = "beatrice.appShortcuts.v1";
-const HELP_THREAD_STORAGE_KEY = "xdt-help-thread-v1";
+const CUSTOM_MCP_SUFFIX = "customMcpServers.v1";
+const BUILTIN_TOOLS_SUFFIX = "builtinTools.v1";
+const SHORTCUT_OVERRIDES_SUFFIX = "appShortcuts.v1";
+const HELP_THREAD_SUFFIX = "helpThread.v1";
 
 // ---------------------------------------------------------------------------
 // 14.1 Personal Custom MCP Servers (local per account + Claude/Codex wire builders)
@@ -102,7 +103,9 @@ export function buildCodexCustomMcpConfigOverrides(
 export const customMcpServers = signal<CustomMcpServerConfig[]>([]);
 
 function persistCustomMcp(): void {
-  void Storage.setItem(CUSTOM_MCP_STORAGE_KEY, JSON.stringify(customMcpServers())).catch(
+  const key = scopedStorageKey(CUSTOM_MCP_SUFFIX);
+  if (!key) return;
+  void Storage.setItem(key, JSON.stringify(customMcpServers())).catch(
     () => undefined,
   );
 }
@@ -161,7 +164,7 @@ export interface BuiltinToolsState {
   soloTeamTools: boolean; // backed by PATCH /team/v1/me { solo_team_tools }
 }
 
-export const builtinToolsState = signal<BuiltinToolsState>({
+const DEFAULT_BUILTIN_TOOLS_STATE: BuiltinToolsState = {
   browser: true,
   browserBackend: "rsb-webview",
   ssh: true,
@@ -169,10 +172,14 @@ export const builtinToolsState = signal<BuiltinToolsState>({
   collab: true,
   computer: false,
   soloTeamTools: true,
-});
+};
+
+export const builtinToolsState = signal<BuiltinToolsState>({ ...DEFAULT_BUILTIN_TOOLS_STATE });
 
 function persistBuiltinTools(): void {
-  void Storage.setItem(BUILTIN_TOOLS_STORAGE_KEY, JSON.stringify(builtinToolsState())).catch(
+  const key = scopedStorageKey(BUILTIN_TOOLS_SUFFIX);
+  if (!key) return;
+  void Storage.setItem(key, JSON.stringify(builtinToolsState())).catch(
     () => undefined,
   );
 }
@@ -226,7 +233,10 @@ export async function askHelpAssistantAction(
     }
     const next = [...helpThreadMessages(), { id: `ha-${Date.now() + 1}`, role: "assistant" as const, content: answer }];
     helpThreadMessages.set(next);
-    void Storage.setItem(HELP_THREAD_STORAGE_KEY, JSON.stringify(next.slice(-30))).catch(() => undefined);
+    const helpKey = scopedStorageKey(HELP_THREAD_SUFFIX);
+    if (helpKey) {
+      void Storage.setItem(helpKey, JSON.stringify(next.slice(-30))).catch(() => undefined);
+    }
   } finally {
     helpAssistantBusy.set(false);
   }
@@ -337,8 +347,10 @@ export function findShortcutConflict(
 export const shortcutOverrides = signal<Record<string, string | null>>({});
 
 function persistShortcutOverrides(): void {
+  const key = scopedStorageKey(SHORTCUT_OVERRIDES_SUFFIX);
+  if (!key) return;
   void Storage.setItem(
-    SHORTCUT_OVERRIDES_STORAGE_KEY,
+    key,
     JSON.stringify({ version: 1, overrides: shortcutOverrides() }),
   ).catch(() => undefined);
 }
@@ -395,28 +407,60 @@ export function resetAllShortcutOverrides(): void {
   persistShortcutOverrides();
 }
 
-// Startup hydration for Settings P1 stores
-void Promise.all([
-  Storage.getItem(CUSTOM_MCP_STORAGE_KEY).then((raw) => {
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) customMcpServers.set(parsed);
-  }),
-  Storage.getItem(BUILTIN_TOOLS_STORAGE_KEY).then((raw) => {
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") builtinToolsState.set({ ...builtinToolsState(), ...parsed });
-  }),
-  Storage.getItem(SHORTCUT_OVERRIDES_STORAGE_KEY).then((raw) => {
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as { overrides?: Record<string, string | null> };
-    if (parsed?.overrides && typeof parsed.overrides === "object") {
-      shortcutOverrides.set(parsed.overrides);
-    }
-  }),
-  Storage.getItem(HELP_THREAD_STORAGE_KEY).then((raw) => {
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) helpThreadMessages.set(parsed);
-  }),
-]).catch(() => undefined);
+export function resetSettingsP1State(): void {
+  customMcpServers.set([]);
+  builtinToolsState.set({ ...DEFAULT_BUILTIN_TOOLS_STATE });
+  shortcutOverrides.set({});
+  helpThreadMessages.set([]);
+  helpAssistantBusy.set(false);
+}
+
+export async function hydrateSettingsP1ForAccount(owner: string): Promise<void> {
+  resetSettingsP1State();
+  const mcpKey = scopedStorageKey(CUSTOM_MCP_SUFFIX, owner);
+  const toolsKey = scopedStorageKey(BUILTIN_TOOLS_SUFFIX, owner);
+  const shortcutsKey = scopedStorageKey(SHORTCUT_OVERRIDES_SUFFIX, owner);
+  const helpKey = scopedStorageKey(HELP_THREAD_SUFFIX, owner);
+  await Promise.all([
+    mcpKey
+      ? Storage.getItem(mcpKey)
+          .then((raw) => {
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) customMcpServers.set(parsed);
+          })
+          .catch(() => undefined)
+      : Promise.resolve(),
+    toolsKey
+      ? Storage.getItem(toolsKey)
+          .then((raw) => {
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") {
+              builtinToolsState.set({ ...DEFAULT_BUILTIN_TOOLS_STATE, ...parsed });
+            }
+          })
+          .catch(() => undefined)
+      : Promise.resolve(),
+    shortcutsKey
+      ? Storage.getItem(shortcutsKey)
+          .then((raw) => {
+            if (!raw) return;
+            const parsed = JSON.parse(raw) as { overrides?: Record<string, string | null> };
+            if (parsed?.overrides && typeof parsed.overrides === "object") {
+              shortcutOverrides.set(parsed.overrides);
+            }
+          })
+          .catch(() => undefined)
+      : Promise.resolve(),
+    helpKey
+      ? Storage.getItem(helpKey)
+          .then((raw) => {
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) helpThreadMessages.set(parsed);
+          })
+          .catch(() => undefined)
+      : Promise.resolve(),
+  ]);
+}

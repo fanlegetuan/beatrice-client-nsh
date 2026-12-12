@@ -83,10 +83,12 @@ export function IssuesBoardView() {
   }
 
   async function handleBatchPatch(fields: { status?: string; priority?: "urgent" | "high" | "medium" | "low" }): Promise<void> {
+    const sp = activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+    if (!sp) return;
     const count = await batchUpdateSelectedIssuesAction({
       mode: connectionMode(),
       creds: credentials(),
-      spaceId: activeSpaceId() || "space-eng",
+      spaceId: sp,
       fields,
       refreshToken: refreshCurrentCredentials,
       updateDetailMap: (ids, patch) => {
@@ -109,8 +111,9 @@ export function IssuesBoardView() {
   }
 
   async function handleBatchDelete(): Promise<void> {
+    const sp = activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
     const count = selectedIssueIds().length;
-    if (!count) return;
+    if (!sp || !count) return;
     const ok = await requestConfirm({
       testID: "confirm-dialog",
       title: tr("team.batchDeleteTitle"),
@@ -121,7 +124,7 @@ export function IssuesBoardView() {
     await batchDeleteSelectedIssuesAction({
       mode: connectionMode(),
       creds: credentials(),
-      spaceId: activeSpaceId() || "space-eng",
+      spaceId: sp,
       refreshToken: refreshCurrentCredentials,
       onDeleted: (ids) => {
         const set = new Set(ids);

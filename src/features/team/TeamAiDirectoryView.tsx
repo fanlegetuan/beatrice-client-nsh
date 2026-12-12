@@ -669,11 +669,13 @@ export function TeamAiDirectoryView(props: {
                   <Button
                     testID={`team-squad-copy-${sq().id}`}
                     onPress={() => {
+                      const sp = activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+                      if (!sp) return;
                       void copySquadAction({
                         mode: connectionMode(),
                         creds: credentials(),
                         squadId: sq().id,
-                        targetSpaceId: activeSpaceId() || "space-eng",
+                        targetSpaceId: sp,
                         refreshToken: refreshCurrentCredentials,
                       });
                     }}

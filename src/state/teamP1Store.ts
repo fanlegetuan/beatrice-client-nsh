@@ -63,9 +63,10 @@ import {
   type SpaceUsageOverviewPayload,
   type TeamProjectResource,
 } from "../transport/teamP1Client";
+import { scopedStorageKey } from "./persistence";
 import type { AwbSessionCredentials, ConnectionMode, WorkspaceFsEntry } from "../transport/types";
 
-const TEAM_DEVICE_PREFS_KEY = "beatrice.team.devicePrefs.v1";
+const TEAM_DEVICE_PREFS_SUFFIX = "team.devicePrefs.v1";
 
 export interface TeamDevicePreferences {
   runningReply: "steer" | "after_run";
@@ -73,6 +74,21 @@ export interface TeamDevicePreferences {
   issueOpenMode: "page" | "peek";
   teamQuotaAutoRetry: boolean;
 }
+
+const DEFAULT_TEAM_DEVICE_PREFS: TeamDevicePreferences = {
+  runningReply: "steer",
+  imageLayout: "thumbnails",
+  issueOpenMode: "page",
+  teamQuotaAutoRetry: true,
+};
+
+const EMPTY_USAGE_OVERVIEW: SpaceUsageOverviewPayload = {
+  daily: [],
+  by_employee: [],
+  failures_daily: [],
+  failures_by_employee: [],
+  failed_runs: { runs: [], hidden: [] },
+};
 
 // Item 10 Signals
 export const issueTimelineByIssue = signal<Record<string, IssueTimelineEntry[]>>({});
@@ -86,51 +102,12 @@ export const issueDuplicatesByIssue = signal<
     }
   >
 >({});
-export const savedIssueViews = signal<SavedIssueViewRecord[]>([
-  {
-    id: "sv-demo-1",
-    space_id: "space-eng",
-    name: "高优进行中",
-    shared: true,
-    config: { scope: "issues", mode: "board", filters: { priority: ["urgent", "high"] } },
-    position: 0,
-    revision: 1,
-  },
-]);
+export const savedIssueViews = signal<SavedIssueViewRecord[]>([]);
 export const ganttZoomLevel = signal<"day" | "week" | "month">("week");
 
 // Item 11 Signals
-export const projectResourcesByProject = signal<Record<string, TeamProjectResource[]>>({
-  "proj-1": [
-    {
-      id: "res-demo-shared",
-      project_id: "proj-1",
-      position: 0,
-      kind: "awb",
-      ref: { source: "shared" },
-      label: "共享设计文档库 (Shared Cloud)",
-    },
-    {
-      id: "res-demo-git",
-      project_id: "proj-1",
-      position: 1,
-      kind: "awb",
-      ref: { source: "git", git_url: "https://gitlab.internal/eng/beatrice-client-nsh.git", ref: "master" },
-      label: "beatrice-client-nsh (Git)",
-    },
-  ],
-});
-export const projectFilesByResource = signal<Record<string, ProjectCloudFileEntry[]>>({
-  "res-demo-shared": [
-    { path: "specs", name: "specs", kind: "dir" },
-    { path: "specs/parity-matrix.md", name: "parity-matrix.md", kind: "file", size_bytes: 4120, updated_at: "10m ago" },
-    { path: "release-checklist.md", name: "release-checklist.md", kind: "file", size_bytes: 1840, updated_at: "1h ago" },
-  ],
-  "res-demo-git": [
-    { path: "src", name: "src", kind: "dir" },
-    { path: "README.md", name: "README.md", kind: "file", size_bytes: 2940, updated_at: "2h ago" },
-  ],
-});
+export const projectResourcesByProject = signal<Record<string, TeamProjectResource[]>>({});
+export const projectFilesByResource = signal<Record<string, ProjectCloudFileEntry[]>>({});
 export const projectFileHistory = signal<ProjectFileVersionItem[]>([]);
 export const projectDeletedFiles = signal<ProjectFileVersionItem[]>([]);
 
@@ -142,27 +119,10 @@ export const spaceWakeupConfig = signal<SpaceWakeupChildDoneConfig>({
 });
 export const spaceWakeupInstruction = signal("");
 export const spaceWakeupEnabled = signal(true);
-export const spaceCustomProperties = signal<SpaceCustomProperty[]>([
-  { id: "prop-demo-1", name: "Release Wave", type: "select", description: "Target delivery wave", config: { options: [{ name: "P1-Wave 4" }] } },
-]);
-export const spaceNotificationPrefs = signal<Record<string, "all" | "muted" | "key_updates">>({
-  others_issues: "key_updates",
-  assignments: "all",
-  status_changes: "muted",
-  comments: "all",
-  mentions: "all",
-  agent_activity: "all",
-  chat_replies: "all",
-});
-export const spaceVcsConnections = signal<SpaceVcsConnection[]>([
-  { id: "vcs-demo-1", instance_url: "https://gitlab.internal", repo_namespace: "eng" },
-]);
-export const teamDevicePrefs = signal<TeamDevicePreferences>({
-  runningReply: "steer",
-  imageLayout: "thumbnails",
-  issueOpenMode: "page",
-  teamQuotaAutoRetry: true,
-});
+export const spaceCustomProperties = signal<SpaceCustomProperty[]>([]);
+export const spaceNotificationPrefs = signal<Record<string, "all" | "muted" | "key_updates">>({});
+export const spaceVcsConnections = signal<SpaceVcsConnection[]>([]);
+export const teamDevicePrefs = signal<TeamDevicePreferences>({ ...DEFAULT_TEAM_DEVICE_PREFS });
 export const shareLinkPreviewResult = signal<{
   code: string;
   space_name: string;
@@ -177,56 +137,153 @@ export const employeeWorkspaceFiles = signal<WorkspaceFsEntry[]>([]);
 export const employeeWorkspacePreview = signal<{ path: string; content: string } | null>(null);
 export const employeeBoundSkillsById = signal<Record<string, EmployeeBoundSkill[]>>({});
 export const employeeLocalSkillsById = signal<Record<string, EmployeeLocalSkill[]>>({});
-export const spaceUsageOverview = signal<SpaceUsageOverviewPayload>({
-  daily: [
-    { date: "2026-12-09", run_count: 14, input_tokens: 82000, output_tokens: 18400, cost_usd: 1.42 },
-    { date: "2026-12-10", run_count: 19, input_tokens: 112000, output_tokens: 26800, cost_usd: 2.11 },
-    { date: "2026-12-11", run_count: 23, input_tokens: 139000, output_tokens: 31200, cost_usd: 2.68 },
-  ],
-  by_employee: [
-    { employee_id: "emp-1", name: "Architect AI", run_count: 34, input_tokens: 210000, output_tokens: 48200 },
-    { employee_id: "emp-2", name: "QA Reviewer AI", run_count: 22, input_tokens: 123000, output_tokens: 28200 },
-  ],
-  failures_daily: [
-    { date: "2026-12-10", status: "failed", failure_reason: "quota_exceeded", run_count: 2 },
-    { date: "2026-12-11", status: "failed", failure_reason: "tool_timeout", run_count: 1 },
-  ],
-  failures_by_employee: [
-    { employee_id: "emp-1", name: "Architect AI", status: "failed", failure_reason: "quota_exceeded", run_count: 2 },
-    { employee_id: "emp-2", name: "QA Reviewer AI", status: "failed", failure_reason: "tool_timeout", run_count: 1 },
-  ],
-  failed_runs: {
-    runs: [
-      {
-        id: "frun-1",
-        employee_id: "emp-1",
-        status: "failed",
-        reason: "quota_exceeded",
-        issue_identifier: "ENG-101",
-        issue_title: "Migrate Solo P1 interactive components",
-        created_at: "2026-12-11T08:15:00Z",
-      },
-      {
-        id: "frun-2",
-        employee_id: "emp-2",
-        status: "failed",
-        reason: "tool_timeout",
-        issue_identifier: "ENG-104",
-        issue_title: "Verify Team Control Plane wire contracts",
-        created_at: "2026-12-11T10:42:00Z",
-      },
-    ],
-    hidden: [],
-  },
-});
+export const spaceUsageOverview = signal<SpaceUsageOverviewPayload>({ ...EMPTY_USAGE_OVERVIEW });
 
-void Storage.getItem(TEAM_DEVICE_PREFS_KEY)
-  .then((raw) => {
+export function resetTeamP1State(): void {
+  issueTimelineByIssue.set({});
+  issueDeliverablesByIssue.set({});
+  issueDuplicatesByIssue.set({});
+  savedIssueViews.set([]);
+  ganttZoomLevel.set("week");
+  projectResourcesByProject.set({});
+  projectFilesByResource.set({});
+  projectFileHistory.set([]);
+  projectDeletedFiles.set([]);
+  spaceWakeupConfig.set({
+    builtin_instruction: "Notify parent issue owner when all sub-issues finish.",
+    customized: 0,
+    instruction_max_bytes: 2000,
+  });
+  spaceWakeupInstruction.set("");
+  spaceWakeupEnabled.set(true);
+  spaceCustomProperties.set([]);
+  spaceNotificationPrefs.set({});
+  spaceVcsConnections.set([]);
+  teamDevicePrefs.set({ ...DEFAULT_TEAM_DEVICE_PREFS });
+  shareLinkPreviewResult.set(null);
+  employeeWorkspaceAccessById.set({});
+  employeeWorkspaceFiles.set([]);
+  employeeWorkspacePreview.set(null);
+  employeeBoundSkillsById.set({});
+  employeeLocalSkillsById.set({});
+  spaceUsageOverview.set({ ...EMPTY_USAGE_OVERVIEW });
+}
+
+export async function hydrateTeamDevicePrefsForAccount(owner: string): Promise<void> {
+  const key = scopedStorageKey(TEAM_DEVICE_PREFS_SUFFIX, owner);
+  if (!key) return;
+  try {
+    const raw = await Storage.getItem(key);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<TeamDevicePreferences>;
-    teamDevicePrefs.set({ ...teamDevicePrefs(), ...parsed });
-  })
-  .catch(() => undefined);
+    teamDevicePrefs.set({ ...DEFAULT_TEAM_DEVICE_PREFS, ...parsed });
+  } catch {
+    // Ignore parse error
+  }
+}
+
+export function seedDemoTeamP1State(): void {
+  resetTeamP1State();
+  savedIssueViews.set([
+    {
+      id: "sv-demo-1",
+      space_id: "space-eng",
+      name: "高优进行中",
+      shared: true,
+      config: { scope: "issues", mode: "board", filters: { priority: ["urgent", "high"] } },
+      position: 0,
+      revision: 1,
+    },
+  ]);
+  projectResourcesByProject.set({
+    "proj-nsh": [
+      {
+        id: "res-demo-shared",
+        project_id: "proj-nsh",
+        position: 0,
+        kind: "awb",
+        ref: { source: "shared" },
+        label: "共享设计文档库 (Shared Cloud)",
+      },
+      {
+        id: "res-demo-git",
+        project_id: "proj-nsh",
+        position: 1,
+        kind: "awb",
+        ref: { source: "git", git_url: "https://gitlab.internal/eng/beatrice-client-nsh.git", ref: "master" },
+        label: "beatrice-client-nsh (Git)",
+      },
+    ],
+  });
+  projectFilesByResource.set({
+    "res-demo-shared": [
+      { path: "specs", name: "specs", kind: "dir" },
+      { path: "specs/parity-matrix.md", name: "parity-matrix.md", kind: "file", size_bytes: 4120, updated_at: "10m ago" },
+      { path: "release-checklist.md", name: "release-checklist.md", kind: "file", size_bytes: 1840, updated_at: "1h ago" },
+    ],
+    "res-demo-git": [
+      { path: "src", name: "src", kind: "dir" },
+      { path: "README.md", name: "README.md", kind: "file", size_bytes: 2940, updated_at: "2h ago" },
+    ],
+  });
+  spaceCustomProperties.set([
+    { id: "prop-demo-1", name: "Release Wave", type: "select", description: "Target delivery wave", config: { options: [{ name: "P1-Wave 4" }] } },
+  ]);
+  spaceNotificationPrefs.set({
+    others_issues: "key_updates",
+    assignments: "all",
+    status_changes: "muted",
+    comments: "all",
+    mentions: "all",
+    agent_activity: "all",
+    chat_replies: "all",
+  });
+  spaceVcsConnections.set([
+    { id: "vcs-demo-1", instance_url: "https://gitlab.internal", repo_namespace: "eng" },
+  ]);
+  spaceUsageOverview.set({
+    daily: [
+      { date: "2026-12-09", run_count: 14, input_tokens: 82000, output_tokens: 18400, cost_usd: 1.42 },
+      { date: "2026-12-10", run_count: 19, input_tokens: 112000, output_tokens: 26800, cost_usd: 2.11 },
+      { date: "2026-12-11", run_count: 23, input_tokens: 139000, output_tokens: 31200, cost_usd: 2.68 },
+    ],
+    by_employee: [
+      { employee_id: "emp-amadeus", name: "Amadeus", run_count: 34, input_tokens: 210000, output_tokens: 48200 },
+      { employee_id: "emp-codex", name: "Codex Ops", run_count: 22, input_tokens: 123000, output_tokens: 28200 },
+    ],
+    failures_daily: [
+      { date: "2026-12-10", status: "failed", failure_reason: "quota_exceeded", run_count: 2 },
+      { date: "2026-12-11", status: "failed", failure_reason: "tool_timeout", run_count: 1 },
+    ],
+    failures_by_employee: [
+      { employee_id: "emp-amadeus", name: "Amadeus", status: "failed", failure_reason: "quota_exceeded", run_count: 2 },
+      { employee_id: "emp-codex", name: "Codex Ops", status: "failed", failure_reason: "tool_timeout", run_count: 1 },
+    ],
+    failed_runs: {
+      runs: [
+        {
+          id: "frun-1",
+          employee_id: "emp-amadeus",
+          status: "failed",
+          reason: "quota_exceeded",
+          issue_identifier: "BEA-101",
+          issue_title: "Migrate Solo P1 interactive components",
+          created_at: "2026-12-11T08:15:00Z",
+        },
+        {
+          id: "frun-2",
+          employee_id: "emp-codex",
+          status: "failed",
+          reason: "tool_timeout",
+          issue_identifier: "BEA-102",
+          issue_title: "Verify Team Control Plane wire contracts",
+          created_at: "2026-12-11T10:42:00Z",
+        },
+      ],
+      hidden: [],
+    },
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Actions — Item 10
@@ -629,6 +686,10 @@ export async function loadSpaceSettingsP1Action(
     fetchSpaceVcsConnections(creds, spaceId, refreshToken).catch(() => []),
   ]);
   spaceWakeupConfig.set(wakeup);
+  const wRec = wakeup as unknown as Record<string, unknown>;
+  if (typeof wRec.enabled === "boolean") spaceWakeupEnabled.set(wRec.enabled);
+  if (typeof wRec.custom_instruction === "string") spaceWakeupInstruction.set(wRec.custom_instruction);
+  else if (wRec.custom_instruction === null) spaceWakeupInstruction.set("");
   spaceCustomProperties.set(props);
   spaceNotificationPrefs.set({ ...spaceNotificationPrefs(), ...notif });
   spaceVcsConnections.set(vcs);
@@ -722,7 +783,10 @@ export async function saveTeamDevicePrefsAction(
 ): Promise<void> {
   const next = { ...teamDevicePrefs(), ...patch };
   teamDevicePrefs.set(next);
-  void Storage.setItem(TEAM_DEVICE_PREFS_KEY, JSON.stringify(next)).catch(() => undefined);
+  const key = scopedStorageKey(TEAM_DEVICE_PREFS_SUFFIX);
+  if (key) {
+    void Storage.setItem(key, JSON.stringify(next)).catch(() => undefined);
+  }
   if (mode === "real" && creds && patch.teamQuotaAutoRetry !== undefined) {
     await patchTeamMeSettings(creds, { team_quota_auto_retry: patch.teamQuotaAutoRetry }, refreshToken);
   }

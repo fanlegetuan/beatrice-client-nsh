@@ -109,7 +109,64 @@ export function restartWorkspaceTerminalTab(workspaceKey: string, tabId: string)
   }));
 }
 
+export interface RemoteTermHandle {
+  write(data: string): Promise<void>;
+  resize(cols: number, rows: number): Promise<void>;
+  close(): Promise<void>;
+}
+
+const remoteTermsByTab = new Map<string, { sessionKey: string; handle: RemoteTermHandle }>();
+const tabBufferByTab = new Map<string, string>();
+
+export function getTabRemotePty(tabId: string): { sessionKey: string; handle: RemoteTermHandle } | undefined {
+  return remoteTermsByTab.get(tabId);
+}
+
+export function setTabRemotePty(tabId: string, sessionKey: string, handle: RemoteTermHandle): void {
+  const prev = remoteTermsByTab.get(tabId);
+  if (prev && prev.handle !== handle) {
+    void prev.handle.close().catch(() => undefined);
+  }
+  remoteTermsByTab.set(tabId, { sessionKey, handle });
+}
+
+export function deleteTabRemotePty(tabId: string): void {
+  remoteTermsByTab.delete(tabId);
+}
+
+export function getTabPtyBuffer(tabId: string): string | undefined {
+  return tabBufferByTab.get(tabId);
+}
+
+export function setTabPtyBuffer(tabId: string, content: string): void {
+  tabBufferByTab.set(tabId, content);
+}
+
+export function appendTabPtyBuffer(tabId: string, chunk: string): void {
+  const prev = tabBufferByTab.get(tabId) ?? "";
+  const next = prev.length + chunk.length > 32_768 ? (prev + chunk).slice(-32_768) : prev + chunk;
+  tabBufferByTab.set(tabId, next);
+}
+
+export function closeTabPty(tabId: string): void {
+  const existing = remoteTermsByTab.get(tabId);
+  if (existing) {
+    remoteTermsByTab.delete(tabId);
+    void existing.handle.close().catch(() => undefined);
+  }
+  tabBufferByTab.delete(tabId);
+}
+
+export function closeAllTerminalPtys(): void {
+  for (const entry of remoteTermsByTab.values()) {
+    void entry.handle.close().catch(() => undefined);
+  }
+  remoteTermsByTab.clear();
+  tabBufferByTab.clear();
+}
+
 export function closeWorkspaceTerminalTab(workspaceKey: string, tabId: string): void {
+  closeTabPty(tabId);
   const list = terminalTabsByWorkspace()[workspaceKey] ?? [];
   const next = list.filter((t) => t.id !== tabId);
   terminalTabsByWorkspace.set({
@@ -126,6 +183,7 @@ export function closeWorkspaceTerminalTab(workspaceKey: string, tabId: string): 
 }
 
 export function clearAllWorkspaceTerminals(): void {
+  closeAllTerminalPtys();
   terminalTabsByWorkspace.set({});
   activeTerminalTabByWorkspace.set({});
 }

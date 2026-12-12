@@ -26,7 +26,7 @@ import {
 } from "../../state/p2NodeStore";
 import { activeTheme } from "../../theme/themeStore";
 import { DEMO_FILE_CONTENTS } from "../../transport/mockScenario";
-import { writeWorkspaceFile } from "../../transport/nodeClient";
+import { listWorkspaceDir, writeWorkspaceFile } from "../../transport/nodeClient";
 import {
   createWorkspaceDir,
   deleteWorkspacePath,
@@ -595,25 +595,21 @@ export function FilesTab() {
           style={{ ...chipBtnStyle(), paddingVertical: 3 }}
         >
           <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
-            {`Git Ignore (${(gitIgnoredPathsByWorkspace()[activeWorkspace()?.rootUri ?? ""] ?? []).length})`}
+            {`${tr("rsb.files.gitIgnore")} (${(gitIgnoredPathsByWorkspace()[activeWorkspace()?.rootUri ?? ""] ?? []).length})`}
           </Text>
         </Button>
-        <Button
-          testID="rsb-files-chunk-sync-btn"
-          onPress={async () => {
-            const ws = activeWorkspace();
-            if (!ws) return;
-            const relPath = selectedFilePath() || "";
-            if (!relPath) {
-              showToast({ title: "Select a file first", tone: "info" });
-              return;
-            }
-            if (ws.kind === "ssh") {
-              const parsed = parseSshProjectWorkingDir(ws.rootUri);
-              if (!parsed) {
-                showToast({ title: "Invalid ssh:// workspace URI", tone: "error" });
+        <If when={activeWorkspace()?.kind === "ssh"}>
+          <Button
+            testID="rsb-files-ssh-chunk-read-btn"
+            onPress={async () => {
+              const ws = activeWorkspace();
+              const relPath = selectedFilePath() || "";
+              if (!ws || !relPath) {
+                showToast({ title: tr("rsb.files.selectFirst"), tone: "info" });
                 return;
               }
+              const parsed = parseSshProjectWorkingDir(ws.rootUri);
+              if (!parsed) return;
               const absRemotePath = relPath.startsWith("/")
                 ? relPath
                 : `${parsed.dir.replace(/\/+$/, "")}/${relPath.replace(/^\/+/, "")}`;
@@ -623,32 +619,71 @@ export function FilesTab() {
                 { kind: "read", host: parsed.host, remotePath: absRemotePath },
                 refreshCurrentCredentials,
               );
-              const payloadBytes = new TextEncoder().encode(selectedFileContent() ?? "");
-              if (payloadBytes.length > 0 && readRes.bytes === undefined) {
-                await transferSshFileChunkedAction(
-                  connectionMode(),
-                  credentials(),
-                  { kind: "write", host: parsed.host, remotePath: absRemotePath, bytes: payloadBytes },
-                  refreshCurrentCredentials,
-                );
+              if (readRes.bytes) {
+                const text = new TextDecoder().decode(readRes.bytes);
+                selectedFileContent.set(text);
+                editorDraft.set(text);
+                editorBaseline.set(text);
               }
-              showToast({ title: `SSH chunk synced (${readRes.size ?? payloadBytes.length} B)`, tone: "info" });
+              showToast({ title: `${tr("rsb.files.sshChunkRead")} (${readRes.size ?? 0} B)`, tone: "info" });
+            }}
+            style={{ ...chipBtnStyle(), paddingVertical: 3 }}
+          >
+            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("rsb.files.sshChunkRead")}</Text>
+          </Button>
+        </If>
+        <Button
+          testID="rsb-files-chunk-sync-btn"
+          onPress={async () => {
+            const ws = activeWorkspace();
+            if (!ws) return;
+            const relPath = selectedFilePath() || "";
+            if (!relPath) {
+              showToast({ title: tr("rsb.files.selectFirst"), tone: "info" });
+              return;
+            }
+            const currentDraft = editorDraft() ?? selectedFileContent() ?? "";
+            if (ws.kind === "ssh") {
+              const parsed = parseSshProjectWorkingDir(ws.rootUri);
+              if (!parsed) {
+                showToast({ title: tr("rsb.files.invalidSshUri"), tone: "error" });
+                return;
+              }
+              const cleanRel = relPath
+                .replace(/\\/g, "/")
+                .split("/")
+                .filter((seg) => seg && seg !== "." && seg !== "..")
+                .join("/");
+              const baseDir = parsed.dir.replace(/\\/g, "/").replace(/\/+$/, "");
+              const absRemotePath = baseDir ? `${baseDir}/${cleanRel}` : `/${cleanRel}`;
+              const payloadBytes = new TextEncoder().encode(currentDraft);
+              await transferSshFileChunkedAction(
+                connectionMode(),
+                credentials(),
+                { kind: "write", host: parsed.host, remotePath: absRemotePath, bytes: payloadBytes },
+                refreshCurrentCredentials,
+              );
+              selectedFileContent.set(currentDraft);
+              editorBaseline.set(currentDraft);
+              showToast({ title: `${tr("rsb.files.sshChunkSaved")} (${payloadBytes.length} B)`, tone: "success" });
             } else {
               const res = await writeBinaryWorkspaceFileAction(
                 connectionMode(),
                 credentials(),
                 ws.rootUri,
                 relPath,
-                encodeUtf8Base64(selectedFileContent() || ""),
+                encodeUtf8Base64(currentDraft),
                 refreshCurrentCredentials,
               );
-              showToast({ title: `Binary saved: ${res.path} (${res.size} B)`, tone: "success" });
+              selectedFileContent.set(currentDraft);
+              editorBaseline.set(currentDraft);
+              showToast({ title: `${tr("rsb.files.binarySaved")}: ${res.path} (${res.size} B)`, tone: "success" });
             }
           }}
           style={{ ...chipBtnStyle(), paddingVertical: 3 }}
         >
           <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
-            {activeWorkspace()?.kind === "ssh" ? "SSH Chunk I/O" : "Binary Save"}
+            {activeWorkspace()?.kind === "ssh" ? tr("rsb.files.sshChunkSave") : tr("rsb.files.binarySave")}
           </Text>
         </Button>
       </View>
@@ -750,6 +785,52 @@ export function FilesTab() {
         >
           <Icon name="folder-plus" size={12} color={tokens().textPrimary} />
           <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.mkdir")}</Text>
+        </Button>
+        <Button
+          testID="rsb-files-newfile-btn"
+          onPress={async () => {
+            const raw = newDirDraft().trim().replace(/^\/+|\/+$/g, "");
+            if (!raw) return;
+            const rel = filesDirPath() ? `${filesDirPath()}/${raw}` : raw;
+            if (connectionMode() === "demo") {
+              if (filesEntries().some((e) => e.path === rel || e.name === raw)) {
+                showToast({ title: `${raw} already exists`, tone: "error" });
+                return;
+              }
+              newDirDraft.set("");
+              filesEntries.update((list) => [
+                { name: raw, path: rel, type: "file", size: 0 },
+                ...list,
+              ]);
+              selectedFilePath.set(rel);
+              selectedFileContent.set("");
+              showToast({ title: `${tr("rsb.newFile")}: ${raw}`, tone: "success" });
+              return;
+            }
+            const creds = credentials();
+            const ws = activeWorkspace();
+            if (!creds || !ws) return;
+            try {
+              const parentDir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+              const fileName = rel.includes("/") ? rel.slice(rel.lastIndexOf("/") + 1) : rel;
+              const existingEntries = await listWorkspaceDir(creds, ws.rootUri, parentDir, refreshCurrentCredentials).catch(() => filesEntries());
+              if (existingEntries.some((e) => e.name === fileName || e.path === rel)) {
+                showToast({ title: `${fileName} already exists`, tone: "error" });
+                return;
+              }
+              newDirDraft.set("");
+              await writeWorkspaceFile(creds, ws.rootUri, rel, "", refreshCurrentCredentials);
+              showToast({ title: `${tr("rsb.newFile")}: ${raw}`, tone: "success" });
+              await navigateFilesDir(filesDirPath());
+              await safeOpenFile(rel);
+            } catch (err) {
+              showToast({ title: err instanceof Error ? err.message : String(err), tone: "error" });
+            }
+          }}
+          style={{ ...chipBtnStyle(), paddingVertical: 5 }}
+        >
+          <Icon name="plus" size={12} color={tokens().textPrimary} />
+          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.newFile")}</Text>
         </Button>
       </View>
 

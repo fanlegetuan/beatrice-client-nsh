@@ -1,4 +1,4 @@
-import { Text, View, signal } from "nsh";
+import { Text, View, effect, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { AppSwitch, showToast } from "../../components/ui";
@@ -29,6 +29,7 @@ import {
   toggleArchivePropertyAction,
   updateNotificationPrefAction,
 } from "../../state/teamP1Store";
+import { spaceProjects } from "../../state/teamStore";
 import { activeTheme } from "../../theme/themeStore";
 import type { SpaceCustomProperty } from "../../transport/teamP1Client";
 import { TeamTemplatesView } from "./TeamTemplatesView";
@@ -54,12 +55,18 @@ const NOTIFICATION_KEYS: ReadonlyArray<string> = [
   "chat_replies",
 ];
 
+function resolveSpaceId(): string {
+  const sp = activeSpaceId();
+  if (sp) return sp;
+  return connectionMode() === "demo" ? "space-eng" : "";
+}
+
 /** Share-Link Onboarding & Guest Project Access card mounted inside Team Space Settings -> Members tab. */
 export function ShareLinkOnboardingCard() {
   const tokens = () => activeTheme().tokens;
   const codeDraft = signal("");
   const guestUserIdDraft = signal("");
-  const guestProjectsDraft = signal("proj-1");
+  const guestProjectsDraft = signal("");
 
   async function handlePreview(): Promise<void> {
     const res = await previewAndJoinShareLinkAction(
@@ -87,22 +94,32 @@ export function ShareLinkOnboardingCard() {
   }
 
   async function handleSaveGuestAccess(): Promise<void> {
+    const sp = resolveSpaceId();
     const uid = guestUserIdDraft().trim();
     const pids = guestProjectsDraft()
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    if (!uid || pids.length === 0) return;
+    if (!sp || !uid || pids.length === 0) return;
     await saveGuestProjectAccessAction(
       connectionMode(),
       credentials(),
-      activeSpaceId() || "space-eng",
+      sp,
       uid,
       pids,
       refreshCurrentCredentials,
     );
     guestUserIdDraft.set("");
     showToast({ title: tr("team.p1.guestSaved"), tone: "success" });
+  }
+
+  function toggleGuestProjectId(pid: string): void {
+    const list = guestProjectsDraft()
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const next = list.includes(pid) ? list.filter((id) => id !== pid) : [...list, pid];
+    guestProjectsDraft.set(next.join(", "));
   }
 
   return (
@@ -183,6 +200,32 @@ export function ShareLinkOnboardingCard() {
       <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
         {tr("team.p1.guestProjectsTitle")}
       </Text>
+      <If when={spaceProjects().length > 0}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          <Each of={spaceProjects()} key={(p) => p.id}>
+            {(proj) => {
+              const selected = () =>
+                guestProjectsDraft()
+                  .split(",")
+                  .map((s) => s.trim())
+                  .includes(proj().id);
+              return (
+                <Button
+                  onPress={() => toggleGuestProjectId(proj().id)}
+                  style={{
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    borderRadius: 4,
+                    backgroundColor: selected() ? tokens().accentSoft : tokens().surfaceElevated,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{proj().name}</Text>
+                </Button>
+              );
+            }}
+          </Each>
+        </View>
+      </If>
       <View style={{ flexDirection: "row", gap: 6 }}>
         <View style={{ width: 130 }}>
           <Input
@@ -206,7 +249,7 @@ export function ShareLinkOnboardingCard() {
           <Input
             testID="team-guest-projects-input"
             value={guestProjectsDraft()}
-            placeholder="proj-1, proj-2"
+            placeholder="project_id_1, project_id_2"
             onChange={({ value }) => guestProjectsDraft.set(value)}
             style={{
               paddingHorizontal: 8,
@@ -244,7 +287,11 @@ export function TeamSpaceSettingsP1TabContent(props: {
   const vcsUrlDraft = signal("");
   const vcsTokenDraft = signal("");
 
-  const spaceId = () => activeSpaceId() || "space-eng";
+  effect(() => {
+    wakeupDraft.set(spaceWakeupInstruction());
+  });
+
+  const spaceId = () => resolveSpaceId();
 
   return (
     <View style={{ gap: 12 }}>

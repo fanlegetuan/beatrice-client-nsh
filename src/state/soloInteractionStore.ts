@@ -287,18 +287,41 @@ export const editingMessageDraft = signal("");
 export const branchTreeModalOpen = signal(false);
 export const rewindPreviewModal = signal<RewindPreviewModalState | null>(null);
 
-// Hydrate followUpBehavior from Storage on startup
-void Storage.getItem(FOLLOW_UP_BEHAVIOR_KEY)
-  .then((saved) => {
-    if (saved === "steer" || saved === "queue") {
-      followUpBehavior.set(saved);
-    }
-  })
-  .catch(() => undefined);
+import { scopedStorageKey } from "./persistence";
+
+export function resetSoloInteractionState(): void {
+  pendingAskBySession.set({});
+  pendingPlanBySession.set({});
+  todosBySession.set({});
+  followUpBehavior.set("queue");
+  queuedMessagesBySession.set({});
+  queuePausedBySession.set({});
+  queueEditingIdBySession.set({});
+  queueSteerUncertainBySession.set({});
+  sessionLineageMap.set({});
+  userUuidByMessageId.set({});
+  turnChangesByMessageId.set({});
+  errorRetryTextBySession.set({});
+  editingMessageId.set(null);
+  editingMessageDraft.set("");
+  branchTreeModalOpen.set(false);
+  rewindPreviewModal.set(null);
+}
+
+export async function hydrateFollowUpBehaviorForAccount(owner?: string): Promise<void> {
+  const key = scopedStorageKey(FOLLOW_UP_BEHAVIOR_KEY, owner) ?? FOLLOW_UP_BEHAVIOR_KEY;
+  try {
+    const saved = await Storage.getItem(key);
+    followUpBehavior.set(saved === "steer" ? "steer" : "queue");
+  } catch {
+    followUpBehavior.set("queue");
+  }
+}
 
 export function setFollowUpBehavior(mode: FollowUpBehavior): void {
   followUpBehavior.set(mode);
-  void Storage.setItem(FOLLOW_UP_BEHAVIOR_KEY, mode).catch(() => undefined);
+  const key = scopedStorageKey(FOLLOW_UP_BEHAVIOR_KEY) ?? FOLLOW_UP_BEHAVIOR_KEY;
+  void Storage.setItem(key, mode).catch(() => undefined);
 }
 
 // ---------------------------------------------------------------------------

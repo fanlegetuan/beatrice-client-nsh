@@ -84,7 +84,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
               backgroundColor: composerSendKey() === "enter" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>Enter 发送 / Shift+Enter 换行</Text>
+            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("settings.sendKey.enter")}</Text>
           </Button>
           <Button
             testID="settings-sendkey-mod"
@@ -98,7 +98,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
               backgroundColor: composerSendKey() === "mod+enter" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>Ctrl/Cmd + Enter 发送</Text>
+            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("settings.sendKey.modEnter")}</Text>
           </Button>
         </View>
       </View>
@@ -151,7 +151,15 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
           checked={teamSoloAttached()}
           accessibilityLabel={tr("settings.teamSoloLabel")}
           onChange={(checked) => {
-            const sid = activeSession()?.serverSessionId ?? activeSession()?.id ?? "sess-default";
+            const sess = activeSession();
+            if (connectionMode() === "real" && !sess?.serverSessionId) {
+              showToast({
+                title: tr("settings.teamSoloNeedSession"),
+                tone: "error",
+              });
+              return;
+            }
+            const sid = sess?.serverSessionId ?? sess?.id ?? "sess-demo-1";
             void toggleTeamSoloAttachAction({
               mode: connectionMode(),
               creds: credentials(),

@@ -45,8 +45,11 @@ import {
 } from "../state/rightSidebarExtrasStore";
 import {
   allocateUniqueWorkspaceName,
+  createWorkspaceDir,
+  deleteWorkspacePath,
   fetchWorkflowProgress,
   sanitizeWorkspaceName,
+  uploadWorkspaceFile,
 } from "../transport/nodeM3Client";
 import {
   buildBatchedGitApplyCommands,
@@ -79,12 +82,23 @@ import {
   fetchSpaceSystemWakeupConfig,
 } from "../transport/teamP1Client";
 import {
+  addCustomMcpServer,
   buildClaudeCustomMcpWire,
   buildCodexCustomMcpConfigOverrides,
+  customMcpServers,
   findShortcutConflict,
+  hydrateSettingsP1ForAccount,
   isSystemReservedShortcut,
+  resetSettingsP1State,
   sanitizeCustomMcpId,
 } from "../state/settingsP1Store";
+import {
+  getActivePersistenceOwner,
+  hydrateSshWorkspaces,
+  persistSshWorkspaces,
+  scopedStorageKey,
+  setActivePersistenceOwner,
+} from "../state/persistence";
 import {
   checkGitIgnoredPaths,
   checkNodeUsageAccess,
@@ -100,18 +114,32 @@ import {
   worktreeRemove,
   worktreeRestore,
 } from "../transport/nodeP2Client";
-import { archiveTeamInboxItem, markTeamInboxRead } from "../transport/teamClient";
+import {
+  TEAM_SSE_KEEPALIVE_TIMEOUT_MS,
+  archiveTeamInboxItem,
+  fetchTeamChatMessages,
+  fetchTeamIssueDetail,
+  markTeamInboxRead,
+  startTeamEventStream,
+  type TeamEventFrame,
+} from "../transport/teamClient";
 import {
   archiveTeamProject,
   assignProjectWorkflow,
   fetchEmployeeRevisions,
   fetchEmployeeUsage,
   fetchSpaceIssueFacets,
+  fetchSpaceShareLinks,
   saveWorkflowColumnHandoff,
   submitChatCommand,
   updateTeamComment,
   updateTeamSkill,
 } from "../transport/teamP2Client";
+import {
+  createTeamSseDispatcher,
+  mergeRunMessagesBySeq,
+  type TeamSseDispatcherDeps,
+} from "../state/teamSseDispatcher";
 
 test("awbProfile handles awb:// and ssh:// projects identically to desktop rules", () => {
   expect(parseSshProjectWorkingDir("ssh://dev-227/srv/app")).toEqual({
@@ -1382,6 +1410,457 @@ test("P2 Node RPCs, Control Plane /me/* usage REST, and Team P2 REST wire contra
     expect(calls[calls.length - 1].method).toBe("GET");
     expect(calls[calls.length - 1].url).toBe("https://control.test/team/v1/spaces/sp-1/issues/facets");
   } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("P3 SSH FS wire contracts: ssh_fs_mkdir, ssh_fs_delete, and ssh_fs_write_chunk use host + absolute POSIX path", async () => {
+  const rpcCalls: Array<{ method: string; params: Record<string, unknown> }> = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+      id?: number;
+      method?: string;
+      params?: Record<string, unknown>;
+    };
+    rpcCalls.push({ method: String(parsed.method ?? ""), params: parsed.params ?? {} });
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: parsed.id ?? 1, result: { ok: true } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  const creds = {
+    controlPlaneUrl: "https://control.test",
+    userId: "u-alice",
+    username: "alice",
+    displayName: "Alice",
+    nodeId: "node-1",
+    nodeUrl: "https://node.test",
+    nodeAccessToken: "tok-ssh-1",
+    nodeExpiresAt: Date.now() + 60_000,
+  };
+
+  try {
+    await createWorkspaceDir(creds, "ssh://dev-227/srv/app", "nested/dir");
+    expect(rpcCalls[0].method).toBe("ssh_fs_mkdir");
+    expect(rpcCalls[0].params).toEqual({ host: "dev-227", path: "/srv/app/nested/dir" });
+    expect("cwd" in rpcCalls[0].params).toBe(false);
+
+    await deleteWorkspacePath(creds, "ssh://dev-227/srv/app", "old/file.txt");
+    expect(rpcCalls[1].method).toBe("ssh_fs_delete");
+    expect(rpcCalls[1].params).toEqual({ host: "dev-227", path: "/srv/app/old/file.txt" });
+    expect("cwd" in rpcCalls[1].params).toBe(false);
+
+    // Leading slash and traversal segments must stay anchored under ssh.dir
+    await deleteWorkspacePath(creds, "ssh://dev-227/srv/app", "/../../etc/passwd");
+    expect(rpcCalls[2].method).toBe("ssh_fs_delete");
+    expect(rpcCalls[2].params).toEqual({ host: "dev-227", path: "/srv/app/etc/passwd" });
+
+    // AWB worktree rel subpath must be preserved for fs_mkdir
+    await createWorkspaceDir(creds, "awb://proj/.beatrice-worktrees/wt-1", "src/new");
+    expect(rpcCalls[3].method).toBe("fs_mkdir");
+    expect(rpcCalls[3].params).toEqual({ workspace: "proj", path: ".beatrice-worktrees/wt-1/src/new" });
+
+    const payload = new Uint8Array([72, 105, 33]); // "Hi!"
+    const uploaded = await uploadWorkspaceFile(creds, "ssh://dev-227/srv/app", "hello.txt", payload, "text/plain");
+    expect(rpcCalls[4].method).toBe("ssh_fs_write_chunk");
+    expect(rpcCalls[4].params.host).toBe("dev-227");
+    expect(String(rpcCalls[4].params.path).startsWith("/srv/app/uploads/")).toBe(true);
+    expect(rpcCalls[4].params.offset).toBe(0);
+    expect(rpcCalls[4].params.data_b64).toBe("SGkh");
+    expect(rpcCalls[4].params.last).toBe(true);
+    expect(uploaded.remotePath.startsWith("uploads/")).toBe(true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("P3 Account-scoped persistence isolates custom MCP bearerToken and SSH workspaces across accounts", async () => {
+  const prevOwner = getActivePersistenceOwner();
+  try {
+    // Demo / signed-out mode writes no account-scoped key
+    setActivePersistenceOwner(null);
+    expect(scopedStorageKey("customMcpServers.v1")).toBeNull();
+
+    const ownerA = "https://cp.test::alice";
+    const ownerB = "https://cp.test::bob";
+
+    // Account A saves a custom MCP server with a secret bearerToken
+    setActivePersistenceOwner(ownerA);
+    resetSettingsP1State();
+    const added = addCustomMcpServer({
+      name: "Linear Private",
+      transport: "http",
+      url: "https://mcp.linear.test/sse",
+      bearerToken: "secret-alice-bearer-token",
+    });
+    expect(added.ok).toBe(true);
+    expect(customMcpServers().length).toBe(1);
+    expect(customMcpServers()[0].bearerToken).toBe("secret-alice-bearer-token");
+
+    // Persist SSH workspaces for Account A (awb:// must be excluded)
+    persistSshWorkspaces(ownerA, [
+      { id: "ws-local", name: "local", rootUri: "awb://local", kind: "awb", updatedAt: 1 },
+      { id: "ws-ssh-a", name: "dev-227:/srv/app", rootUri: "ssh://dev-227/srv/app", kind: "ssh", updatedAt: 2 },
+    ]);
+
+    // Allow microtask Storage.setItem promises to flush
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Sign out & switch to Account B: ZERO cross-account bleed
+    resetSettingsP1State();
+    expect(customMcpServers().length).toBe(0);
+    setActivePersistenceOwner(ownerB);
+    await hydrateSettingsP1ForAccount(ownerB);
+    expect(customMcpServers().length).toBe(0);
+    const bobSsh = await hydrateSshWorkspaces(ownerB);
+    expect(bobSsh.length).toBe(0);
+
+    // Switch back to Account A: restores Account A's secret MCP server and SSH workspace
+    setActivePersistenceOwner(ownerA);
+    await hydrateSettingsP1ForAccount(ownerA);
+    expect(customMcpServers().length).toBe(1);
+    expect(customMcpServers()[0].bearerToken).toBe("secret-alice-bearer-token");
+    const aliceSsh = await hydrateSshWorkspaces(ownerA);
+    expect(aliceSsh.length).toBe(1);
+    expect(aliceSsh[0].rootUri).toBe("ssh://dev-227/srv/app");
+  } finally {
+    resetSettingsP1State();
+    setActivePersistenceOwner(prevOwner);
+  }
+});
+
+test("P3 Team REST contracts: share-links GET and preservation of revision, attachments, reactions, run_id, failure_reason", async () => {
+  const calls: Array<{ method: string; url: string }> = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push({ method, url });
+
+    if (url.endsWith("/team/v1/spaces/sp-1/share-links")) {
+      return new Response(
+        JSON.stringify([{ id: "sl-1", token: "tok-share-1", role: "guest", expires_at: "2027-01-01T00:00:00Z" }]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/team/v1/issues/iss-1")) {
+      return new Response(
+        JSON.stringify({
+          id: "iss-1",
+          space_id: "sp-1",
+          identifier: "ENG-42",
+          title: "Verify wire preservation",
+          status_name: "in_progress",
+          priority: 2,
+          attachments: [{ id: "att-1", blob_id: "blob-9", filename: "spec.pdf", size_bytes: 1234 }],
+          reactions: [{ emoji: "👍" }, { emoji: "👍" }, { emoji: "🚀" }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/team/v1/issues/iss-1/comments")) {
+      return new Response(
+        JSON.stringify({
+          comments: [
+            { id: "cmt-1", issue_id: "iss-1", content: "First comment", revision: 7, created_at: "2026-12-01T00:00:00Z" },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/team/v1/chats/chat-1/messages")) {
+      return new Response(
+        JSON.stringify({
+          messages: [
+            {
+              id: "msg-1",
+              role: "assistant",
+              content: "Done with failure metadata",
+              run_id: "run-77",
+              failure_reason: "rate_limited",
+              created_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  const creds = {
+    controlPlaneUrl: "https://control.test",
+    userId: "u-alice",
+    username: "alice",
+    displayName: "Alice",
+    nodeId: "node-1",
+    nodeUrl: "https://node.test",
+    nodeAccessToken: "tok-team-p3",
+    nodeExpiresAt: Date.now() + 60_000,
+  };
+
+  try {
+    const links = await fetchSpaceShareLinks(creds, "sp-1");
+    expect(links.length).toBe(1);
+    expect(links[0].id).toBe("sl-1");
+    expect(calls[0]).toEqual({ method: "GET", url: "https://control.test/team/v1/spaces/sp-1/share-links" });
+
+    const detail = await fetchTeamIssueDetail(creds, "iss-1");
+    expect(detail.comments?.[0]?.revision).toBe(7);
+    expect(detail.attachments?.[0]?.id).toBe("att-1");
+    expect(detail.attachments?.[0]?.blob_id).toBe("blob-9");
+    expect(detail.reactions).toEqual({ "👍": 2, "🚀": 1 });
+
+    const msgs = await fetchTeamChatMessages(creds, "chat-1");
+    expect(msgs.length).toBe(1);
+    expect(msgs[0].run_id).toBe("run-77");
+    expect(msgs[0].failure_reason).toBe("rate_limited");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("P3 Coalesced Team SSE dispatcher routes all families with zero-HTTP run:message & keepalive watchdog", async () => {
+  // 1. mergeRunMessagesBySeq sorts and deduplicates by seq
+  const mkMsg = (seq: number, content: string) => ({
+    run_id: "run-active",
+    seq,
+    type: "text",
+    tool: null,
+    call_id: null,
+    content,
+    input: null,
+    output: null,
+  });
+  const merged = mergeRunMessagesBySeq([mkMsg(2, "two")], [mkMsg(1, "one"), mkMsg(2, "dup-two"), mkMsg(3, "three")]);
+  expect(merged.map((m) => m.seq)).toEqual([1, 2, 3]);
+  expect(merged[1].content).toBe("two");
+
+  // 2. Coalesced dispatcher routing assertions
+  const counts: Record<string, number> = {};
+  const bump = (k: string) => {
+    counts[k] = (counts[k] ?? 0) + 1;
+  };
+  const appended: Array<{ runId: string; seqs: number[] }> = [];
+  const chatRefreshes: Array<{ spaceId: string; chatId: string; includeP2: boolean }> = [];
+  const projectFileRefreshes: string[] = [];
+  const empRevRefreshes: string[] = [];
+
+  const deps: TeamSseDispatcherDeps = {
+    getActiveSpaceId: () => "sp-active",
+    getActiveIssueId: () => "iss-active",
+    getActiveChatId: () => "chat-active",
+    getActiveRunId: () => "run-active",
+    appendRunMessages: (runId, batch) => {
+      appended.push({ runId, seqs: batch.map((b) => b.seq) });
+    },
+    setSseConnectionState: () => bump("connState"),
+    onSessionRevoked: () => bump("sessionRevoked"),
+    refreshQuotaAndSubscriptions: () => bump("quota"),
+    refreshPersonalUsage: () => bump("personalUsage"),
+    refreshNodeUsage: () => bump("nodeUsage"),
+    refreshFeedbackUpdates: () => bump("feedback"),
+    refreshModelCatalog: () => bump("modelCatalog"),
+    refreshSpaces: () => bump("spaces"),
+    refreshCatalog: () => bump("catalog"),
+    refreshInbox: () => bump("inbox"),
+    refreshInboxUnreadSummary: () => bump("inboxUnread"),
+    refreshChatUnreadSummary: () => bump("chatUnread"),
+    refreshTeamDomain: () => bump("domain"),
+    refreshSpaceSettings: () => bump("spaceSettings"),
+    refreshSavedViews: () => bump("savedViews"),
+    refreshUsageOverview: () => bump("usageOverview"),
+    refreshTemplates: () => bump("templates"),
+    refreshShareLinks: () => bump("shareLinks"),
+    refreshIssueDetail: () => bump("issueDetail"),
+    refreshIssueRuns: () => bump("issueRuns"),
+    refreshChat: (spaceId, chatId, includeP2) => {
+      chatRefreshes.push({ spaceId, chatId, includeP2 });
+    },
+    refreshProjectResourceFiles: (resId) => {
+      projectFileRefreshes.push(resId);
+    },
+    refreshEmployeeRevisions: (empId) => {
+      empRevRefreshes.push(empId);
+    },
+    refreshGuestPortal: () => bump("guestPortal"),
+    entityDebounceMs: 5,
+    stateCoalesceMs: 10,
+    runMsgFlushMs: 5,
+  };
+
+  const dispatcher = createTeamSseDispatcher(deps);
+  try {
+    // 2a. run:message streams into active run transcript with ZERO HTTP refetches
+    dispatcher.handle({
+      type: "run:message",
+      space_id: "sp-active",
+      payload: { run_id: "run-active", seq: 10, type: "text", content: "chunk A" },
+    });
+    dispatcher.handle({
+      type: "run:message",
+      space_id: "sp-active",
+      payload: { run_id: "run-active", seq: 11, type: "text", content: "chunk B" },
+    });
+    dispatcher.flushNow();
+    expect(appended.length).toBe(1);
+    expect(appended[0]).toEqual({ runId: "run-active", seqs: [10, 11] });
+    expect(counts.inbox ?? 0).toBe(0);
+    expect(counts.domain ?? 0).toBe(0);
+    expect(counts.issueDetail ?? 0).toBe(0);
+    expect(counts.issueRuns ?? 0).toBe(0);
+
+    // 2b. chat:engine_event refreshes active chat only (includeP2=false) and ZERO inbox/domain refetches
+    dispatcher.handle({
+      type: "chat:engine_event",
+      space_id: "sp-active",
+      payload: { chat_id: "chat-active" },
+    });
+    dispatcher.flushNow();
+    expect(chatRefreshes).toEqual([{ spaceId: "sp-active", chatId: "chat-active", includeP2: false }]);
+    expect(counts.inbox ?? 0).toBe(0);
+    expect(counts.domain ?? 0).toBe(0);
+
+    // 2c. Non-active space_id inbox event updates cross-space unread only, NEVER active space inbox/domain
+    dispatcher.handle({
+      type: "inbox:created",
+      space_id: "sp-other",
+      payload: { space_id: "sp-other" },
+    });
+    dispatcher.flushNow();
+    expect(counts.inboxUnread).toBe(1);
+    expect(counts.inbox ?? 0).toBe(0);
+    expect(counts.domain ?? 0).toBe(0);
+
+    // 2d. Missing global & space event families
+    dispatcher.handle({ type: "feedback_updates:changed", payload: {} });
+    dispatcher.handle({ type: "model_catalog:changed", payload: {} });
+    dispatcher.handle({ type: "member:removed", space_id: "sp-active", payload: {} });
+    dispatcher.handle({
+      type: "project_files:changed",
+      space_id: "sp-active",
+      payload: { resource_id: "res-9" },
+    });
+    dispatcher.handle({
+      type: "employee_revision:created",
+      space_id: "sp-active",
+      payload: { employee_id: "emp-7" },
+    });
+    dispatcher.flushNow();
+    expect(counts.feedback).toBe(1);
+    expect(counts.modelCatalog).toBe(1);
+    expect(counts.spaces).toBe(1);
+    expect(counts.catalog).toBe(1);
+    expect(projectFileRefreshes).toEqual(["res-9"]);
+    expect(empRevRefreshes).toEqual(["emp-7"]);
+
+    // 2e. session:revoked fires immediately
+    dispatcher.handle({ type: "session:revoked", payload: {} });
+    expect(counts.sessionRevoked).toBe(1);
+
+    // 2f. Coalescing bucket UNION: run:completed followed by employee:updated in same window must NOT drop issueDetail/usageOverview
+    const prevDetail = counts.issueDetail ?? 0;
+    const prevUsage = counts.usageOverview ?? 0;
+    dispatcher.handle({ type: "run:completed", space_id: "sp-active", payload: { issue_id: "iss-active" } });
+    dispatcher.handle({ type: "employee:updated", space_id: "sp-active", payload: {} });
+    dispatcher.flushNow();
+    expect(counts.issueDetail).toBe(prevDetail + 1);
+    expect(counts.usageOverview).toBe(prevUsage + 1);
+
+    // 2g. reset triggers full active-space recovery
+    dispatcher.handle({ type: "reset" });
+    expect(counts.shareLinks).toBe(1);
+    expect(counts.templates).toBe(1);
+    expect(counts.issueDetail).toBe(prevDetail + 2);
+    expect(counts.issueRuns).toBeGreaterThanOrEqual(2);
+  } finally {
+    dispatcher.dispose();
+  }
+
+  // 2h. Guest space SSE reset MUST skip member-only endpoints and only refresh spaces + Guest Portal
+  const guestCounts: Record<string, number> = {};
+  const gbump = (k: string) => {
+    guestCounts[k] = (guestCounts[k] ?? 0) + 1;
+  };
+  const guestDispatcher = createTeamSseDispatcher({
+    ...deps,
+    isActiveSpaceGuest: () => true,
+    refreshSpaces: () => gbump("spaces"),
+    refreshGuestPortal: () => gbump("guestPortal"),
+    refreshInbox: () => gbump("inbox"),
+    refreshTeamDomain: () => gbump("domain"),
+    refreshCatalog: () => gbump("catalog"),
+    refreshShareLinks: () => gbump("shareLinks"),
+    refreshSpaceSettings: () => gbump("spaceSettings"),
+  });
+  try {
+    guestDispatcher.handle({ type: "reset" });
+    guestDispatcher.handle({ type: "project_access:changed", space_id: "sp-active", payload: {} });
+    expect(guestCounts.spaces).toBe(2);
+    expect(guestCounts.guestPortal).toBe(2);
+    expect(guestCounts.inbox ?? 0).toBe(0);
+    expect(guestCounts.domain ?? 0).toBe(0);
+    expect(guestCounts.catalog ?? 0).toBe(0);
+    expect(guestCounts.shareLinks ?? 0).toBe(0);
+    expect(guestCounts.spaceSettings ?? 0).toBe(0);
+  } finally {
+    guestDispatcher.dispose();
+  }
+
+  // 3. Keepalive watchdog aborts stalled SSE stream & triggers reconnect reset
+  expect(TEAM_SSE_KEEPALIVE_TIMEOUT_MS).toBe(45_000);
+  const origFetch = globalThis.fetch;
+  let attempts = 0;
+  let abortedFirst = false;
+  const frames: TeamEventFrame[] = [];
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    attempts += 1;
+    if (attempts === 1) {
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          abortedFirst = true;
+          reject(new Error("aborted by watchdog"));
+        });
+      });
+    }
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"type":"ready"}\n\n'));
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  }) as typeof fetch;
+
+  const sseCreds = {
+    controlPlaneUrl: "https://control.test",
+    userId: "u-alice",
+    username: "alice",
+    displayName: "Alice",
+    nodeId: "node-1",
+    nodeUrl: "https://node.test",
+    nodeAccessToken: "tok-sse",
+    nodeExpiresAt: Date.now() + 60_000,
+  };
+  const stop = startTeamEventStream(
+    () => sseCreds,
+    async () => sseCreds,
+    (f) => frames.push(f),
+    35, // 35ms watchdog for fast deterministic test
+  );
+
+  try {
+    await new Promise((r) => setTimeout(r, 700));
+    expect(abortedFirst).toBe(true);
+    expect(attempts >= 2).toBe(true);
+    expect(frames.some((f) => f.type === "reset")).toBe(true);
+  } finally {
+    stop();
     globalThis.fetch = origFetch;
   }
 });
