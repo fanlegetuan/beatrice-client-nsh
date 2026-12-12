@@ -1,0 +1,14 @@
+{
+  "upstreamRepo": "fanlegetuan/beatrice",
+  "upstreamBranch": "Beatrice",
+  "upstreamSubpath": "client",
+  "upstreamCommit": "c836554b8602db6b13b506c0b188a4639be040cc",
+  "upstreamCommitDate": "2026-12-10 16:50:32 +0800",
+  "upstreamCommitSubject": "ci(release): upload Windows hotfix zip and bump default version to 2.2.1",
+  "syncedAt": "2026-12-12T01:20:00Z",
+  "referenceSearchPaths": [
+    "../beatrice/client",
+    "/home/antigravity/beatrice/client"
+  ],
+  "notes": "Run `git -C <ref-root> diff c836554b8602db6b13b506c0b188a4639be040cc..HEAD -- client/` to inspect incremental upstream changes since this sync baseline."
+}

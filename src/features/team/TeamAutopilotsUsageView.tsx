@@ -208,7 +208,7 @@ export function TeamAutopilotsUsageView(props: {
                   {`${ap().name} · ${tr("team.runs")} (${runs().length})`}
                 </Text>
                 <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
-                  {`Webhook: POST /team/v1/autopilots/${ap().id}/trigger`}
+                  {`手动触发端点: POST /team/v1/autopilots/${ap().id}/trigger`}
                 </Text>
                 <Each of={runs()} key={(r) => r.id}>
                   {(run) => (

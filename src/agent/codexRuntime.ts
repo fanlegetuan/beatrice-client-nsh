@@ -115,6 +115,50 @@ export function translateCodexNotification(method: string, rawParams: unknown): 
   return [];
 }
 
+/** Build verified Codex `thread/start` / `thread/resume` params matching maker-core codex/index.ts. */
+export function buildCodexThreadParams(input: {
+  threadId?: string | null;
+  model: string;
+  cwd: string;
+  permissionMode: PermissionMode;
+  awbSessionId: string;
+  fastMode?: boolean;
+  userSystemPrompt?: string;
+}): Record<string, unknown> {
+  const instructions = input.userSystemPrompt?.trim();
+  return {
+    ...(input.threadId ? { threadId: input.threadId } : {}),
+    ...(input.model && input.model !== "gpt-5" ? { model: input.model } : {}),
+    cwd: input.cwd,
+    approvalPolicy: mapCodexApprovalPolicy(input.permissionMode),
+    awbSessionId: input.awbSessionId,
+    ...(input.fastMode === true ? { serviceTier: "fast" } : {}),
+    ...(instructions ? { developerInstructions: instructions } : {}),
+  };
+}
+
+/** Build verified Codex `turn/start` params forwarding effort and serviceTier when enabled. */
+export function buildCodexTurnStartParams(input: {
+  threadId: string;
+  text: string;
+  cwd: string;
+  model: string;
+  permissionMode: PermissionMode;
+  effort?: string;
+  fastMode?: boolean;
+}): Record<string, unknown> {
+  return {
+    threadId: input.threadId,
+    input: [{ type: "text", text: input.text }],
+    cwd: input.cwd,
+    ...(input.model && input.model !== "gpt-5" ? { model: input.model } : {}),
+    summary: "auto",
+    approvalPolicy: mapCodexApprovalPolicy(input.permissionMode),
+    ...(input.effort && input.effort.trim() ? { effort: input.effort.trim() } : {}),
+    ...(input.fastMode === true ? { serviceTier: "fast" } : {}),
+  };
+}
+
 export async function startCodexRuntime(params: {
   creds: AwbSessionCredentials;
   awbSessionId: string;
@@ -122,16 +166,21 @@ export async function startCodexRuntime(params: {
   model: string;
   permissionMode: PermissionMode;
   resumeId?: string | null;
+  effort?: string;
+  fastMode?: boolean;
+  userSystemPrompt?: string;
   refreshToken?: RefreshTokenFn;
+  onConnectionState?: (state: "connected" | "reconnecting" | "offline") => void;
   onEvent: (event: AgentEvent) => void;
 }): Promise<AgentRuntimeHandle> {
-  const parser = new NdjsonParser();
+  let parser = new NdjsonParser();
   const pendingRpcs = new Map<number, PendingRpc>();
   const pendingApprovals = new Map<string, PendingCodexApproval>();
   let nextRpcId = 1;
   let socket: BeatriceSocketHandle | null = null;
   let closed = false;
-  let threadId = "";
+  let reconnecting = false;
+  let threadId = params.resumeId ?? "";
   let activeTurnId: string | null = null;
   let currentPermissionMode = params.permissionMode;
 
@@ -210,65 +259,109 @@ export async function startCodexRuntime(params: {
     }
   };
 
-  socket = await connectNodeSocketWithRefresh({
-    creds: params.creds,
-    path: "/codex-app-server",
-    refreshToken: params.refreshToken,
-    onText: (chunk) => {
-      for (const frame of parser.push(chunk)) handleIncoming(frame);
-    },
-    onClose: (_code, reason) => {
-      closed = true;
-      for (const frame of parser.flush()) handleIncoming(frame);
-      for (const p of pendingRpcs.values()) p.reject(new Error("Codex WebSocket closed"));
-      pendingRpcs.clear();
-      params.onEvent({ type: "closed", reason: reason || "closed" });
-    },
-    onError: (err) => params.onEvent({ type: "error", message: err.message }),
-  });
-
-  await rpcCall("initialize", {
-    clientInfo: { name: "beatrice-nsh", title: "Beatrice", version: "0.1.0" },
-    capabilities: { experimentalApi: true },
-  });
-
-  if (params.resumeId) {
-    const res = await rpcCall<{ thread?: { id?: string } }>("thread/resume", {
-      threadId: params.resumeId,
-      model: params.model,
-      cwd: params.cwd,
-      approvalPolicy: mapCodexApprovalPolicy(currentPermissionMode),
-      awbSessionId: params.awbSessionId,
+  const openAndHandshake = async (): Promise<void> => {
+    parser = new NdjsonParser();
+    socket = await connectNodeSocketWithRefresh({
+      creds: params.creds,
+      path: "/codex-app-server",
+      refreshToken: params.refreshToken,
+      onText: (chunk) => {
+        for (const frame of parser.push(chunk)) handleIncoming(frame);
+      },
+      onClose: (_code, reason) => {
+        for (const frame of parser.flush()) handleIncoming(frame);
+        for (const p of pendingRpcs.values()) p.reject(new Error("Codex WebSocket closed"));
+        pendingRpcs.clear();
+        if (closed || reconnecting) {
+          if (closed) params.onEvent({ type: "closed", reason: reason || "closed" });
+          return;
+        }
+        reconnecting = true;
+        params.onConnectionState?.("reconnecting");
+        void (async () => {
+          for (let attempt = 1; attempt <= 3 && !closed; attempt += 1) {
+            await new Promise((r) => setTimeout(r, attempt * 600));
+            if (closed) break;
+            try {
+              await openAndHandshake();
+              reconnecting = false;
+              params.onConnectionState?.("connected");
+              return;
+            } catch {
+              // Retry until exhausted
+            }
+          }
+          reconnecting = false;
+          closed = true;
+          params.onConnectionState?.("offline");
+          params.onEvent({ type: "closed", reason: reason || "disconnected" });
+        })();
+      },
+      onError: (err) => {
+        if (!reconnecting) params.onEvent({ type: "error", message: err.message });
+      },
     });
-    threadId = String(res.thread?.id ?? params.resumeId);
-  } else {
-    const res = await rpcCall<{ thread?: { id?: string } }>("thread/start", {
-      model: params.model,
-      cwd: params.cwd,
-      approvalPolicy: mapCodexApprovalPolicy(currentPermissionMode),
-      awbSessionId: params.awbSessionId,
-    });
-    threadId = String(res.thread?.id ?? "");
-  }
 
-  params.onEvent({
-    type: "session_ready",
-    serverSessionId: params.awbSessionId,
-    resumeId: threadId || params.resumeId || null,
-  });
+    await rpcCall("initialize", {
+      clientInfo: { name: "beatrice-nsh", title: "Beatrice", version: "0.1.0" },
+      capabilities: { experimentalApi: true },
+    });
+
+    if (threadId) {
+      const res = await rpcCall<{ thread?: { id?: string } }>(
+        "thread/resume",
+        buildCodexThreadParams({
+          threadId,
+          model: params.model,
+          cwd: params.cwd,
+          permissionMode: currentPermissionMode,
+          awbSessionId: params.awbSessionId,
+          fastMode: params.fastMode,
+          userSystemPrompt: params.userSystemPrompt,
+        }),
+      );
+      threadId = String(res.thread?.id ?? threadId);
+    } else {
+      const res = await rpcCall<{ thread?: { id?: string } }>(
+        "thread/start",
+        buildCodexThreadParams({
+          model: params.model,
+          cwd: params.cwd,
+          permissionMode: currentPermissionMode,
+          awbSessionId: params.awbSessionId,
+          fastMode: params.fastMode,
+          userSystemPrompt: params.userSystemPrompt,
+        }),
+      );
+      threadId = String(res.thread?.id ?? "");
+    }
+
+    params.onConnectionState?.("connected");
+    params.onEvent({
+      type: "session_ready",
+      serverSessionId: params.awbSessionId,
+      resumeId: threadId || params.resumeId || null,
+    });
+  };
+
+  await openAndHandshake();
 
   return {
     engine: "codex",
     appliedModel: params.model,
     async send(text: string): Promise<void> {
-      const res = await rpcCall<{ turn?: { id?: string } }>("turn/start", {
-        threadId,
-        input: [{ type: "text", text }],
-        cwd: params.cwd,
-        model: params.model,
-        summary: "auto",
-        approvalPolicy: mapCodexApprovalPolicy(currentPermissionMode),
-      });
+      const res = await rpcCall<{ turn?: { id?: string } }>(
+        "turn/start",
+        buildCodexTurnStartParams({
+          threadId,
+          text,
+          cwd: params.cwd,
+          model: params.model,
+          permissionMode: currentPermissionMode,
+          effort: params.effort,
+          fastMode: params.fastMode,
+        }),
+      );
       activeTurnId = res.turn?.id ? String(res.turn.id) : null;
     },
     async interrupt(): Promise<void> {

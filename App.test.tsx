@@ -523,6 +523,10 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
 
   await app.press("id:settings-tab-remote-control");
   expect(app.shows("id:settings-ssh-panel")).toBe(true);
+  expect(app.shows("id:ssh-add-port")).toBe(true);
+  expect(app.shows("id:ssh-add-auth-password")).toBe(true);
+  expect(app.shows("id:ssh-add-secret")).toBe(true);
+  expect(app.shows("id:ssh-workspace-dir-input")).toBe(true);
   expect(app.texts().join("\n")).toContain("dev-227");
   await app.press("id:ssh-edit-dev-227");
   await app.waitFor("id:ssh-edit-form-dev-227");
@@ -556,7 +560,7 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   expect(app.shows("id:right-sidebar-webview")).toBe(true);
   expect(app.shows("id:solo-stream-compact")).toBe(true);
 
-  // 7. Full Team M2/M3 Parity: Command Palette, Inbox, Pin, Multi-view Issues, RichEditor, Goals/Projects/Autopilots/Usage CRUD
+  // 7. Full Team M2/M3 Parity: Command Palette, Inbox, Pin, Issue Runs, Multi-view Issues, RichEditor, Goals/Projects/Autopilots/Usage CRUD
   await app.press("id:mode-switch-team");
   await app.waitFor("id:team-workspace");
   await app.press("id:team-search-btn");
@@ -571,6 +575,9 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:team-inbox-item-iss-101");
   await app.press("id:team-issue-pin-btn");
   expect(app.shows("id:team-pin-nav-iss-101")).toBe(true);
+  await app.waitFor("id:team-issue-runs-panel");
+  await app.press("id:team-issue-run-cancel-irun-101-1");
+  await app.press("id:team-issue-run-retry-irun-101-0");
 
   await app.press("id:team-comment-seed-btn");
   await app.press("id:team-comment-submit-btn");

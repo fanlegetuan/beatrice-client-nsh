@@ -61,8 +61,10 @@ import type {
   TeamTemplateItem,
   TeamTemplatePreview,
 } from "../transport/types";
+import { spaceStatuses } from "./teamSpaceSettingsStore";
 import {
   activeChatId,
+  myIssues,
   spaceAutopilots,
   spaceGoals,
   spaceIssues,
@@ -255,10 +257,10 @@ export async function batchUpdateSelectedIssuesAction(params: {
   const ids = [...selectedIssueIds()];
   if (!ids.length) return 0;
   if (params.mode === "real" && params.creds) {
-    await batchUpdateSpaceIssues(params.creds, params.spaceId, ids, params.fields, params.refreshToken);
+    await batchUpdateSpaceIssues(params.creds, params.spaceId, ids, params.fields, params.refreshToken, spaceStatuses());
   }
   const idSet = new Set(ids);
-  spaceIssues.update((list) =>
+  const patchList = (list: TeamIssueSummary[]) =>
     list.map((it) =>
       idSet.has(it.id)
         ? {
@@ -267,8 +269,9 @@ export async function batchUpdateSelectedIssuesAction(params: {
             ...(params.fields.priority ? { priority: params.fields.priority } : {}),
           }
         : it,
-    ),
-  );
+    );
+  spaceIssues.update(patchList);
+  myIssues.update(patchList);
   params.updateDetailMap(ids, params.fields);
   selectedIssueIds.set([]);
   return ids.length;
@@ -288,6 +291,7 @@ export async function batchDeleteSelectedIssuesAction(params: {
   }
   const idSet = new Set(ids);
   spaceIssues.update((list) => list.filter((it) => !idSet.has(it.id)));
+  myIssues.update((list) => list.filter((it) => !idSet.has(it.id)));
   params.onDeleted(ids);
   selectedIssueIds.set([]);
   return ids.length;

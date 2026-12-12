@@ -76,3 +76,21 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
 - **Wave D（设置深搜、Memory、对话密度、用量图表、转录检查与运维）**:
   - 新增 `src/state/settingsWaveDStore.ts`：覆盖 11 个 AWB 可见 Tab 的跨分区关键词深搜（严格排除隐藏项）、持久化对话排版密度（`comfortable`/`compact` -> `SoloMessageStream.tsx`）、Server `memory` RPC 查看/编辑/重置、`operator_usage` 分组柱条图表、Team `usage/employee-run-counts` 30 天趋势柱条、`ssh_host_update` 内联编辑与 Server 密钥指引（不读本机 `~/.ssh`）、`personal_stat` 存储统计、只读 `transcript_list`/`transcript_read` 转录检查器及 `team_solo_attach`/`team_solo_detach` 协同开关。
 
+---
+
+## Parity Guardrails & P0 Real-Integration Fix Pass *(Completed)*
+
+对照只读参考仓 `/home/antigravity/beatrice/client`（`Beatrice` 分支 `c836554b`）完成双仓一致性治理基建与 9 项 P0 真实联调/线缆契约/持久化修复：
+
+- **双仓一致性基建**:
+  - `.upstream-sync`：锚定上游基准 commit 与参考仓路径，支持后续增量 `git diff` 追踪。
+  - `docs/parity-manifest.json`：机器可读的契约覆盖清单、AWB 隐藏清单与 P1 深度功能待办台账。
+  - `scripts/parity-audit.mjs`：零依赖自动化审计脚本（检查死代码 transport 导出、AWB/ADR-0039 红线泄露、关键持久化和真实 API 接线、以及双仓 Team REST / Node RPC / SSE 覆盖统计；接入 `--strict-guards` 门禁）。
+  - `.agents/rules/parity-guard.md` 与 `.agents/skills/parity-migration/SKILL.md`：固化防漂移编码准则与 5 层 Maker-Checker 移植工作流。
+- **P0 真实联调、线缆契约与冷重启持久化**:
+  - 新增 `src/state/persistence.ts`：Real 模式按 `controlPlaneUrl::username` 账号命名空间隔离写入/回放 SQLite（`BeatriceStore`）与 Web `Storage`，冷重启后恢复会话列表、`serverSessionId`、`resumeId`、消息流及主题/壁纸/语言/侧栏宽度，并自动加载 `awb://` Savepoints。
+  - 修正 Control Plane REST 线缆契约（`src/transport/teamClient.ts`）：`PATCH /team/v1/issues/{id}` 发送 `status` key 与 `revision`、`POST /goals`、`POST /autopilots`（`triggers` 数组）、`POST /squads` + `/members`；接通真实 Control Plane Pins（`/spaces/{id}/pins`）、Inbox 已读/归档（`markTeamInboxRead`/`archiveTeamInboxItem`）、`my-issues` 真实接口、Issue Runs 面板（`runs`/`cancel`/`retry`）及 `chat:*` / `run:*` / `goal_*` / `project_*` / `space:updated` 实时 SSE 刷新；隐藏 Real 模式下示例文案按钮。
+  - 补齐 Solo 双引擎线缆参数与健壮性：`claudeRuntime.ts` 与 `codexRuntime.ts` 透传 `effort`、`fastMode`（`settings.fastMode` / `serviceTier: "fast"`）与 `userSystemPrompt` / `developerInstructions`，支持非预期断线指数退避重连及 `AppShell` 离线横幅重试；`BeatriceComposer` 支持 `composerSendKey === "enter"` 与 `/clear`、`/plan`、`/savepoint`、`/goal`、`/compact` 斜杠命令；`SettingsAdvancedPanels` 补齐 SSH Host 端口/认证方式/密钥与目录表单。
+  - 补齐 3 组线缆契约与 SQLite 冷重启隔离单测（`src/protocol/protocol.test.ts`）及 `App.test.tsx` 端到端断言，全套 7 项门禁（含 `parity-audit.mjs --strict-guards`、`nsh test` 31/31 与 `package-web.sh`）全部通过。
+
+

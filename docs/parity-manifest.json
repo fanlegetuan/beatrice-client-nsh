@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-12",
+  "upstreamCommit": "c836554b8602db6b13b506c0b188a4639be040cc",
+  "allowedUnusedTransportExports": [
+    "parseSseChunk",
+    "toTeamEmployeeWireEngine",
+    "fromTeamEmployeeWireEngine",
+    "statusNameToWireKey",
+    "buildIssuePatchWireBody",
+    "buildGoalCreateWireBody",
+    "buildAutopilotCreateWireBody",
+    "buildSquadCreateWireBody",
+    "buildNodeFetchTarget",
+    "fetchWhoami",
+    "fetchModelList",
+    "getNodeSession",
+    "writeWorkspaceFile",
+    "sanitizeWorkspaceName"
+  ],
+  "excludedByAwbHideList": [
+    "settings:im-bot",
+    "settings:voice-input",
+    "settings:billing",
+    "settings:keep-awake",
+    "settings:experimental-lsp",
+    "settings:contacts",
+    "settings:terminal-shell",
+    "desktop-local-ssh-config",
+    "tapdb-and-social-links",
+    "device-link",
+    "builtin-plugins:feishu-wechat-slack",
+    "plugin-market-ghost",
+    "locales:ja-ko",
+    "session-cshare",
+    "codex-rollout-sync",
+    "codex-401-login-button",
+    "background-tasks:kind-agent",
+    "team:project-svn",
+    "session:move-to-project",
+    "engine:pi"
+  ],
+  "deferredToDesktopNative": [
+    "windows-native-packaging",
+    "windows-ime-and-webview2-zorder",
+    "auto-updater",
+    "multi-window-and-detachable-sidebar",
+    "system-tray-and-os-notifications",
+    "os-file-drag-drop-and-deep-link",
+    "os-keychain-safestorage",
+    "macos-agent-island-and-screen-recording"
+  ],
+  "domains": {
+    "p0RealIntegration": {
+      "status": "implemented",
+      "items": [
+        "real-sqlite-and-web-storage-hydration-per-account",
+        "team-wire-contracts-issue-goal-autopilot-squad",
+        "team-inbox-read-archive-and-my-issues-real-api",
+        "team-pins-control-plane-persistence",
+        "team-chat-live-sse-and-issue-runs-panel",
+        "solo-composer-effort-fastmode-systemprompt-slash-sendkey",
+        "ssh-host-add-edit-port-auth-secret-fields",
+        "ws-auto-reconnect-and-offline-banner",
+        "savepoints-auto-load-on-awb-workspace"
+      ]
+    },
+    "p1UnmigratedDepthBacklog": {
+      "status": "partial",
+      "items": [
+        "solo:ask-user-question-wizard-and-plan-viewer-todo-card",
+        "solo:message-action-bar-fork-branch-tree-turn-changes-rewind",
+        "solo:pending-queue-and-mid-turn-steering",
+        "solo:orca-multi-worker-collaboration",
+        "solo:full-page-workdir-browse-and-media-lightboxes",
+        "solo:persistent-scheduler-host-and-live-subagent-bash-streams",
+        "right-sidebar:diff-stage-commit-push-and-split-view",
+        "right-sidebar:files-codemirror-editor-and-pdf-drawio-previews",
+        "right-sidebar:multi-tab-terminal-dock-and-browser-commenting",
+        "team:issue-activity-timeline-deliverables-blocked-on-gantt-saved-views",
+        "team:project-cloud-files-and-resources",
+        "team:7-remaining-space-settings-tabs-and-guest-onboarding",
+        "team:employee-workspace-tab-skills-binding-and-usage-errors-tab",
+        "settings:personal-custom-mcp-computer-use-help-and-keybinding-recorder"
+      ]
+    }
+  }
+}

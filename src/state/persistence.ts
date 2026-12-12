@@ -1,0 +1,321 @@
+import { Storage } from "nsh";
+import type { BeatriceStore } from "beatrice-native";
+import type {
+  AgentEngine,
+  AwbSessionCredentials,
+  PermissionMode,
+  SoloMessage,
+  SoloSessionItem,
+  SoloWorkspaceItem,
+} from "../transport/types";
+
+interface StoredSessionRow {
+  id: string;
+  workspace_id: string;
+  title: string;
+  engine: string;
+  model: string;
+  permission_mode: string;
+  updated_at: number;
+}
+
+interface StoredMessageRow {
+  id: string;
+  session_id: string;
+  role: string;
+  content: string;
+  created_at: number;
+}
+
+interface SessionExtendedMeta {
+  owner: string;
+  serverSessionId?: string | null;
+  resumeId?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
+  worktreeBranch?: string | null;
+  effort?: string;
+  fastMode?: boolean;
+  goal?: SoloSessionItem["goal"];
+}
+
+interface MessageExtendedMeta {
+  thinking?: string;
+  toolCalls?: SoloMessage["toolCalls"];
+}
+
+interface PersistedAccountBundle {
+  version: 1;
+  owner: string;
+  sessions: SoloSessionItem[];
+  messagesBySession: Record<string, SoloMessage[]>;
+}
+
+const ACCT_META_PREF_PREFIX = "acct.meta.";
+const ACCT_MSG_META_PREF_PREFIX = "acct.msgmeta.";
+const ACCT_STORAGE_PREFIX = "beatrice.acct.v1.";
+
+/** Stable per-account namespace isolating Control Plane URL + operator identity. */
+export function accountNamespace(
+  creds: Pick<AwbSessionCredentials, "controlPlaneUrl" | "username"> | { controlPlaneUrl: string; username?: string; userId?: string } | null,
+): string {
+  if (!creds) return "anonymous";
+  const base = creds.controlPlaneUrl.trim().replace(/\/+$/, "").toLowerCase();
+  const op = (creds.username || ("userId" in creds ? creds.userId : "") || "operator").trim().toLowerCase();
+  return `${base}::${op}`;
+}
+
+function parseJsonSafe<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function toSafeEngine(v: string): AgentEngine {
+  return v === "codex" ? "codex" : "claude-code";
+}
+
+function toSafePermissionMode(v: string): PermissionMode {
+  if (v === "acceptEdits" || v === "plan" || v === "bypassPermissions") return v;
+  return "default";
+}
+
+/** Persist a single workspace row to NativeStore SQLite. */
+export function persistWorkspaceRow(store: BeatriceStore | null, ws: SoloWorkspaceItem): void {
+  if (!store) return;
+  try {
+    store.upsertWorkspaceJson(
+      JSON.stringify({
+        id: ws.id,
+        name: ws.name,
+        kind: ws.kind,
+        root_uri: ws.rootUri,
+        updated_at: ws.updatedAt,
+      }),
+    );
+  } catch {
+    // Ignore native store errors
+  }
+}
+
+/** Persist all Real-mode sessions & messages into NativeStore SQLite + Web Storage per account namespace. */
+export function persistRealAccountState(
+  owner: string,
+  store: BeatriceStore | null,
+  sessionList: SoloSessionItem[],
+  msgMap: Record<string, SoloMessage[]>,
+): void {
+  const sessionMetaMap: Record<string, SessionExtendedMeta> = {};
+  const msgMetaMap: Record<string, MessageExtendedMeta> = {};
+
+  if (store) {
+    for (const s of sessionList) {
+      sessionMetaMap[s.id] = {
+        owner,
+        serverSessionId: s.serverSessionId,
+        resumeId: s.resumeId,
+        pinned: s.pinned,
+        archived: s.archived,
+        worktreeBranch: s.worktreeBranch,
+        effort: s.effort,
+        fastMode: s.fastMode,
+        goal: s.goal,
+      };
+      try {
+        store.upsertSessionJson(
+          JSON.stringify({
+            id: s.id,
+            workspace_id: s.workspaceId,
+            title: s.title,
+            engine: s.engine,
+            model: s.model,
+            permission_mode: s.permissionMode,
+            updated_at: s.updatedAt,
+          }),
+        );
+      } catch {
+        // Ignore row failure
+      }
+      const msgs = msgMap[s.id] ?? [];
+      for (const m of msgs) {
+        if (m.thinking || (m.toolCalls && m.toolCalls.length > 0)) {
+          msgMetaMap[m.id] = { thinking: m.thinking, toolCalls: m.toolCalls };
+        }
+        try {
+          store.appendMessageJson(
+            JSON.stringify({
+              id: m.id,
+              session_id: m.sessionId,
+              role: m.role,
+              content: m.content,
+              created_at: m.createdAt,
+            }),
+          );
+        } catch {
+          // Ignore row failure
+        }
+      }
+    }
+    try {
+      store.setPreference(`${ACCT_META_PREF_PREFIX}${owner}`, JSON.stringify(sessionMetaMap));
+      store.setPreference(`${ACCT_MSG_META_PREF_PREFIX}${owner}`, JSON.stringify(msgMetaMap));
+    } catch {
+      // Ignore pref failure
+    }
+  }
+
+  const sanitizedMsgs: Record<string, SoloMessage[]> = {};
+  for (const s of sessionList) {
+    sanitizedMsgs[s.id] = (msgMap[s.id] ?? []).map((m) => ({
+      ...m,
+      streaming: false,
+    }));
+  }
+  const bundle: PersistedAccountBundle = {
+    version: 1,
+    owner,
+    sessions: sessionList,
+    messagesBySession: sanitizedMsgs,
+  };
+  void Storage.setItem(`${ACCT_STORAGE_PREFIX}${owner}`, JSON.stringify(bundle)).catch(() => undefined);
+}
+
+/** Delete a session from NativeStore SQLite and rewrite the account bundle snapshot. */
+export function deletePersistedRealSession(
+  owner: string,
+  store: BeatriceStore | null,
+  sessionId: string,
+  remainingSessions: SoloSessionItem[],
+  remainingMessages: Record<string, SoloMessage[]>,
+): void {
+  try {
+    store?.deleteSession(sessionId);
+  } catch {
+    // Ignore native store failure
+  }
+  persistRealAccountState(owner, store, remainingSessions, remainingMessages);
+}
+
+/**
+ * Hydrate persisted Real-mode sessions & messages for the active account namespace.
+ * Reads NativeStore SQLite first (desktop), then falls back to `Storage` (Web / wasm32)
+ * so both native and browser reloads preserve history without cross-account leakage.
+ */
+export async function hydrateRealAccountState(
+  owner: string,
+  store: BeatriceStore | null,
+  availableWorkspaces: SoloWorkspaceItem[],
+): Promise<{ sessions: SoloSessionItem[]; messagesBySession: Record<string, SoloMessage[]> } | null> {
+  const validWsIds = new Set(availableWorkspaces.map((w) => w.id));
+
+  // 1. Try NativeStore SQLite (desktop) scoped strictly to `owner` metadata table.
+  if (store) {
+    try {
+      const metaRaw = store.getPreference(`${ACCT_META_PREF_PREFIX}${owner}`);
+      const metaMap = parseJsonSafe<Record<string, SessionExtendedMeta>>(metaRaw, {});
+      const msgMetaRaw = store.getPreference(`${ACCT_MSG_META_PREF_PREFIX}${owner}`);
+      const msgMetaMap = parseJsonSafe<Record<string, MessageExtendedMeta>>(msgMetaRaw, {});
+      const rawSessions = parseJsonSafe<StoredSessionRow[]>(store.listSessionsJson(), []);
+
+      const ownedRows = rawSessions.filter(
+        (row) => metaMap[row.id]?.owner === owner && validWsIds.has(row.workspace_id),
+      );
+      if (ownedRows.length > 0) {
+        const hydratedSessions: SoloSessionItem[] = [];
+        const hydratedMessages: Record<string, SoloMessage[]> = {};
+        for (const row of ownedRows) {
+          const ext = metaMap[row.id] ?? { owner };
+          hydratedSessions.push({
+            id: row.id,
+            workspaceId: row.workspace_id,
+            title: row.title,
+            engine: toSafeEngine(row.engine),
+            model: row.model,
+            permissionMode: toSafePermissionMode(row.permission_mode),
+            pinned: Boolean(ext.pinned),
+            archived: Boolean(ext.archived),
+            serverSessionId: ext.serverSessionId,
+            resumeId: ext.resumeId,
+            worktreeBranch: ext.worktreeBranch,
+            effort: ext.effort,
+            fastMode: ext.fastMode,
+            goal: ext.goal,
+            updatedAt: row.updated_at,
+          });
+          const rawMsgs = parseJsonSafe<StoredMessageRow[]>(store.listMessagesJson(row.id), []);
+          hydratedMessages[row.id] = rawMsgs.map((m) => {
+            const mExt = msgMetaMap[m.id];
+            return {
+              id: m.id,
+              sessionId: m.session_id,
+              role: m.role === "user" ? "user" : "assistant",
+              content: m.content,
+              thinking: mExt?.thinking,
+              toolCalls: mExt?.toolCalls,
+              createdAt: m.created_at,
+              streaming: false,
+            };
+          });
+        }
+        return { sessions: hydratedSessions, messagesBySession: hydratedMessages };
+      }
+    } catch {
+      // Fall through to Storage bundle
+    }
+  }
+
+  // 2. Fallback to Storage bundle (Web wasm32 reload persistence).
+  try {
+    const raw = await Storage.getItem(`${ACCT_STORAGE_PREFIX}${owner}`);
+    if (!raw) return null;
+    const bundle = parseJsonSafe<PersistedAccountBundle | null>(raw, null);
+    if (!bundle || bundle.owner !== owner || !Array.isArray(bundle.sessions)) return null;
+    const filtered = bundle.sessions.filter((s) => validWsIds.has(s.workspaceId));
+    if (filtered.length === 0) return null;
+    const msgMap: Record<string, SoloMessage[]> = {};
+    for (const s of filtered) {
+      msgMap[s.id] = (bundle.messagesBySession[s.id] ?? []).map((m) => ({
+        ...m,
+        streaming: false,
+      }));
+    }
+    return { sessions: filtered, messagesBySession: msgMap };
+  } catch {
+    return null;
+  }
+}
+
+export const PERSISTED_UI_PREF_KEYS = [
+  "themeId",
+  "customThemeJson",
+  "wallpaperId",
+  "wallpaperMode",
+  "locale",
+  "leftSidebarWidth",
+  "rightSidebarWidth",
+] as const;
+
+export type PersistedUiPrefKey = (typeof PERSISTED_UI_PREF_KEYS)[number];
+
+/** Read persisted UI preferences asynchronously from `Storage` when NativeStore has no value (Web reload). */
+export async function hydrateMissingUiPreferences(
+  hasNativeValue: (key: PersistedUiPrefKey) => boolean,
+  applyPref: (key: PersistedUiPrefKey, value: string) => void,
+): Promise<void> {
+  await Promise.all(
+    PERSISTED_UI_PREF_KEYS.map(async (key) => {
+      if (hasNativeValue(key)) return;
+      try {
+        const val = await Storage.getItem(`beatrice.pref.${key}`);
+        if (val !== null && val !== undefined && val !== "") {
+          applyPref(key, val);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }),
+  );
+}

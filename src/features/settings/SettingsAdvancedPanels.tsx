@@ -276,40 +276,63 @@ export function SettingsRemoteAndToolsPanels(props: {
   const tokens = () => activeTheme().tokens;
   const sshIdDraft = signal("");
   const sshHostDraft = signal("");
+  const sshPortDraft = signal("22");
   const sshUserDraft = signal("deploy");
+  const sshAuthDraft = signal<"key" | "password">("key");
   const sshSecretDraft = signal("");
+  const sshDirDraft = signal("/srv/workspace");
   const sshTestResult = signal<string | null>(null);
   const editingSshId = signal<string | null>(null);
   const editSshHost = signal("");
   const editSshUser = signal("");
   const editSshPort = signal("22");
+  const editSshAuth = signal<"key" | "password">("key");
+  const editSshSecret = signal("");
 
   async function handleAddSshHost(): Promise<void> {
     const id = sshIdDraft().trim();
     const host = sshHostDraft().trim();
     const user = sshUserDraft().trim() || "root";
+    const port = Math.max(1, Math.min(65535, Number(sshPortDraft()) || 22));
     if (!id || !host) return;
-    await createSshHost({ id, host, port: 22, user, auth: "key", secret: sshSecretDraft() });
+    await createSshHost({
+      id,
+      host,
+      port,
+      user,
+      auth: sshAuthDraft(),
+      secret: sshSecretDraft(),
+    });
     sshIdDraft.set("");
     sshHostDraft.set("");
+    sshPortDraft.set("22");
     sshSecretDraft.set("");
   }
 
-  async function handleSaveEditSsh(origAuth: "key" | "password"): Promise<void> {
+  async function handleSaveEditSsh(): Promise<void> {
     const id = editingSshId();
     const host = editSshHost().trim();
     const user = editSshUser().trim() || "root";
-    const port = Number(editSshPort()) || 22;
+    const port = Math.max(1, Math.min(65535, Number(editSshPort()) || 22));
+    const secret = editSshSecret().trim();
     if (!id || !host) return;
     await updateSshHostInStore({
       mode: connectionMode(),
       creds: credentials(),
-      host: { id, host, port, user, auth: origAuth },
+      host: {
+        id,
+        host,
+        port,
+        user,
+        auth: editSshAuth(),
+        ...(secret ? { secret } : {}),
+      },
       refreshToken: refreshCurrentCredentials,
       updateList: (updater) => sshHosts.set(updater(sshHosts())),
     });
     editingSshId.set(null);
-    showToast({ title: tr("settings.sshUpdated"), description: `${id} (${host})`, tone: "success" });
+    editSshSecret.set("");
+    showToast({ title: tr("settings.sshUpdated"), description: `${id} (${host}:${port})`, tone: "success" });
   }
 
   return (
@@ -334,6 +357,18 @@ export function SettingsRemoteAndToolsPanels(props: {
               else={<Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("settings.sshEmpty")}</Text>}
             >
               <View style={{ gap: 6 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>目标远端目录：</Text>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      testID="ssh-workspace-dir-input"
+                      value={sshDirDraft()}
+                      placeholder="/srv/workspace"
+                      onChange={({ value }) => sshDirDraft.set(value)}
+                      style={props.inputStyle()}
+                    />
+                  </View>
+                </View>
                 <Each of={sshHosts()} key={(h) => h.id}>
                   {(h) => (
                     <View
@@ -346,14 +381,14 @@ export function SettingsRemoteAndToolsPanels(props: {
                         gap: 8,
                       }}
                     >
-                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 180 }}>
                           <Icon name="server" size={14} color={tokens().textSecondary} />
                           <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                             {`${h().id} — ${h().user}@${h().host}:${h().port} (${h().auth})`}
                           </Text>
                         </View>
-                        <View style={{ flexDirection: "row", gap: 5 }}>
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
                           <Button
                             testID={`ssh-edit-${h().id}`}
                             onPress={() => {
@@ -361,6 +396,8 @@ export function SettingsRemoteAndToolsPanels(props: {
                               editSshHost.set(h().host);
                               editSshUser.set(h().user);
                               editSshPort.set(String(h().port));
+                              editSshAuth.set(h().auth);
+                              editSshSecret.set("");
                             }}
                             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                           >
@@ -377,7 +414,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                           </Button>
                           <Button
                             testID={`ssh-add-ws-${h().id}`}
-                            onPress={() => addSshProject(h().id, "/srv/workspace")}
+                            onPress={() => addSshProject(h().id, sshDirDraft().trim() || "/srv/workspace")}
                             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentSoft }}
                           >
                             <Text style={{ fontSize: 11, color: tokens().accentBg }}>加入工作区</Text>
@@ -405,44 +442,65 @@ export function SettingsRemoteAndToolsPanels(props: {
                       </View>
 
                       <If when={editingSshId() === h().id}>
-                        <View testID={`ssh-edit-form-${h().id}`} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                          <View style={{ flex: 1 }}>
-                            <Input
-                              testID="ssh-edit-host"
-                              value={editSshHost()}
-                              placeholder="host"
-                              onChange={({ value }) => editSshHost.set(value)}
-                              style={props.inputStyle()}
-                            />
+                        <View testID={`ssh-edit-form-${h().id}`} style={{ gap: 6 }}>
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                            <View style={{ flex: 1, minWidth: 130 }}>
+                              <Input
+                                testID="ssh-edit-host"
+                                value={editSshHost()}
+                                placeholder="host"
+                                onChange={({ value }) => editSshHost.set(value)}
+                                style={props.inputStyle()}
+                              />
+                            </View>
+                            <View style={{ width: 90 }}>
+                              <Input
+                                testID="ssh-edit-user"
+                                value={editSshUser()}
+                                placeholder="user"
+                                onChange={({ value }) => editSshUser.set(value)}
+                                style={props.inputStyle()}
+                              />
+                            </View>
+                            <View style={{ width: 64 }}>
+                              <Input
+                                testID="ssh-edit-port"
+                                value={editSshPort()}
+                                placeholder="22"
+                                onChange={({ value }) => editSshPort.set(value)}
+                                style={props.inputStyle()}
+                              />
+                            </View>
+                            <Button
+                              testID="ssh-edit-auth-toggle"
+                              onPress={() => editSshAuth.set(editSshAuth() === "key" ? "password" : "key")}
+                              style={{ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderDefault, backgroundColor: tokens().surfaceCard }}
+                            >
+                              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{editSshAuth()}</Text>
+                            </Button>
                           </View>
-                          <View style={{ width: 90 }}>
-                            <Input
-                              testID="ssh-edit-user"
-                              value={editSshUser()}
-                              placeholder="user"
-                              onChange={({ value }) => editSshUser.set(value)}
-                              style={props.inputStyle()}
-                            />
+                          <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                            <View style={{ flex: 1 }}>
+                              <Input
+                                testID="ssh-edit-secret"
+                                value={editSshSecret()}
+                                placeholder={editSshAuth() === "key" ? "可选：更新私钥内容" : "可选：更新登录密码"}
+                                onChange={({ value }) => editSshSecret.set(value)}
+                                style={props.inputStyle()}
+                              />
+                            </View>
+                            <Button
+                              testID="ssh-edit-save-btn"
+                              onPress={() => {
+                                void handleSaveEditSsh();
+                              }}
+                              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: tokens().accentBg }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                                {tr("team.settings.save")}
+                              </Text>
+                            </Button>
                           </View>
-                          <View style={{ width: 64 }}>
-                            <Input
-                              value={editSshPort()}
-                              placeholder="22"
-                              onChange={({ value }) => editSshPort.set(value)}
-                              style={props.inputStyle()}
-                            />
-                          </View>
-                          <Button
-                            testID="ssh-edit-save-btn"
-                            onPress={() => {
-                              void handleSaveEditSsh(h().auth);
-                            }}
-                            style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: tokens().accentBg }}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
-                              {tr("team.settings.save")}
-                            </Text>
-                          </Button>
                         </View>
                       </If>
                     </View>
@@ -451,27 +509,71 @@ export function SettingsRemoteAndToolsPanels(props: {
               </View>
             </If>
 
-            <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-              <View style={{ width: 110 }}>
-                <Input testID="ssh-add-id" value={sshIdDraft()} placeholder="alias" onChange={({ value }) => sshIdDraft.set(value)} style={props.inputStyle()} />
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                <View style={{ width: 100 }}>
+                  <Input testID="ssh-add-id" value={sshIdDraft()} placeholder="alias" onChange={({ value }) => sshIdDraft.set(value)} style={props.inputStyle()} />
+                </View>
+                <View style={{ flex: 1, minWidth: 130 }}>
+                  <Input testID="ssh-add-host" value={sshHostDraft()} placeholder="192.168.1.10" onChange={({ value }) => sshHostDraft.set(value)} style={props.inputStyle()} />
+                </View>
+                <View style={{ width: 64 }}>
+                  <Input testID="ssh-add-port" value={sshPortDraft()} placeholder="22" onChange={({ value }) => sshPortDraft.set(value)} style={props.inputStyle()} />
+                </View>
+                <View style={{ width: 84 }}>
+                  <Input testID="ssh-add-user" value={sshUserDraft()} placeholder="user" onChange={({ value }) => sshUserDraft.set(value)} style={props.inputStyle()} />
+                </View>
+                <Button
+                  testID="ssh-add-auth-key"
+                  onPress={() => sshAuthDraft.set("key")}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 6,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: sshAuthDraft() === "key" ? tokens().accentBg : tokens().borderSubtle,
+                    backgroundColor: sshAuthDraft() === "key" ? tokens().accentSoft : tokens().surfaceCard,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>key</Text>
+                </Button>
+                <Button
+                  testID="ssh-add-auth-password"
+                  onPress={() => sshAuthDraft.set("password")}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 6,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: sshAuthDraft() === "password" ? tokens().accentBg : tokens().borderSubtle,
+                    backgroundColor: sshAuthDraft() === "password" ? tokens().accentSoft : tokens().surfaceCard,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>password</Text>
+                </Button>
               </View>
-              <View style={{ flex: 1 }}>
-                <Input testID="ssh-add-host" value={sshHostDraft()} placeholder="192.168.1.10" onChange={({ value }) => sshHostDraft.set(value)} style={props.inputStyle()} />
+              <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                <View style={{ flex: 1 }}>
+                  <Input
+                    testID="ssh-add-secret"
+                    value={sshSecretDraft()}
+                    placeholder={sshAuthDraft() === "key" ? "SSH 私钥内容（由 Execution Node 托管，不读取本机 ~/.ssh）" : "SSH 登录密码"}
+                    onChange={({ value }) => sshSecretDraft.set(value)}
+                    style={props.inputStyle()}
+                  />
+                </View>
+                <Button
+                  testID="ssh-add-submit"
+                  onPress={() => {
+                    void handleAddSshHost();
+                  }}
+                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                    {tr("settings.sshAdd")}
+                  </Text>
+                </Button>
               </View>
-              <View style={{ width: 90 }}>
-                <Input testID="ssh-add-user" value={sshUserDraft()} placeholder="user" onChange={({ value }) => sshUserDraft.set(value)} style={props.inputStyle()} />
-              </View>
-              <Button
-                testID="ssh-add-submit"
-                onPress={() => {
-                  void handleAddSshHost();
-                }}
-                style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
-                  {tr("settings.sshAdd")}
-                </Text>
-              </Button>
             </View>
           </View>
 

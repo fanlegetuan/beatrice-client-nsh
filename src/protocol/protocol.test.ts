@@ -334,3 +334,192 @@ test("aggregateOperatorUsage filters by engine and computes sorted model percent
   expect(codexOnly.byModel.length).toBe(1);
   expect(codexOnly.byModel[0].percent).toBe(100);
 });
+
+import { BeatriceStore } from "beatrice-native";
+import { buildClaudeQueryStartParams } from "../agent/claudeRuntime";
+import { buildCodexThreadParams, buildCodexTurnStartParams } from "../agent/codexRuntime";
+import {
+  accountNamespace,
+  deletePersistedRealSession,
+  hydrateRealAccountState,
+  persistRealAccountState,
+} from "../state/persistence";
+import {
+  buildAutopilotCreateWireBody,
+  buildGoalCreateWireBody,
+  buildIssuePatchWireBody,
+  buildSquadCreateWireBody,
+  statusNameToWireKey,
+} from "../transport/teamClient";
+
+test("Team REST wire payload builders match verified Beatrice Control Plane contracts", () => {
+  const statuses = [
+    { id: "st-1", key: "todo", name: "Open", category: "unstarted" },
+    { id: "st-2", key: "in_progress", name: "In Progress", category: "started" },
+    { id: "st-3", key: "qa_review", name: "QA Review", category: "started" },
+  ];
+  expect(statusNameToWireKey("In Progress", statuses)).toBe("in_progress");
+  expect(statusNameToWireKey("QA Review", statuses)).toBe("qa_review");
+  expect(statusNameToWireKey("Done")).toBe("done");
+
+  const issuePatch = buildIssuePatchWireBody({ status_name: "In Progress", priority: "urgent", revision: 4 }, statuses);
+  expect(issuePatch).toEqual({ status: "in_progress", priority: "urgent", revision: 4 });
+  expect("status_name" in issuePatch).toBe(false);
+
+  const goalBody = buildGoalCreateWireBody({ title: "Ship NSH Parity", summary: "All 6 gates green" }, "usr-42");
+  expect(goalBody).toEqual({
+    objective: "Ship NSH Parity",
+    done_when: "All 6 gates green",
+    owner_type: "member",
+    owner_id: "usr-42",
+    due_date: null,
+    token_budget: null,
+  });
+
+  const apBody = buildAutopilotCreateWireBody(
+    { name: "Nightly Audit", schedule: "0 2 * * *", prompt: "Run parity audit", assignee_id: "emp-1" },
+    "usr-42",
+  );
+  expect(apBody.title).toBe("Nightly Audit");
+  expect(apBody.description).toBe("Run parity audit");
+  expect(apBody.assignee_type).toBe("employee");
+  expect(apBody.assignee_id).toBe("emp-1");
+  expect(apBody.execution_mode).toBe("create_issue");
+  expect(Array.isArray(apBody.triggers)).toBe(true);
+  expect((apBody.triggers as Array<Record<string, unknown>>)[0]).toEqual({
+    kind: "schedule",
+    cron_expression: "0 2 * * *",
+    timezone: "Asia/Shanghai",
+  });
+
+  const squadBody = buildSquadCreateWireBody({ name: "Core Squad", description: "Parity team" }, "emp-1");
+  expect(squadBody).toEqual({
+    name: "Core Squad",
+    description: "Parity team",
+    leader_id: "emp-1",
+    avatar: "",
+  });
+  expect("member_ids" in squadBody).toBe(false);
+});
+
+test("Claude and Codex runtime wire builders forward effort, fastMode, and systemPrompt cleanly", () => {
+  const claudeDefault = buildClaudeQueryStartParams({
+    awbSessionId: "s-1",
+    cwd: "/ws/demo",
+    model: "claude-sonnet-4-6",
+    permissionMode: "default",
+    fastMode: false,
+  });
+  expect("extraOptions" in claudeDefault).toBe(false);
+  expect("systemPrompt" in claudeDefault).toBe(false);
+
+  const claudeFull = buildClaudeQueryStartParams({
+    awbSessionId: "s-1",
+    cwd: "/ws/demo",
+    model: "claude-sonnet-4-6",
+    permissionMode: "plan",
+    effort: "high",
+    fastMode: true,
+    userSystemPrompt: "Always write concise Chinese summaries.",
+  });
+  expect(claudeFull.extraOptions).toEqual({ effort: "high", settings: { fastMode: true } });
+  expect(claudeFull.systemPrompt).toEqual({
+    type: "preset",
+    preset: "claude_code",
+    append: "Always write concise Chinese summaries.",
+  });
+
+  const codexLegacy = buildCodexThreadParams({
+    model: "gpt-5",
+    cwd: "/ws/demo",
+    permissionMode: "default",
+    awbSessionId: "s-2",
+    fastMode: false,
+  });
+  expect("model" in codexLegacy).toBe(false);
+  expect("serviceTier" in codexLegacy).toBe(false);
+
+  const codexFast = buildCodexThreadParams({
+    model: "gpt-5.4",
+    cwd: "/ws/demo",
+    permissionMode: "acceptEdits",
+    awbSessionId: "s-2",
+    fastMode: true,
+    userSystemPrompt: "Use strict TypeScript.",
+  });
+  expect(codexFast.model).toBe("gpt-5.4");
+  expect(codexFast.serviceTier).toBe("fast");
+  expect(codexFast.developerInstructions).toBe("Use strict TypeScript.");
+
+  const codexTurn = buildCodexTurnStartParams({
+    threadId: "thr-1",
+    text: "Check parity",
+    cwd: "/ws/demo",
+    model: "gpt-5.4",
+    permissionMode: "default",
+    effort: "high",
+    fastMode: true,
+  });
+  expect(codexTurn.effort).toBe("high");
+  expect(codexTurn.serviceTier).toBe("fast");
+});
+
+test("Real-mode SQLite persistence isolates accounts and hydrates sessions, resumeIds, and messages across cold restart", async () => {
+  const store = BeatriceStore.openPath(":memory:");
+  const wsList = [{ id: "ws-1", name: "ws-1", kind: "awb" as const, rootUri: "awb://ws-1", updatedAt: 100 }];
+  const ownerA = accountNamespace({ controlPlaneUrl: "https://cp.example.com/", username: "alice" });
+  const ownerB = accountNamespace({ controlPlaneUrl: "https://cp.example.com", username: "bob" });
+
+  const sessA = {
+    id: "sess-a1",
+    workspaceId: "ws-1",
+    title: "Alice Session",
+    engine: "claude-code" as const,
+    model: "claude-sonnet-4-6",
+    permissionMode: "plan" as const,
+    pinned: true,
+    serverSessionId: "srv-sess-a1",
+    resumeId: "sdk-resume-a1",
+    effort: "high",
+    fastMode: true,
+    updatedAt: 200,
+  };
+  const msgA = {
+    id: "msg-a1",
+    sessionId: "sess-a1",
+    role: "assistant" as const,
+    content: "Hydrated answer",
+    thinking: "Checked contract",
+    createdAt: 210,
+  };
+  const sessB = {
+    id: "sess-b1",
+    workspaceId: "ws-1",
+    title: "Bob Private Session",
+    engine: "codex" as const,
+    model: "gpt-5.4",
+    permissionMode: "default" as const,
+    pinned: false,
+    serverSessionId: "srv-sess-b1",
+    updatedAt: 220,
+  };
+
+  persistRealAccountState(ownerA, store, [sessA], { "sess-a1": [msgA] });
+  persistRealAccountState(ownerB, store, [sessB], { "sess-b1": [] });
+
+  const restoredA = await hydrateRealAccountState(ownerA, store, wsList);
+  expect(restoredA?.sessions.map((s) => s.id)).toEqual(["sess-a1"]);
+  expect(restoredA?.sessions[0].serverSessionId).toBe("srv-sess-a1");
+  expect(restoredA?.sessions[0].resumeId).toBe("sdk-resume-a1");
+  expect(restoredA?.sessions[0].effort).toBe("high");
+  expect(restoredA?.sessions[0].fastMode).toBe(true);
+  expect(restoredA?.messagesBySession["sess-a1"]?.[0].thinking).toBe("Checked contract");
+
+  const restoredB = await hydrateRealAccountState(ownerB, store, wsList);
+  expect(restoredB?.sessions.map((s) => s.id)).toEqual(["sess-b1"]);
+
+  deletePersistedRealSession(ownerA, store, "sess-a1", [], {});
+  const afterDeleteA = await hydrateRealAccountState(ownerA, store, wsList);
+  expect(afterDeleteA).toBe(null);
+});
+

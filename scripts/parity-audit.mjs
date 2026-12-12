@@ -1,0 +1,339 @@
+#!/usr/bin/env node
+/**
+ * Dual-repository parity audit & guardrail checker for beatrice-client-nsh vs beatrice/client.
+ *
+ * Usage:
+ *   node scripts/parity-audit.mjs [--ref /path/to/beatrice/client] [--json] [--strict-guards]
+ *
+ * Checks:
+ *   1. Dead / unused transport API exports (catches "defined wrapper but UI only mutated local signal").
+ *   2. AWB Hide-List / ADR-0039 red-line guard (fails if hidden tabs/features leak into UI).
+ *   3. Hardcoded product name guard in new JSX UI strings.
+ *   4. Dual-repo REST / Node RPC / Team SSE coverage report against the read-only reference repo.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+function parseArgs(argv) {
+  const args = { ref: null, json: false, strictGuards: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--ref' && argv[i + 1]) {
+      args.ref = path.resolve(argv[++i]);
+    } else if (a === '--json') {
+      args.json = true;
+    } else if (a === '--strict-guards') {
+      args.strictGuards = true;
+    }
+  }
+  return args;
+}
+
+function walkFiles(dir, exts, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'dist' || entry.name === 'target') {
+      continue;
+    }
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkFiles(full, exts, out);
+    } else if (exts.some((ext) => entry.name.endsWith(ext))) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function resolveRefDir(cliRef) {
+  if (cliRef && fs.existsSync(cliRef)) return cliRef;
+  if (process.env.BEATRICE_REF_DIR && fs.existsSync(process.env.BEATRICE_REF_DIR)) {
+    return path.resolve(process.env.BEATRICE_REF_DIR);
+  }
+  const upstreamPath = path.join(ROOT, '.upstream-sync');
+  if (fs.existsSync(upstreamPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(upstreamPath, 'utf8'));
+      for (const candidate of cfg.referenceSearchPaths || []) {
+        const resolved = path.resolve(ROOT, candidate);
+        if (fs.existsSync(resolved)) return resolved;
+      }
+    } catch {
+      // ignore malformed json
+    }
+  }
+  return null;
+}
+
+function normalizeTeamPath(raw) {
+  return raw
+    .replace(/\$\{[^}]+\}/g, ':param')
+    .replace(/\?.*$/, '')
+    .replace(/\/+$/, '');
+}
+
+function extractTeamPaths(files) {
+  const found = new Set();
+  const re = /\/team\/v1\/[A-Za-z0-9_${}.:/-]+/g;
+  for (const f of files) {
+    if (f.includes('.test.') || f.includes('__tests__')) continue;
+    const text = fs.readFileSync(f, 'utf8');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      found.add(normalizeTeamPath(m[0]));
+    }
+  }
+  return found;
+}
+
+function extractNodeRpcMethods(files, mode) {
+  const found = new Set();
+  const reTarget = /nodeRpc(?:<[\s\S]{0,400}?>)?\(\s*[A-Za-z0-9_.]+\s*,\s*['"]([a-z][a-z0-9_]+)['"]/g;
+  const reTargetInline = /['"](ssh_fs_list|ssh_fs_read|ssh_fs_write|ssh_fs_mkdir|ssh_fs_rename|ssh_fs_delete|fs_list|fs_read|fs_write|fs_mkdir|fs_rename|fs_delete)['"]/g;
+  const reRefRpc = /\.rpc(?:<[\s\S]{0,300}?>)?\(\s*['"]([a-z0-9_]+)['"]/g;
+  const reRefAllowlist = /^\s*'([a-z0-9_]+)',\s*$/gm;
+  for (const f of files) {
+    if (f.includes('.test.') || f.includes('__tests__')) continue;
+    const text = fs.readFileSync(f, 'utf8');
+    const re = mode === 'target' ? reTarget : reRefRpc;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[1].includes('_') || m[1] === 'whoami' || m[1] === 'memory') {
+        found.add(m[1]);
+      }
+    }
+    if (mode === 'target' && f.includes(`${path.sep}transport${path.sep}`)) {
+      let im;
+      while ((im = reTargetInline.exec(text)) !== null) {
+        found.add(im[1]);
+      }
+    }
+    if (mode === 'ref' && f.endsWith(path.join('main', 'awb', 'ipc.ts'))) {
+      let a;
+      while ((a = reRefAllowlist.exec(text)) !== null) {
+        if (a[1].includes('_') || a[1] === 'whoami' || a[1] === 'memory') {
+          found.add(a[1]);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+function extractSsePrefixes(file) {
+  if (!fs.existsSync(file)) return [];
+  const text = fs.readFileSync(file, 'utf8');
+  const set = new Set();
+  const re = /['"]([a-z_]+:[a-z_*]+|[a-z_]+_)['"]/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m[1].includes(':') || m[1].startsWith('goal_') || m[1].startsWith('project_')) {
+      set.add(m[1]);
+    }
+  }
+  return [...set].sort();
+}
+
+function loadManifest() {
+  const manifestPath = path.join(ROOT, 'docs', 'parity-manifest.json');
+  if (!fs.existsSync(manifestPath)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function checkUnusedTransportExports(srcFiles, allowedSet) {
+  const transportFiles = [
+    path.join(ROOT, 'src', 'transport', 'teamClient.ts'),
+    path.join(ROOT, 'src', 'transport', 'nodeClient.ts'),
+    path.join(ROOT, 'src', 'transport', 'nodeM3Client.ts'),
+  ].filter((f) => fs.existsSync(f));
+
+  const consumerFiles = srcFiles.filter(
+    (f) => !f.includes(`${path.sep}transport${path.sep}`) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'),
+  );
+  const consumerBlob = consumerFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+
+  const unused = [];
+  const exportFnRe = /export\s+(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/g;
+  for (const tf of transportFiles) {
+    const content = fs.readFileSync(tf, 'utf8');
+    let m;
+    while ((m = exportFnRe.exec(content)) !== null) {
+      const fnName = m[1];
+      if (allowedSet.has(fnName)) continue;
+      const useRe = new RegExp(`\\b${fnName}\\b`);
+      if (!useRe.test(consumerBlob)) {
+        unused.push({ file: path.relative(ROOT, tf), name: fnName });
+      }
+    }
+  }
+  return unused;
+}
+
+function checkAwbRedLines() {
+  const violations = [];
+  const settingsView = path.join(ROOT, 'src', 'features', 'settings', 'SettingsView.tsx');
+  if (fs.existsSync(settingsView)) {
+    const text = fs.readFileSync(settingsView, 'utf8');
+    for (const forbidden of ['"im-bot"', '"voice-input"', '"billing"', '"device-link"', '"ghost"']) {
+      if (text.includes(forbidden)) {
+        violations.push(`SettingsView.tsx exposes AWB-hidden tab ${forbidden}`);
+      }
+    }
+  }
+
+  const waveDStore = path.join(ROOT, 'src', 'state', 'settingsWaveDStore.ts');
+  if (fs.existsSync(waveDStore)) {
+    const text = fs.readFileSync(waveDStore, 'utf8');
+    const sectionsMatch = text.match(/export const SETTINGS_SEARCH_SECTIONS[\s\S]*?\];/);
+    if (sectionsMatch) {
+      const block = sectionsMatch[0].toLowerCase();
+      for (const kw of ['im-bot', 'voice-input', 'billing', 'keep-awake', 'smart contacts', 'cshare']) {
+        if (block.includes(kw)) {
+          violations.push(`SETTINGS_SEARCH_SECTIONS indexes forbidden AWB-hidden keyword "${kw}"`);
+        }
+      }
+    }
+  }
+
+  const projectsFile = path.join(ROOT, 'src', 'features', 'team', 'TeamGoalsProjectsView.tsx');
+  if (fs.existsSync(projectsFile)) {
+    const text = fs.readFileSync(projectsFile, 'utf8');
+    const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    if (/\bsvn\b/i.test(stripped)) {
+      violations.push('TeamGoalsProjectsView.tsx references SVN outside comments (violates ADR-0039)');
+    }
+  }
+
+  const storeFile = path.join(ROOT, 'src', 'state', 'rightSidebarExtrasStore.ts');
+  if (fs.existsSync(storeFile)) {
+    const text = fs.readFileSync(storeFile, 'utf8');
+    if (!text.includes('kind !== "agent"') && !text.includes("kind !== 'agent'")) {
+      violations.push('rightSidebarExtrasStore.ts missing kind !== "agent" filter for Background Tasks');
+    }
+  }
+
+  return violations;
+}
+
+function checkStoreHydrationWiring() {
+  const warnings = [];
+  const srcFiles = walkFiles(path.join(ROOT, 'src'), ['.ts', '.tsx']).filter(
+    (f) => !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'),
+  );
+  const blob = srcFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  // Rust-declared NativeStore methods only need >= 1 call site in src/
+  for (const method of ['listSessionsJson', 'listMessagesJson', 'deleteSession']) {
+    const matches = blob.match(new RegExp(`\\.${method}\\b`, 'g')) || [];
+    if (matches.length < 1) {
+      warnings.push(`Critical NativeStore method "${method}" has no call site in src/`);
+    }
+  }
+  // TS-declared transport functions need >= 2 occurrences (declaration + at least 1 caller)
+  for (const method of ['markTeamInboxRead', 'archiveTeamInboxItem', 'fetchIssueRuns', 'fetchSpacePins']) {
+    const matches = blob.match(new RegExp(`\\b${method}\\b`, 'g')) || [];
+    if (matches.length < 2) {
+      warnings.push(`Critical transport API "${method}" appears unwired (occurrences=${matches.length})`);
+    }
+  }
+  return warnings;
+}
+
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const manifest = loadManifest();
+  const allowedUnused = new Set(manifest.allowedUnusedTransportExports || []);
+  const srcDir = path.join(ROOT, 'src');
+  const targetFiles = walkFiles(srcDir, ['.ts', '.tsx']);
+  const refDir = resolveRefDir(args.ref);
+
+  const unusedExports = checkUnusedTransportExports(targetFiles, allowedUnused);
+  const awbViolations = checkAwbRedLines();
+  const wiringWarnings = checkStoreHydrationWiring();
+
+  const targetTeamPaths = extractTeamPaths(targetFiles);
+  const targetRpcMethods = extractNodeRpcMethods(targetFiles, 'target');
+  const sseHandlers = extractSsePrefixes(path.join(ROOT, 'src', 'state', 'appStore.ts'));
+
+  let refStats = null;
+  if (refDir) {
+    const refTeamFiles = walkFiles(path.join(refDir, 'apps', 'desktop', 'src', 'renderer', 'features', 'team'), ['.ts', '.tsx']);
+    const refAwbFiles = walkFiles(path.join(refDir, 'apps', 'desktop', 'src', 'main', 'awb'), ['.ts', '.tsx']);
+    const refTeamPaths = extractTeamPaths(refTeamFiles);
+    const refRpcMethods = extractNodeRpcMethods(refAwbFiles, 'ref');
+
+    const coveredTeam = [...refTeamPaths].filter((p) => targetTeamPaths.has(p));
+    const missingTeam = [...refTeamPaths].filter((p) => !targetTeamPaths.has(p)).sort();
+    const coveredRpc = [...refRpcMethods].filter((m) => targetRpcMethods.has(m));
+    const missingRpc = [...refRpcMethods].filter((m) => !targetRpcMethods.has(m)).sort();
+
+    refStats = {
+      refDir,
+      teamRest: {
+        refCount: refTeamPaths.size,
+        targetCount: targetTeamPaths.size,
+        exactMatched: coveredTeam.length,
+        missingSample: missingTeam.slice(0, 25),
+        missingTotal: missingTeam.length,
+      },
+      nodeRpc: {
+        refCount: refRpcMethods.size,
+        targetCount: targetRpcMethods.size,
+        exactMatched: coveredRpc.length,
+        missing: missingRpc,
+      },
+    };
+  }
+
+  const report = {
+    ok: awbViolations.length === 0 && wiringWarnings.length === 0,
+    awbViolations,
+    wiringWarnings,
+    unusedTransportExports: unusedExports,
+    targetCounts: {
+      teamRestRoutes: targetTeamPaths.size,
+      nodeRpcMethods: targetRpcMethods.size,
+      sseEventTokens: sseHandlers.length,
+    },
+    refComparison: refStats,
+  };
+
+  if (args.json) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log('=== Beatrice NSH Parity Audit ===');
+    console.log(`Target Team REST routes: ${targetTeamPaths.size}`);
+    console.log(`Target Node RPC methods: ${targetRpcMethods.size}`);
+    console.log(`Target SSE event tokens: ${sseHandlers.length}`);
+    console.log(`AWB red-line violations: ${awbViolations.length}`);
+    for (const v of awbViolations) console.log(`  [FAIL] ${v}`);
+    console.log(`Critical wiring checks: ${wiringWarnings.length === 0 ? 'OK' : `${wiringWarnings.length} issue(s)`}`);
+    for (const w of wiringWarnings) console.log(`  [WARN] ${w}`);
+    console.log(`Unused transport exports: ${unusedExports.length}`);
+    for (const u of unusedExports) console.log(`  [UNUSED] ${u.file}: ${u.name}`);
+    if (refStats) {
+      console.log(`--- Reference Comparison (${refStats.refDir}) ---`);
+      console.log(
+        `Team REST exact match: ${refStats.teamRest.exactMatched}/${refStats.teamRest.refCount} (${refStats.teamRest.missingTotal} ref routes unimplemented/differently parameterized)`,
+      );
+      console.log(
+        `Node RPC exact match:  ${refStats.nodeRpc.exactMatched}/${refStats.nodeRpc.refCount} (missing: ${refStats.nodeRpc.missing.join(', ') || 'none'})`,
+      );
+    } else {
+      console.log('Reference repo not found locally; skipped dual-repo diff.');
+    }
+  }
+
+  if (awbViolations.length > 0 || (args.strictGuards && (wiringWarnings.length > 0 || unusedExports.length > 0))) {
+    process.exit(1);
+  }
+}
+
+main();

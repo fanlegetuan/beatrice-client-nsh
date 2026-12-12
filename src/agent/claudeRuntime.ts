@@ -165,6 +165,43 @@ function mapSdkPermissionMode(mode: PermissionMode): string {
   return mode;
 }
 
+export interface ClaudeQueryStartInput {
+  awbSessionId: string;
+  cwd: string;
+  model: string;
+  permissionMode: PermissionMode;
+  resumeId?: string | null;
+  effort?: string;
+  fastMode?: boolean;
+  userSystemPrompt?: string;
+}
+
+/** Build verified `/cc-mgr` `query/start` payload matching maker-cc-manager QueryStartParams & flag-settings.ts. */
+export function buildClaudeQueryStartParams(input: ClaudeQueryStartInput): Record<string, unknown> {
+  const promptAppend = input.userSystemPrompt?.trim();
+  const extraOptions: Record<string, unknown> = {};
+  if (input.effort && input.effort.trim()) {
+    extraOptions.effort = input.effort.trim();
+  }
+  if (input.fastMode === true) {
+    extraOptions.settings = { fastMode: true };
+  }
+  return {
+    sessionId: input.awbSessionId,
+    awbSessionId: input.awbSessionId,
+    ...(input.resumeId ? { resumeSdkSessionId: input.resumeId } : {}),
+    cwd: input.cwd,
+    model: input.model,
+    permissionMode: mapSdkPermissionMode(input.permissionMode),
+    hostPermissionMode: input.permissionMode,
+    interactive: true,
+    ...(promptAppend
+      ? { systemPrompt: { type: "preset", preset: "claude_code", append: promptAppend } }
+      : {}),
+    ...(Object.keys(extraOptions).length > 0 ? { extraOptions } : {}),
+  };
+}
+
 export async function startClaudeRuntime(params: {
   creds: AwbSessionCredentials;
   awbSessionId: string;
@@ -172,15 +209,22 @@ export async function startClaudeRuntime(params: {
   model: string;
   permissionMode: PermissionMode;
   resumeId?: string | null;
+  effort?: string;
+  fastMode?: boolean;
+  userSystemPrompt?: string;
   refreshToken?: RefreshTokenFn;
+  onConnectionState?: (state: "connected" | "reconnecting" | "offline") => void;
   onEvent: (event: AgentEvent) => void;
 }): Promise<AgentRuntimeHandle> {
-  const parser = new NdjsonParser();
+  let parser = new NdjsonParser();
   const pendingRpcs = new Map<number, PendingRpc>();
   const pendingApprovals = new Map<string, PendingApprovalMeta>();
   let nextRpcId = 1;
   let socket: BeatriceSocketHandle | null = null;
   let closed = false;
+  let latestResumeId: string | null = params.resumeId ?? null;
+  let currentPermissionMode = params.permissionMode;
+  let reconnecting = false;
 
   const sendLine = async (payload: unknown): Promise<void> => {
     if (!socket || closed) throw new Error("Claude socket closed");
@@ -232,6 +276,7 @@ export async function startClaudeRuntime(params: {
           params.onEvent(ev);
         }
       } else if (obj.method === "session/closed") {
+        closed = true;
         params.onEvent({ type: "closed", reason: String(np.detail ?? np.reason ?? "closed") });
       }
       return;
@@ -258,44 +303,79 @@ export async function startClaudeRuntime(params: {
     }
   };
 
-  socket = await connectNodeSocketWithRefresh({
-    creds: params.creds,
-    path: `/cc-mgr?session_id=${encodeURIComponent(params.awbSessionId)}`,
-    refreshToken: params.refreshToken,
-    onText: (chunk) => {
-      for (const frame of parser.push(chunk)) handleIncoming(frame);
-    },
-    onClose: (_code, reason) => {
-      closed = true;
-      for (const frame of parser.flush()) handleIncoming(frame);
-      for (const p of pendingRpcs.values()) p.reject(new Error("Claude WebSocket closed"));
-      pendingRpcs.clear();
-      params.onEvent({ type: "closed", reason: reason || "closed" });
-    },
-    onError: (err) => params.onEvent({ type: "error", message: err.message }),
-  });
+  const openAndHandshake = async (): Promise<void> => {
+    parser = new NdjsonParser();
+    socket = await connectNodeSocketWithRefresh({
+      creds: params.creds,
+      path: `/cc-mgr?session_id=${encodeURIComponent(params.awbSessionId)}`,
+      refreshToken: params.refreshToken,
+      onText: (chunk) => {
+        for (const frame of parser.push(chunk)) handleIncoming(frame);
+      },
+      onClose: (_code, reason) => {
+        for (const frame of parser.flush()) handleIncoming(frame);
+        for (const p of pendingRpcs.values()) p.reject(new Error("Claude WebSocket closed"));
+        pendingRpcs.clear();
+        if (closed || reconnecting) {
+          if (closed) params.onEvent({ type: "closed", reason: reason || "closed" });
+          return;
+        }
+        // Unexpected drop: attempt bounded automatic reconnect with backoff
+        reconnecting = true;
+        params.onConnectionState?.("reconnecting");
+        void (async () => {
+          for (let attempt = 1; attempt <= 3 && !closed; attempt += 1) {
+            await new Promise((r) => setTimeout(r, attempt * 600));
+            if (closed) break;
+            try {
+              await openAndHandshake();
+              reconnecting = false;
+              params.onConnectionState?.("connected");
+              return;
+            } catch {
+              // Retry until exhausted
+            }
+          }
+          reconnecting = false;
+          closed = true;
+          params.onConnectionState?.("offline");
+          params.onEvent({ type: "closed", reason: reason || "disconnected" });
+        })();
+      },
+      onError: (err) => {
+        if (!reconnecting) params.onEvent({ type: "error", message: err.message });
+      },
+    });
 
-  await rpcCall("protocol/hello", {
-    protocolVersion: PROTOCOL_VERSION,
-    clientId: "beatrice-nsh",
-  });
+    await rpcCall("protocol/hello", {
+      protocolVersion: PROTOCOL_VERSION,
+      clientId: "beatrice-nsh",
+    });
 
-  const started = await rpcCall<{ sessionId?: string; sdkSessionId?: string }>("query/start", {
-    sessionId: params.awbSessionId,
-    awbSessionId: params.awbSessionId,
-    ...(params.resumeId ? { resumeSdkSessionId: params.resumeId } : {}),
-    cwd: params.cwd,
-    model: params.model,
-    permissionMode: mapSdkPermissionMode(params.permissionMode),
-    hostPermissionMode: params.permissionMode,
-    interactive: true,
-  });
+    const started = await rpcCall<{ sessionId?: string; sdkSessionId?: string }>(
+      "query/start",
+      buildClaudeQueryStartParams({
+        awbSessionId: params.awbSessionId,
+        cwd: params.cwd,
+        model: params.model,
+        permissionMode: currentPermissionMode,
+        resumeId: latestResumeId,
+        effort: params.effort,
+        fastMode: params.fastMode,
+        userSystemPrompt: params.userSystemPrompt,
+      }),
+    );
 
-  params.onEvent({
-    type: "session_ready",
-    serverSessionId: String(started.sessionId ?? params.awbSessionId),
-    resumeId: started.sdkSessionId ?? params.resumeId ?? null,
-  });
+    latestResumeId = started.sdkSessionId ?? latestResumeId;
+    params.onConnectionState?.("connected");
+    params.onEvent({
+      type: "session_ready",
+      serverSessionId: String(started.sessionId ?? params.awbSessionId),
+      resumeId: latestResumeId,
+    });
+  };
+
+  await openAndHandshake();
 
   return {
     engine: "claude-code",
@@ -314,6 +394,7 @@ export async function startClaudeRuntime(params: {
       await rpcCall("query/interrupt", { sessionId: params.awbSessionId });
     },
     async setPermissionMode(mode: PermissionMode): Promise<void> {
+      currentPermissionMode = mode;
       await rpcCall("query/setPermissionMode", {
         sessionId: params.awbSessionId,
         mode: mapSdkPermissionMode(mode),

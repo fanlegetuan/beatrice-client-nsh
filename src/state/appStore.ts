@@ -18,14 +18,17 @@ import {
   setSpaceCatalog,
 } from "../team/spaceCatalog";
 import {
+  activeChatId,
   createGoalAction,
   createIssueAction,
   createProjectAction,
   createAutopilotAction,
   createSquadAction,
   createTeamSkillAction,
+  loadIssueRunsAction,
   loadRealTeamDomain,
   patchIssueAction,
+  refreshActiveChatMessages,
   runAutopilotAction,
   seedDemoTeamDomain,
   selectOrStartEmployeeChat,
@@ -110,6 +113,7 @@ import {
   createManagedWorktreeForSession,
   deleteSavepointAction,
   loadPersonalPrefsFromStorage,
+  loadSavepointsAction,
   previewSavepointAction,
   refreshM3RealState,
   refreshWorktreeForWorkspace,
@@ -117,10 +121,12 @@ import {
   seedDemoM3State,
   showArchivedSessions,
   soloView,
+  userSystemPrompt,
   worktreeEnabled,
 } from "./m3Store";
 import {
   archiveEmployee,
+  archiveTeamInboxItem,
   copyEmployee,
   createSpaceEmployee,
   createSpaceShareLink,
@@ -130,6 +136,7 @@ import {
   fetchTeamInbox,
   fetchTeamIssueDetail,
   fetchTeamSpaces,
+  markTeamInboxRead,
   pinTeamSpace,
   restoreEmployee,
   startTeamEventStream,
@@ -142,6 +149,7 @@ import {
   normalizeSpacePrefix,
   seedDemoTeamSpaceSettings,
   spaceInviteUrl,
+  spaceStatuses,
   validateEmployeeCreateInput,
 } from "./teamSpaceSettingsStore";
 import {
@@ -154,6 +162,15 @@ import {
   loadWaveDPrefsFromStorage,
   seedDemoWaveDState,
 } from "./settingsWaveDStore";
+import {
+  accountNamespace,
+  deletePersistedRealSession,
+  hydrateMissingUiPreferences,
+  hydrateRealAccountState,
+  persistRealAccountState,
+  persistWorkspaceRow,
+  type PersistedUiPrefKey,
+} from "./persistence";
 import type {
   AgentCapabilitiesSummary,
   AgentEngine,
@@ -369,6 +386,51 @@ function clearTimers(): void {
   void closeAllLiveAgents();
 }
 
+export const nodeConnectionState = signal<"connected" | "reconnecting" | "offline">("connected");
+
+export async function retryNodeConnection(): Promise<void> {
+  const creds = credentials();
+  if (connectionMode() !== "real" || !creds) {
+    nodeConnectionState.set("connected");
+    return;
+  }
+  nodeConnectionState.set("reconnecting");
+  try {
+    const q = await fetchQuotaStatus(creds, refreshCurrentCredentials);
+    quotaStatus.set(q);
+    nodeConnectionState.set("connected");
+  } catch {
+    nodeConnectionState.set("offline");
+  }
+}
+
+function syncRealPersistence(): void {
+  if (connectionMode() !== "real") return;
+  const creds = credentials();
+  if (!creds) return;
+  persistRealAccountState(accountNamespace(creds), getNativeStore(), sessions(), messagesBySession());
+}
+
+function applyUiPreference(key: PersistedUiPrefKey, value: string): void {
+  if (key === "themeId" && BUILTIN_THEMES.some((item) => item.id === value)) {
+    applyThemeById(value);
+  } else if (key === "customThemeJson") {
+    applyCustomThemeJson(value);
+  } else if (key === "wallpaperId" && (value === "dream" || value === "studio" || value === "window")) {
+    wallpaperId.set(value);
+  } else if (key === "wallpaperMode" && (value === "off" || value === "static" || value === "video")) {
+    wallpaperMode.set(value);
+  } else if (key === "locale" && (value === "zh-CN" || value === "en-US")) {
+    setAppLocale(value);
+  } else if (key === "leftSidebarWidth") {
+    const w = Number(value);
+    if (Number.isFinite(w) && w >= 200 && w <= 380) leftSidebarWidth.set(w);
+  } else if (key === "rightSidebarWidth") {
+    const w = Number(value);
+    if (Number.isFinite(w) && w >= 300 && w <= 640) rightSidebarWidth.set(w);
+  }
+}
+
 function savePreference(key: string, value: string): void {
   try {
     getNativeStore()?.setPreference(key, value);
@@ -397,33 +459,18 @@ export function bootstrapApp(): void {
   void hydrateTaskTags();
   recordClientLog("info", "bootstrap", "Application bootstrapped");
 
-  const savedTheme = loadPreference("themeId");
-  if (savedTheme && BUILTIN_THEMES.some((item) => item.id === savedTheme)) {
-    applyThemeById(savedTheme);
-  }
-  const savedCustom = loadPreference("customThemeJson");
-  if (savedCustom) {
-    applyCustomThemeJson(savedCustom);
-  }
-  const savedWpId = loadPreference("wallpaperId") as WallpaperId | null;
-  if (savedWpId && (savedWpId === "dream" || savedWpId === "studio" || savedWpId === "window")) {
-    wallpaperId.set(savedWpId);
-  }
-  const savedWpMode = loadPreference("wallpaperMode") as WallpaperMode | null;
-  if (savedWpMode && (savedWpMode === "off" || savedWpMode === "static" || savedWpMode === "video")) {
-    wallpaperMode.set(savedWpMode);
-  }
-  const savedLocale = loadPreference("locale") as AppLocale | null;
-  if (savedLocale === "zh-CN" || savedLocale === "en-US") {
-    setAppLocale(savedLocale);
-  }
-  const savedLeftW = Number(loadPreference("leftSidebarWidth"));
-  if (Number.isFinite(savedLeftW) && savedLeftW >= 200 && savedLeftW <= 380) {
-    leftSidebarWidth.set(savedLeftW);
-  }
-  const savedRightW = Number(loadPreference("rightSidebarWidth"));
-  if (Number.isFinite(savedRightW) && savedRightW >= 300 && savedRightW <= 640) {
-    rightSidebarWidth.set(savedRightW);
+  const keys: PersistedUiPrefKey[] = [
+    "themeId",
+    "customThemeJson",
+    "wallpaperId",
+    "wallpaperMode",
+    "locale",
+    "leftSidebarWidth",
+    "rightSidebarWidth",
+  ];
+  for (const key of keys) {
+    const val = loadPreference(key);
+    if (val) applyUiPreference(key, val);
   }
   loadPersonalPrefsFromStorage();
   loadWaveDPrefsFromStorage();
@@ -433,6 +480,10 @@ export function bootstrapApp(): void {
 
 async function hydrateAsyncPreferences(): Promise<void> {
   try {
+    await hydrateMissingUiPreferences(
+      (key) => loadPreference(key) !== null,
+      (key, value) => applyUiPreference(key, value),
+    );
     const savedUrl = await Storage.getItem(STORAGE_CP_URL_KEY);
     if (savedUrl && savedUrl.trim()) {
       loginCpUrl.set(savedUrl.trim());
@@ -684,27 +735,48 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
           },
         ];
     workspaces.set(activeList);
-    activeWorkspaceId.set(activeList[0].id);
+    const nativeStore = getNativeStore();
+    for (const ws of activeList) {
+      persistWorkspaceRow(nativeStore, ws);
+    }
 
-    const defaultModel = ccCap.defaultModel || "claude-sonnet-4-6";
-    const firstSess: SoloSessionItem = {
-      id: `sess-${activeList[0].id}`,
-      workspaceId: activeList[0].id,
-      title: `${activeList[0].name} 会话`,
-      engine: "claude-code",
-      model: defaultModel,
-      permissionMode: "default",
-      pinned: false,
-      updatedAt: Date.now(),
-    };
-    sessions.set([firstSess]);
-    activeSessionId.set(firstSess.id);
-    messagesBySession.set({ [firstSess.id]: [] });
+    const ownerNs = accountNamespace(creds);
+    const hydrated = await hydrateRealAccountState(ownerNs, nativeStore, activeList);
+    if (hydrated && hydrated.sessions.length > 0) {
+      sessions.set(hydrated.sessions);
+      messagesBySession.set(hydrated.messagesBySession);
+      const firstActive = hydrated.sessions.find((s) => !s.archived) ?? hydrated.sessions[0];
+      activeSessionId.set(firstActive.id);
+      activeWorkspaceId.set(firstActive.workspaceId);
+    } else {
+      activeWorkspaceId.set(activeList[0].id);
+      const defaultModel = ccCap.defaultModel || "claude-sonnet-4-6";
+      const firstSess: SoloSessionItem = {
+        id: `sess-${activeList[0].id}`,
+        workspaceId: activeList[0].id,
+        title: `${activeList[0].name} 会话`,
+        engine: "claude-code",
+        model: defaultModel,
+        permissionMode: "default",
+        pinned: false,
+        updatedAt: Date.now(),
+      };
+      sessions.set([firstSess]);
+      activeSessionId.set(firstSess.id);
+      messagesBySession.set({ [firstSess.id]: [] });
+      persistRealAccountState(ownerNs, nativeStore, [firstSess], { [firstSess.id]: [] });
+    }
     interruptedCandidates.set([]);
+    nodeConnectionState.set("connected");
 
+    const curWs = activeWorkspace() ?? activeList[0];
+    const curSess = activeSession();
     void navigateFilesDir("");
     void refreshReviewEvidence();
-    void refreshM3RealState(creds, activeList[0].rootUri, refreshCurrentCredentials);
+    void refreshM3RealState(creds, curWs.rootUri, refreshCurrentCredentials);
+    if (curSess) {
+      void loadSavepointsAction("real", creds, curWs.rootUri, curSess.id, refreshCurrentCredentials);
+    }
     const serverIds = sessions()
       .map((s) => s.serverSessionId)
       .filter((id): id is string => Boolean(id));
@@ -727,6 +799,7 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
         .catch(() => undefined);
     }
   } catch (err) {
+    nodeConnectionState.set("offline");
     teamError.set(err instanceof Error ? err.message : String(err));
   }
 
@@ -773,13 +846,19 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
           });
         } else if (
           (frame.type === "reset" ||
+            frame.type === "space:updated" ||
             frame.type.startsWith("goal:") ||
+            frame.type.startsWith("goal_") ||
             frame.type.startsWith("project:") ||
+            frame.type.startsWith("project_") ||
             frame.type.startsWith("autopilot:") ||
             frame.type.startsWith("employee:") ||
             frame.type.startsWith("squad:") ||
             frame.type.startsWith("skill:") ||
             frame.type.startsWith("chat:") ||
+            frame.type.startsWith("run:") ||
+            frame.type.startsWith("wakeup:") ||
+            frame.type.startsWith("pull_request:") ||
             frame.type.startsWith("issue:") ||
             frame.type.startsWith("comment:") ||
             frame.type.startsWith("inbox:")) &&
@@ -789,10 +868,26 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
           void fetchTeamInbox(cur, sp, refreshCurrentCredentials)
             .then((items) => teamInbox.set(items))
             .catch(() => undefined);
+
+          if (frame.type.startsWith("chat:")) {
+            const rawPayload = "payload" in frame ? frame.payload : undefined;
+            const payload = (rawPayload && typeof rawPayload === "object"
+              ? rawPayload
+              : {}) as Record<string, unknown>;
+            const chatId = String(payload.chat_id ?? activeChatId() ?? "");
+            if (chatId) {
+              void refreshActiveChatMessages(cur, chatId, refreshCurrentCredentials);
+            }
+          }
+
           if (
             frame.type === "reset" ||
+            frame.type === "space:updated" ||
+            frame.type.startsWith("issue:") ||
             frame.type.startsWith("goal:") ||
+            frame.type.startsWith("goal_") ||
             frame.type.startsWith("project:") ||
+            frame.type.startsWith("project_") ||
             frame.type.startsWith("autopilot:") ||
             frame.type.startsWith("employee:") ||
             frame.type.startsWith("squad:") ||
@@ -801,8 +896,20 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
           ) {
             void loadRealTeamDomain(cur, sp, refreshCurrentCredentials).catch(() => undefined);
           }
+
           const openId = activeIssueId();
-          if (openId) {
+          if (
+            openId &&
+            (frame.type === "reset" ||
+              frame.type.startsWith("issue:") ||
+              frame.type.startsWith("comment:") ||
+              frame.type.startsWith("run:") ||
+              frame.type.startsWith("wakeup:") ||
+              frame.type.startsWith("pull_request:"))
+          ) {
+            if (frame.type.startsWith("run:")) {
+              void loadIssueRunsAction("real", cur, openId, refreshCurrentCredentials);
+            }
             void openIssue(openId);
           }
         }
@@ -840,6 +947,11 @@ export function selectWorkspace(id: string): void {
   void navigateFilesDir("");
   void refreshReviewEvidence();
   void refreshActiveWorktreeInfo();
+  const ws = workspaces().find((w) => w.id === id);
+  const sess = activeSession();
+  if (ws && sess) {
+    void loadSavepointsAction(connectionMode(), credentials(), ws.rootUri, sess.id, refreshCurrentCredentials);
+  }
 }
 
 export function selectSoloSession(sessionId: string): void {
@@ -856,6 +968,10 @@ export function selectSoloSession(sessionId: string): void {
     void navigateFilesDir("");
     void refreshReviewEvidence();
     void refreshActiveWorktreeInfo();
+  }
+  const ws = workspaces().find((w) => w.id === target.workspaceId);
+  if (ws) {
+    void loadSavepointsAction(connectionMode(), credentials(), ws.rootUri, target.id, refreshCurrentCredentials);
   }
 }
 
@@ -1025,12 +1141,14 @@ export function createSoloSession(workspaceId?: string): void {
   sessions.set([next, ...sessions()]);
   activeSessionId.set(next.id);
   messagesBySession.set({ ...messagesBySession(), [next.id]: [] });
+  syncRealPersistence();
 }
 
 export function togglePinSession(sessionId: string): void {
   sessions.set(
     sessions().map((s) => (s.id === sessionId ? { ...s, pinned: !s.pinned } : s)),
   );
+  syncRealPersistence();
 }
 
 export function archiveSoloSession(sessionId: string, archived = true): void {
@@ -1041,10 +1159,24 @@ export function archiveSoloSession(sessionId: string, archived = true): void {
     const next = sessions().find((s) => s.id !== sessionId && !s.archived);
     if (next) activeSessionId.set(next.id);
   }
+  syncRealPersistence();
 }
 
 export function deleteSoloSession(sessionId: string): void {
-  sessions.set(sessions().filter((s) => s.id !== sessionId));
+  const remaining = sessions().filter((s) => s.id !== sessionId);
+  const nextMsgs = { ...messagesBySession() };
+  delete nextMsgs[sessionId];
+  sessions.set(remaining);
+  messagesBySession.set(nextMsgs);
+  if (connectionMode() === "real" && credentials()) {
+    deletePersistedRealSession(
+      accountNamespace(credentials()!),
+      getNativeStore(),
+      sessionId,
+      remaining,
+      nextMsgs,
+    );
+  }
   if (activeSessionId() === sessionId) {
     const next = sessions().find((s) => !s.archived);
     if (next) activeSessionId.set(next.id);
@@ -1067,18 +1199,21 @@ export function setSessionGoal(
         : s,
     ),
   );
+  syncRealPersistence();
 }
 
 export function setSessionEffort(effort: string): void {
   const sess = activeSession();
   if (!sess) return;
   sessions.set(sessions().map((s) => (s.id === sess.id ? { ...s, effort } : s)));
+  syncRealPersistence();
 }
 
 export function toggleSessionFastMode(): void {
   const sess = activeSession();
   if (!sess) return;
   sessions.set(sessions().map((s) => (s.id === sess.id ? { ...s, fastMode: !s.fastMode } : s)));
+  syncRealPersistence();
 }
 
 export async function attachFilesToComposer(): Promise<void> {
@@ -1224,6 +1359,7 @@ export function renameSession(sessionId: string, title: string): void {
   const clean = title.trim();
   if (!clean) return;
   sessions.set(sessions().map((s) => (s.id === sessionId ? { ...s, title: clean } : s)));
+  syncRealPersistence();
 }
 
 export function setSessionEngine(engine: AgentEngine): void {
@@ -1237,6 +1373,7 @@ export function setSessionEngine(engine: AgentEngine): void {
       item.id === sess.id ? { ...item, engine, model, updatedAt: Date.now() } : item,
     ),
   );
+  syncRealPersistence();
   if (connectionMode() === "real" && sess.serverSessionId && credentials()) {
     void setNodeSessionEngine(
       credentials()!,
@@ -1255,6 +1392,7 @@ export function setSessionModel(model: string): void {
       item.id === sess.id ? { ...item, model: model.trim(), updatedAt: Date.now() } : item,
     ),
   );
+  syncRealPersistence();
 }
 
 export function setSessionPermissionMode(permissionMode: PermissionMode): void {
@@ -1265,6 +1403,7 @@ export function setSessionPermissionMode(permissionMode: PermissionMode): void {
       item.id === sess.id ? { ...item, permissionMode, updatedAt: Date.now() } : item,
     ),
   );
+  syncRealPersistence();
   if (connectionMode() === "real") {
     void setLivePermissionMode(sess.id, permissionMode);
   }
@@ -1281,14 +1420,13 @@ function appendMessage(sessionId: string, msg: SoloMessage): void {
         session_id: msg.sessionId,
         role: msg.role,
         content: msg.content,
-        tool_calls_json: JSON.stringify(msg.toolCalls ?? []),
-        approval_json: msg.approval ? JSON.stringify(msg.approval) : "",
         created_at: msg.createdAt,
       }),
     );
   } catch {
     // Ignore local store failure
   }
+  syncRealPersistence();
 }
 
 function patchMessage(
@@ -1385,6 +1523,7 @@ function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEv
       ...(ev.usage ? { usage: ev.usage } : {}),
     }));
     isStreaming.set(false);
+    syncRealPersistence();
     void refreshReviewEvidence();
   } else if (ev.type === "quota_exceeded" || ev.type === "error") {
     patchMessage(sessionId, assistantId, (m) => ({
@@ -1393,6 +1532,7 @@ function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEv
       content: `${m.content}\n\n> **${ev.type === "quota_exceeded" ? "额度受限" : "错误"}**：${ev.message}`,
     }));
     isStreaming.set(false);
+    syncRealPersistence();
   } else if (ev.type === "closed") {
     patchMessage(sessionId, assistantId, (m) => (m.streaming ? { ...m, streaming: false } : m));
     isStreaming.set(false);
@@ -1404,6 +1544,90 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   let sess = activeSession();
   const ws = activeWorkspace();
   if (!rawText || !sess || !ws || isStreaming()) return;
+
+  // Client-side slash command interception before dispatching raw text to the model.
+  if (rawText === "/clear") {
+    composerDraft.set("");
+    messagesBySession.set({ ...messagesBySession(), [sess.id]: [] });
+    syncRealPersistence();
+    return;
+  }
+  if (rawText === "/plan" || rawText.startsWith("/plan ")) {
+    const rest = rawText.slice(5).trim();
+    setSessionPermissionMode("plan");
+    if (!rest) {
+      composerDraft.set("");
+      appendMessage(sess.id, {
+        id: `msg-sys-${Date.now()}`,
+        sessionId: sess.id,
+        role: "assistant",
+        content: "已切换至 Plan 计划模式（仅规划与审查，写入前会请求确认）。",
+        createdAt: Date.now(),
+      });
+      return;
+    }
+    return sendSoloMessage(rest);
+  }
+  if (rawText === "/savepoint" || rawText.startsWith("/savepoint ")) {
+    const label = rawText.slice("/savepoint".length).trim() || `快捷快照 ${new Date().toLocaleTimeString()}`;
+    composerDraft.set("");
+    if (ws.kind === "ssh" || ws.rootUri.startsWith("ssh://")) {
+      appendMessage(sess.id, {
+        id: `msg-sys-${Date.now()}`,
+        sessionId: sess.id,
+        role: "assistant",
+        content: "SSH 远端工作区不支持本地 Git Savepoint 快照。",
+        createdAt: Date.now(),
+      });
+      return;
+    }
+    await captureActiveSavepoint(label);
+    appendMessage(sess.id, {
+      id: `msg-sys-${Date.now()}`,
+      sessionId: sess.id,
+      role: "assistant",
+      content: `已创建工作区快照：${label}`,
+      createdAt: Date.now(),
+    });
+    return;
+  }
+  if (rawText.startsWith("/goal ")) {
+    const objective = rawText.slice("/goal ".length).trim();
+    if (objective) {
+      composerDraft.set("");
+      setSessionGoal(sess.id, objective, "active");
+      appendMessage(sess.id, {
+        id: `msg-sys-${Date.now()}`,
+        sessionId: sess.id,
+        role: "assistant",
+        content: `已设置当前会话目标：${objective}`,
+        createdAt: Date.now(),
+      });
+      return;
+    }
+  }
+  if (rawText === "/compact") {
+    composerDraft.set("");
+    const existing = messagesBySession()[sess.id] ?? [];
+    if (existing.length > 6) {
+      const kept = existing.slice(-4);
+      messagesBySession.set({
+        ...messagesBySession(),
+        [sess.id]: [
+          {
+            id: `msg-sys-compact-${Date.now()}`,
+            sessionId: sess.id,
+            role: "assistant",
+            content: `已压缩更早的 ${existing.length - 4} 条消息以节省上下文窗口。`,
+            createdAt: Date.now(),
+          },
+          ...kept,
+        ],
+      });
+      syncRealPersistence();
+      return;
+    }
+  }
 
   const atts = composerAttachments();
   const attPrefix = atts.length
@@ -1427,6 +1651,7 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
         ),
       );
       sess = activeSession()!;
+      syncRealPersistence();
     } catch {
       // Keep running in workspace root if worktree creation fails gracefully
     }
@@ -1466,7 +1691,9 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
         workspaceRootUri: ws.rootUri,
         catalogIds,
         text: outgoingText,
+        userSystemPrompt: userSystemPrompt(),
         refreshToken: refreshCurrentCredentials,
+        onConnectionState: (st) => nodeConnectionState.set(st),
         onSessionBound: (patch) => {
           sessions.set(
             sessions().map((item) =>
@@ -1475,6 +1702,7 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
                 : item,
             ),
           );
+          syncRealPersistence();
         },
         onEvent: (ev) => applyRealAgentEvent(sess.id, assistantId, ev),
       });
@@ -1485,6 +1713,7 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
         content: `**运行错误**：${err instanceof Error ? err.message : String(err)}`,
       }));
       isStreaming.set(false);
+      syncRealPersistence();
     }
     return;
   }
@@ -1689,12 +1918,19 @@ export async function loadUsageSummary(): Promise<void> {
 
 export async function openIssue(issueId: string): Promise<void> {
   activeIssueId.set(issueId);
+  const unreadInbox = teamInbox().find((item) => item.issue_id === issueId && item.unread);
   teamInbox.set(teamInbox().map((item) => (item.issue_id === issueId ? { ...item, unread: false } : item)));
   if (connectionMode() === "demo") return;
   const creds = credentials();
   if (!creds) return;
   try {
+    if (unreadInbox) {
+      void markTeamInboxRead(creds, activeSpaceId() || "space-eng", unreadInbox.id, refreshCurrentCredentials).catch(
+        () => undefined,
+      );
+    }
     void loadIssueWaveCExtras("real", creds, issueId, refreshCurrentCredentials);
+    void loadIssueRunsAction("real", creds, issueId, refreshCurrentCredentials);
     const detail = await fetchTeamIssueDetail(creds, issueId, refreshCurrentCredentials);
     // ADR-0030: resolve display names against live space catalog by actor ID
     const sp = detail.space_id || activeSpaceId();
@@ -1800,6 +2036,7 @@ export async function patchActiveIssue(
     mode: connectionMode(),
     issueId: issue.id,
     patch,
+    statuses: spaceStatuses(),
     refreshToken: refreshCurrentCredentials,
     syncInboxAndDetail: (updater) => teamInbox.set(updater(teamInbox())),
   });
@@ -1947,6 +2184,12 @@ export async function createSkillInSpace(name: string, description: string, cont
 
 export function archiveTeamInbox(inboxId: string): void {
   teamInbox.set(teamInbox().filter((item) => item.id !== inboxId));
+  const creds = credentials();
+  if (connectionMode() === "real" && creds) {
+    void archiveTeamInboxItem(creds, activeSpaceId() || "space-eng", inboxId, refreshCurrentCredentials).catch(
+      () => undefined,
+    );
+  }
 }
 
 export async function switchActiveSpace(spaceId: string): Promise<void> {

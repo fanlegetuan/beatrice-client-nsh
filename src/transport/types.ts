@@ -595,3 +595,23 @@ export interface InterruptedResumeCandidate {
   engine: AgentEngine;
   updatedAt: string;
 }
+
+export interface TeamPinRecord {
+  id: string;
+  pin_id?: string;
+  item_type?: "issue" | "project" | "view";
+  identifier: string;
+  title: string;
+}
+
+export interface TeamIssueRunItem {
+  id: string;
+  issue_id: string;
+  employee_name: string;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled" | string;
+  started_at: string;
+  duration_ms?: number;
+  tokens?: number;
+  summary?: string;
+}
+

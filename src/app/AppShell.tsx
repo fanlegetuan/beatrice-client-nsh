@@ -1,5 +1,5 @@
-import { effect, View } from "nsh";
-import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
+import { effect, Text, View } from "nsh";
+import { Button, ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { CommandPalette } from "../components/CommandPalette";
 import { SidebarShell } from "../components/sidebar/SidebarShell";
 import { ConfirmDialogHost } from "../components/ui";
@@ -12,8 +12,11 @@ import { TeamSidebarContent } from "../features/team/TeamSidebarContent";
 import { TeamWorkspace } from "../features/team/TeamWorkspace";
 import {
   appMode,
+  connectionMode,
   leftSidebarCollapsed,
   leftSidebarWidth,
+  nodeConnectionState,
+  retryNodeConnection,
   rightSidebarOpen,
   rightSidebarWidth,
   setLeftSidebarWidth,
@@ -38,6 +41,43 @@ export function AppShell() {
         position: "relative",
       }}
     >
+      <If when={connectionMode() === "real" && nodeConnectionState() !== "connected"}>
+        <View
+          testID="awb-offline-banner"
+          style={{
+            paddingHorizontal: 14,
+            paddingVertical: 6,
+            backgroundColor: tokens().surfaceCard,
+            borderBottomWidth: 1,
+            borderColor: tokens().warning,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+          }}
+        >
+          <Text style={{ fontSize: 12, color: tokens().warning }}>
+            {nodeConnectionState() === "reconnecting"
+              ? "Execution Node 连接中断，正在自动重连…"
+              : "Execution Node 暂时不可达，会话已保留，可稍后重试连接。"}
+          </Text>
+          <Button
+            testID="awb-offline-retry-btn"
+            onPress={() => {
+              void retryNodeConnection();
+            }}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 6,
+              backgroundColor: tokens().accentBg,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>重试连接</Text>
+          </Button>
+        </View>
+      </If>
+
       <ResizablePanelGroup
         testID="app-resizable-layout"
         axis="horizontal"

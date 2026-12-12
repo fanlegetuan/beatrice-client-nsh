@@ -50,7 +50,9 @@ export async function dispatchRealAgentTurn(params: {
   workspaceRootUri: string;
   catalogIds: readonly string[];
   text: string;
+  userSystemPrompt?: string;
   refreshToken?: RefreshTokenFn;
+  onConnectionState?: (state: "connected" | "reconnecting" | "offline") => void;
   onSessionBound: (patch: { serverSessionId: string; resumeId?: string | null }) => void;
   onEvent: (event: AgentEvent) => void;
 }): Promise<void> {
@@ -99,7 +101,11 @@ export async function dispatchRealAgentTurn(params: {
       model: params.session.model,
       permissionMode: params.session.permissionMode,
       resumeId: params.session.resumeId,
+      effort: params.session.effort,
+      fastMode: params.session.fastMode,
+      userSystemPrompt: params.userSystemPrompt,
       refreshToken: params.refreshToken,
+      onConnectionState: params.onConnectionState,
       onEvent: (ev) => {
         if (ev.type === "session_ready" && ev.resumeId && serverSessionId) {
           params.onSessionBound({ serverSessionId, resumeId: ev.resumeId });

@@ -19,10 +19,12 @@ import type {
   TeamInboxEntry,
   TeamIssueDetail,
   TeamIssuePullRequest,
+  TeamIssueRunItem,
   TeamIssueSummary,
   TeamIssueWakeup,
   TeamLabelEntry,
   TeamMcpServerItem,
+  TeamPinRecord,
   TeamProjectActivity,
   TeamProjectDetail,
   TeamProjectEntry,
@@ -316,19 +318,101 @@ export async function createSpaceIssue(
   };
 }
 
-export async function patchTeamIssue(
-  creds: AwbSessionCredentials,
-  issueId: string,
+const BUILTIN_STATUS_KEY_MAP: Record<string, string> = {
+  open: "todo",
+  todo: "todo",
+  backlog: "backlog",
+  "in progress": "in_progress",
+  in_progress: "in_progress",
+  "in review": "in_review",
+  in_review: "in_review",
+  done: "done",
+  completed: "done",
+  cancelled: "cancelled",
+  canceled: "cancelled",
+};
+
+/** Resolve a status display label or key to its Control Plane wire status key (e.g. "In Progress" -> "in_progress"). */
+export function statusNameToWireKey(
+  nameOrKey: string,
+  statuses?: Array<{ key?: string; name: string }>,
+): string {
+  const clean = nameOrKey.trim();
+  if (!clean) return "todo";
+  const lower = clean.toLowerCase();
+  if (statuses && statuses.length > 0) {
+    const matched = statuses.find(
+      (s) => (s.key && s.key.toLowerCase() === lower) || s.name.toLowerCase() === lower,
+    );
+    if (matched) {
+      return matched.key || matched.name.toLowerCase().replace(/\s+/g, "_");
+    }
+  }
+  return BUILTIN_STATUS_KEY_MAP[lower] ?? lower.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+/** Build Control Plane PATCH /team/v1/issues/{id} wire body matching Beatrice IssueProperties.tsx. */
+export function buildIssuePatchWireBody(
   patch: {
+    status?: string;
     status_name?: string;
     status_id?: string;
     priority?: string;
     title?: string;
+    description?: string;
+    assignee_type?: string;
+    assignee_id?: string | null;
+    project_id?: string | null;
+    parent_issue_id?: string | null;
+    due_date?: string | null;
+    properties?: Record<string, unknown>;
     meta?: Record<string, string>;
+    revision?: number;
+  },
+  statuses?: Array<{ key?: string; name: string }>,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  const statusVal = patch.status ?? (patch.status_name ? statusNameToWireKey(patch.status_name, statuses) : undefined);
+  if (statusVal) body.status = statusVal;
+  if (patch.status_id) body.status_id = patch.status_id;
+  if (patch.priority !== undefined) body.priority = patch.priority;
+  if (patch.title !== undefined) body.title = patch.title;
+  if (patch.description !== undefined) body.description = patch.description;
+  if (patch.assignee_type !== undefined) body.assignee_type = patch.assignee_type;
+  if (patch.assignee_id !== undefined) body.assignee_id = patch.assignee_id;
+  if (patch.project_id !== undefined) body.project_id = patch.project_id;
+  if (patch.parent_issue_id !== undefined) body.parent_issue_id = patch.parent_issue_id;
+  if (patch.due_date !== undefined) body.due_date = patch.due_date;
+  if (patch.properties !== undefined) body.properties = patch.properties;
+  if (patch.meta !== undefined) body.meta = patch.meta;
+  if (patch.revision !== undefined) body.revision = patch.revision;
+  return body;
+}
+
+export async function patchTeamIssue(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  patch: {
+    status?: string;
+    status_name?: string;
+    status_id?: string;
+    priority?: string;
+    title?: string;
+    description?: string;
+    assignee_type?: string;
+    assignee_id?: string | null;
+    project_id?: string | null;
+    parent_issue_id?: string | null;
+    due_date?: string | null;
+    properties?: Record<string, unknown>;
+    meta?: Record<string, string>;
+    revision?: number;
   },
   refreshToken?: RefreshTokenFn,
+  statuses?: Array<{ key?: string; name: string }>,
 ): Promise<void> {
-  await teamRequest(creds, "PATCH", `/team/v1/issues/${encodeURIComponent(issueId)}`, patch, refreshToken);
+  const wireBody = buildIssuePatchWireBody(patch, statuses);
+  await teamRequest(creds, "PATCH", `/team/v1/issues/${encodeURIComponent(issueId)}`, wireBody, refreshToken);
 }
 
 export async function fetchSpaceGoals(
@@ -345,11 +429,11 @@ export async function fetchSpaceGoals(
   );
   return extractList<Record<string, unknown>>(raw, "goals").map((g) => ({
     id: String(g.id ?? ""),
-    title: String(g.title ?? ""),
+    title: String(g.objective ?? g.title ?? ""),
     status: (g.status as TeamGoalItem["status"]) ?? "active",
     progress: Number(g.progress ?? 0),
     owner_name: String(g.owner_name ?? "Team"),
-    summary: String(g.description ?? g.summary ?? ""),
+    summary: String(g.done_when ?? g.description ?? g.summary ?? ""),
   }));
 }
 
@@ -632,26 +716,68 @@ export function startTeamEventStream(
   };
 }
 
+/** Build Control Plane POST /team/v1/spaces/{id}/goals wire body matching Beatrice CreateGoalDialog.tsx. */
+export function buildGoalCreateWireBody(
+  payload: {
+    title: string;
+    summary?: string;
+    objective?: string;
+    done_when?: string;
+    scope?: string;
+    constraints?: string;
+    stop_conditions?: string;
+    owner_type?: "member" | "employee" | "squad";
+    owner_id?: string;
+    due_date?: string | null;
+    token_budget?: number | null;
+  },
+  defaultOwnerId: string,
+): Record<string, unknown> {
+  const objective = (payload.objective ?? payload.title).trim();
+  const doneWhen = (payload.done_when ?? payload.summary ?? objective).trim();
+  return {
+    objective,
+    done_when: doneWhen,
+    ...(payload.scope ? { scope: payload.scope.trim() } : {}),
+    ...(payload.constraints ? { constraints: payload.constraints.trim() } : {}),
+    ...(payload.stop_conditions ? { stop_conditions: payload.stop_conditions.trim() } : {}),
+    owner_type: payload.owner_type ?? "member",
+    owner_id: payload.owner_id || defaultOwnerId,
+    due_date: payload.due_date ?? null,
+    token_budget: payload.token_budget ?? null,
+  };
+}
+
 export async function createSpaceGoal(
   creds: AwbSessionCredentials,
   spaceId: string,
-  payload: { title: string; summary?: string },
+  payload: {
+    title: string;
+    summary?: string;
+    objective?: string;
+    done_when?: string;
+    owner_type?: "member" | "employee" | "squad";
+    owner_id?: string;
+    due_date?: string | null;
+    token_budget?: number | null;
+  },
   refreshToken?: RefreshTokenFn,
 ): Promise<TeamGoalItem> {
+  const wireBody = buildGoalCreateWireBody(payload, creds.userId || creds.username);
   const raw = await teamRequest<Record<string, unknown>>(
     creds,
     "POST",
     `/team/v1/spaces/${encodeURIComponent(spaceId)}/goals`,
-    payload,
+    wireBody,
     refreshToken,
   );
   return {
     id: String(raw.id ?? `goal-${Date.now()}`),
-    title: String(raw.title ?? payload.title),
+    title: String(raw.objective ?? raw.title ?? payload.title),
     status: (raw.status as TeamGoalItem["status"]) ?? "active",
     progress: Number(raw.progress ?? 0),
     owner_name: String(raw.owner_name ?? creds.displayName),
-    summary: String(raw.summary ?? payload.summary ?? ""),
+    summary: String(raw.done_when ?? raw.summary ?? payload.summary ?? ""),
   };
 }
 
@@ -679,23 +805,71 @@ export async function createSpaceProject(
   };
 }
 
+/** Build Control Plane POST /team/v1/spaces/{id}/autopilots wire body matching Beatrice AutopilotDialog.tsx. */
+export function buildAutopilotCreateWireBody(
+  payload: {
+    name: string;
+    schedule: string;
+    prompt?: string;
+    timezone?: string;
+    assignee_type?: "employee" | "squad" | "member";
+    assignee_id?: string;
+    project_id?: string | null;
+    execution_mode?: "create_issue" | "run_only";
+    issue_title_template?: string;
+  },
+  defaultAssigneeId: string,
+): Record<string, unknown> {
+  const title = payload.name.trim();
+  const cron = payload.schedule.trim() || "0 9 * * *";
+  const timezone = payload.timezone?.trim() || "Asia/Shanghai";
+  return {
+    title,
+    description: (payload.prompt ?? "").trim(),
+    assignee_type: payload.assignee_type ?? "employee",
+    assignee_id: payload.assignee_id || defaultAssigneeId,
+    project_id: payload.project_id ?? null,
+    execution_mode: payload.execution_mode ?? "create_issue",
+    issue_title_template: payload.issue_title_template ?? `${title} - {{date}}`,
+    triggers: [
+      {
+        kind: "schedule",
+        cron_expression: cron,
+        timezone,
+      },
+    ],
+  };
+}
+
 export async function createSpaceAutopilot(
   creds: AwbSessionCredentials,
   spaceId: string,
-  payload: { name: string; schedule: string; prompt?: string },
+  payload: {
+    name: string;
+    schedule: string;
+    prompt?: string;
+    timezone?: string;
+    assignee_type?: "employee" | "squad" | "member";
+    assignee_id?: string;
+    project_id?: string | null;
+    execution_mode?: "create_issue" | "run_only";
+  },
   refreshToken?: RefreshTokenFn,
 ): Promise<TeamAutopilotItem> {
+  const wireBody = buildAutopilotCreateWireBody(payload, creds.userId || creds.username);
   const raw = await teamRequest<Record<string, unknown>>(
     creds,
     "POST",
     `/team/v1/spaces/${encodeURIComponent(spaceId)}/autopilots`,
-    payload,
+    wireBody,
     refreshToken,
   );
+  const triggers = Array.isArray(raw.triggers) ? (raw.triggers as Array<Record<string, unknown>>) : [];
+  const firstCron = triggers.find((t) => t.cron_expression)?.cron_expression;
   return {
     id: String(raw.id ?? `ap-${Date.now()}`),
-    name: String(raw.name ?? payload.name),
-    schedule: String(raw.schedule ?? payload.schedule),
+    name: String(raw.title ?? raw.name ?? payload.name),
+    schedule: String(firstCron ?? raw.schedule ?? payload.schedule),
     enabled: Boolean(raw.enabled ?? true),
     last_run_status: String(raw.last_run_status ?? "pending"),
     employee_name: String(raw.employee_name ?? "Amadeus"),
@@ -716,24 +890,51 @@ export async function triggerSpaceAutopilot(
   );
 }
 
+/** Build Control Plane POST /team/v1/spaces/{id}/squads wire body matching Beatrice CreateSquadDialog.tsx. */
+export function buildSquadCreateWireBody(
+  payload: { name: string; description?: string; leader_id?: string; avatar?: string },
+  defaultLeaderId: string,
+): Record<string, unknown> {
+  return {
+    name: payload.name.trim(),
+    description: (payload.description ?? "").trim(),
+    leader_id: payload.leader_id || defaultLeaderId,
+    avatar: payload.avatar ?? "",
+  };
+}
+
 export async function createSpaceSquad(
   creds: AwbSessionCredentials,
   spaceId: string,
-  payload: { name: string; description?: string; member_ids?: string[] },
+  payload: { name: string; description?: string; member_ids?: string[]; leader_id?: string; avatar?: string },
   refreshToken?: RefreshTokenFn,
 ): Promise<TeamSquadDetail> {
+  const leaderId = payload.leader_id || payload.member_ids?.[0] || creds.userId || creds.username;
+  const wireBody = buildSquadCreateWireBody({ ...payload, leader_id: leaderId }, leaderId);
   const raw = await teamRequest<Record<string, unknown>>(
     creds,
     "POST",
     `/team/v1/spaces/${encodeURIComponent(spaceId)}/squads`,
-    payload,
+    wireBody,
     refreshToken,
   );
+  const squadId = String(raw.id ?? `sq-${Date.now()}`);
+  for (const memberId of payload.member_ids ?? []) {
+    if (!memberId) continue;
+    await teamRequest(
+      creds,
+      "POST",
+      `/team/v1/squads/${encodeURIComponent(squadId)}/members`,
+      { member_type: "employee", member_id: memberId, role: "" },
+      refreshToken,
+    ).catch(() => undefined);
+  }
   return {
-    id: String(raw.id ?? `sq-${Date.now()}`),
+    id: squadId,
     name: String(raw.name ?? payload.name),
     description: String(raw.description ?? payload.description ?? ""),
     member_ids: Array.isArray(raw.member_ids) ? raw.member_ids.map(String) : (payload.member_ids ?? []),
+    leader_id: raw.leader_id ? String(raw.leader_id) : leaderId,
   };
 }
 
@@ -1518,12 +1719,17 @@ export async function batchUpdateSpaceIssues(
   issueIds: string[],
   fields: { status?: string; priority?: string },
   refreshToken?: RefreshTokenFn,
+  statuses?: Array<{ key?: string; name: string }>,
 ): Promise<void> {
+  const wireFields: { status?: string; priority?: string } = {
+    ...(fields.status ? { status: statusNameToWireKey(fields.status, statuses) } : {}),
+    ...(fields.priority ? { priority: fields.priority } : {}),
+  };
   await teamRequest(
     creds,
     "POST",
     `/team/v1/spaces/${encodeURIComponent(spaceId)}/issues/batch`,
-    { issue_ids: issueIds, fields },
+    { issue_ids: issueIds, fields: wireFields },
     refreshToken,
   );
 }
@@ -2183,3 +2389,110 @@ export async function revokeTeamSoloToken(
     refreshToken,
   );
 }
+
+// --- P0 Real Integration: Space Pins & Issue Runs ---
+
+export async function fetchSpacePins(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamPinRecord[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/pins`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "pins").map((p) => ({
+    id: String(p.item_id ?? p.issue_id ?? p.id ?? ""),
+    pin_id: String(p.id ?? p.pin_id ?? ""),
+    item_type: (p.item_type as TeamPinRecord["item_type"]) ?? "issue",
+    identifier: String(p.identifier ?? p.item_identifier ?? "PIN"),
+    title: String(p.title ?? p.name ?? ""),
+  }));
+}
+
+export async function pinSpaceItem(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  item: { item_type: "issue" | "project" | "view"; item_id: string },
+  refreshToken?: RefreshTokenFn,
+): Promise<{ pin_id: string }> {
+  const raw = await teamRequest<Record<string, unknown>>(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/pins`,
+    item,
+    refreshToken,
+  );
+  return { pin_id: String(raw?.id ?? `pin-${Date.now()}`) };
+}
+
+export async function unpinSpaceItem(
+  creds: AwbSessionCredentials,
+  pinId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "DELETE",
+    `/team/v1/pins/${encodeURIComponent(pinId)}`,
+    undefined,
+    refreshToken,
+  );
+}
+
+export async function fetchIssueRuns(
+  creds: AwbSessionCredentials,
+  issueId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamIssueRunItem[]> {
+  const raw = await teamRequest<unknown>(
+    creds,
+    "GET",
+    `/team/v1/issues/${encodeURIComponent(issueId)}/runs`,
+    undefined,
+    refreshToken,
+  );
+  return extractList<Record<string, unknown>>(raw, "runs").map((r) => ({
+    id: String(r.id ?? ""),
+    issue_id: String(r.issue_id ?? issueId),
+    employee_name: String(r.employee_name ?? r.actor_name ?? "Digital Employee"),
+    status: String(r.status ?? "completed"),
+    started_at: String(r.started_at ?? r.created_at ?? "刚刚"),
+    duration_ms: typeof r.duration_ms === "number" ? r.duration_ms : undefined,
+    tokens: typeof r.total_tokens === "number" ? r.total_tokens : typeof r.tokens === "number" ? r.tokens : undefined,
+    summary: r.summary ? String(r.summary) : r.error ? String(r.error) : undefined,
+  }));
+}
+
+export async function cancelIssueRun(
+  creds: AwbSessionCredentials,
+  runId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/runs/${encodeURIComponent(runId)}/cancel`,
+    {},
+    refreshToken,
+  );
+}
+
+export async function retryIssueRun(
+  creds: AwbSessionCredentials,
+  runId: string,
+  fresh = false,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/runs/${encodeURIComponent(runId)}/retry`,
+    { fresh },
+    refreshToken,
+  );
+}
+

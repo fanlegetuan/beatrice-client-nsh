@@ -25,6 +25,7 @@ import {
 import {
   composerAttachments,
   composerMentionOpen,
+  composerSendKey,
   composerSlashOpen,
   worktreeBranch,
   worktreeBranchesList,
@@ -180,7 +181,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
           onChange={({ value }) => handleDraftChange(value)}
           onCompositionChange={({ composing }) => composerComposing.set(composing)}
           onSubmit={({ text }) => {
-            if (!composerComposing()) {
+            if (!composerComposing() && composerSendKey() === "enter") {
               composerSlashOpen.set(false);
               composerMentionOpen.set(false);
               void sendSoloMessage(text);

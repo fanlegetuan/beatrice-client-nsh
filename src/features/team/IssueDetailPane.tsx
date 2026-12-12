@@ -27,8 +27,15 @@ import {
   refreshCurrentCredentials,
   teamCommentComposing,
 } from "../../state/appStore";
-import { pinnedTeamItems, spaceIssues, togglePinTeamItem } from "../../state/teamStore";
-import { spaceLabels, spaceQuickActions } from "../../state/teamSpaceSettingsStore";
+import {
+  cancelIssueRunAction,
+  pinnedTeamItems,
+  retryIssueRunAction,
+  runsByIssue,
+  spaceIssues,
+  togglePinTeamItem,
+} from "../../state/teamStore";
+import { spaceLabels, spaceQuickActions, spaceStatuses } from "../../state/teamSpaceSettingsStore";
 import {
   createIssueWakeupAction,
   createSubIssueAction,
@@ -45,7 +52,7 @@ import { getSpaceCatalog, resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { TeamIssueSummary } from "../../transport/types";
 
-const STATUS_ITEMS: SelectItem[] = [
+const FALLBACK_STATUS_ITEMS: SelectItem[] = [
   { value: "Open", title: "Open" },
   { value: "In Progress", title: "In Progress" },
   { value: "In Review", title: "In Review" },
@@ -214,7 +221,11 @@ export function IssueDetailPane() {
                   />
                   <Select
                     testID="team-issue-status-select"
-                    items={STATUS_ITEMS}
+                    items={
+                      spaceStatuses().length > 0
+                        ? spaceStatuses().map((s) => ({ value: s.name, title: s.name }))
+                        : FALLBACK_STATUS_ITEMS
+                    }
                     value={issue().status_name}
                     onChange={({ value }) => {
                       if (value) void patchActiveIssue({ status_name: value });
@@ -241,13 +252,22 @@ export function IssueDetailPane() {
                   <Button
                     testID="team-issue-pin-btn"
                     tooltip={beatriceTooltip(tr("tooltip.pinSession"))}
-                    onPress={() =>
-                      togglePinTeamItem({
-                        id: issue().id,
-                        identifier: issue().identifier,
-                        title: issue().title,
-                      })
-                    }
+                    onPress={() => {
+                      void togglePinTeamItem(
+                        {
+                          id: issue().id,
+                          identifier: issue().identifier,
+                          title: issue().title,
+                          item_type: "issue",
+                        },
+                        {
+                          mode: connectionMode(),
+                          creds: credentials(),
+                          spaceId: issue().space_id || activeSpaceId(),
+                          refreshToken: refreshCurrentCredentials,
+                        },
+                      );
+                    }}
                     style={{
                       height: 26,
                       width: 26,
@@ -274,6 +294,108 @@ export function IssueDetailPane() {
               <Text style={{ fontSize: 18, fontWeight: "700", color: tokens().textPrimary }}>
                 {issue().title}
               </Text>
+
+              <If when={(runsByIssue()[issue().id] ?? []).length > 0}>
+                <View
+                  testID="team-issue-runs-panel"
+                  style={{
+                    padding: 10,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: tokens().borderSubtle,
+                    backgroundColor: tokens().surfaceElevated,
+                    gap: 6,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                    {`${tr("team.runs")} (${(runsByIssue()[issue().id] ?? []).length})`}
+                  </Text>
+                  <Each of={runsByIssue()[issue().id] ?? []} key={(r) => r.id}>
+                    {(run) => (
+                      <View
+                        testID={`team-issue-run-${run().id}`}
+                        style={{
+                          padding: 8,
+                          borderRadius: 6,
+                          borderWidth: 1,
+                          borderColor: tokens().borderSubtle,
+                          backgroundColor: tokens().surfaceCard,
+                          flexDirection: "row",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 6,
+                        }}
+                      >
+                        <View style={{ flex: 1, minWidth: 140, gap: 2 }}>
+                          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                            {`${run().employee_name} · ${run().status} · ${run().started_at}`}
+                          </Text>
+                          <If when={Boolean(run().summary)}>
+                            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().summary!}</Text>
+                          </If>
+                          <If when={Boolean(run().tokens || run().duration_ms)}>
+                            <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                              {`${run().tokens ? `${run().tokens} tok` : ""}${run().tokens && run().duration_ms ? " · " : ""}${run().duration_ms ? `${Math.round(run().duration_ms! / 1000)}s` : ""}`}
+                            </Text>
+                          </If>
+                        </View>
+                        <View style={{ flexDirection: "row", gap: 4 }}>
+                          <If when={run().status === "running" || run().status === "queued"}>
+                            <Button
+                              testID={`team-issue-run-cancel-${run().id}`}
+                              onPress={() => {
+                                void cancelIssueRunAction({
+                                  mode: connectionMode(),
+                                  creds: credentials(),
+                                  issueId: issue().id,
+                                  runId: run().id,
+                                  refreshToken: refreshCurrentCredentials,
+                                });
+                              }}
+                              style={{
+                                paddingHorizontal: 8,
+                                paddingVertical: 4,
+                                borderRadius: 5,
+                                backgroundColor: tokens().destructive,
+                              }}
+                            >
+                              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                                {tr("team.stop")}
+                              </Text>
+                            </Button>
+                          </If>
+                          <If when={run().status !== "running" && run().status !== "queued"}>
+                            <Button
+                              testID={`team-issue-run-retry-${run().id}`}
+                              onPress={() => {
+                                void retryIssueRunAction({
+                                  mode: connectionMode(),
+                                  creds: credentials(),
+                                  issueId: issue().id,
+                                  runId: run().id,
+                                  fresh: false,
+                                  refreshToken: refreshCurrentCredentials,
+                                });
+                              }}
+                              style={{
+                                paddingHorizontal: 8,
+                                paddingVertical: 4,
+                                borderRadius: 5,
+                                borderWidth: 1,
+                                borderColor: tokens().borderDefault,
+                                backgroundColor: tokens().surfaceElevated,
+                              }}
+                            >
+                              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.replay")}</Text>
+                            </Button>
+                          </If>
+                        </View>
+                      </View>
+                    )}
+                  </Each>
+                </View>
+              </If>
 
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, alignItems: "center" }}>
                 <Each of={spaceLabels()} key={(l) => l.id}>
@@ -826,22 +948,24 @@ export function IssueDetailPane() {
               </View>
 
               <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-                <Button
-                  testID="team-comment-seed-btn"
-                  onPress={() => {
-                    commentEditor.insertContent("确认 Windows IME 与 RichEditor 验证通过", "markdown");
-                  }}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: 7,
-                    borderWidth: 1,
-                    borderColor: tokens().borderDefault,
-                    backgroundColor: tokens().surfaceCard,
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>插入示例文案</Text>
-                </Button>
+                <If when={connectionMode() === "demo"}>
+                  <Button
+                    testID="team-comment-seed-btn"
+                    onPress={() => {
+                      commentEditor.insertContent("确认 Windows IME 与 RichEditor 验证通过", "markdown");
+                    }}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 7,
+                      borderWidth: 1,
+                      borderColor: tokens().borderDefault,
+                      backgroundColor: tokens().surfaceCard,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, color: tokens().textSecondary }}>插入示例文案</Text>
+                  </Button>
+                </If>
                 <Button
                   testID="team-comment-submit-btn"
                   onPress={() => {

@@ -6,6 +6,7 @@ import { tr } from "../../i18n";
 import {
   activeIssueId,
   activeSpaceId,
+  activeTeamNav,
   connectionMode,
   createIssueInActiveSpace,
   credentials,
@@ -14,10 +15,12 @@ import {
   refreshCurrentCredentials,
   teamInbox,
 } from "../../state/appStore";
+import { spaceStatuses } from "../../state/teamSpaceSettingsStore";
 import {
   issueFilterPriority,
   issueSearchQuery,
   issueViewMode,
+  myIssues,
   spaceIssues,
 } from "../../state/teamStore";
 import {
@@ -39,17 +42,28 @@ const VIEW_MODES: readonly { id: TeamIssueViewMode; key: string }[] = [
   { id: "swimlanes", key: "team.viewSwimlanes" },
 ];
 
-const BOARD_STATUSES = ["Open", "In Progress", "In Review", "Done"] as const;
+const FALLBACK_BOARD_STATUSES = ["Open", "In Progress", "In Review", "Done"] as const;
 const PRIORITIES = ["all", "urgent", "high", "medium"] as const;
 
 export function IssuesBoardView() {
   const tokens = () => activeTheme().tokens;
   const newTitleDraft = signal("");
 
+  const boardStatuses = (): string[] => {
+    const dynamic = spaceStatuses().map((s) => s.name).filter(Boolean);
+    const base = dynamic.length > 0 ? dynamic : [...FALLBACK_BOARD_STATUSES];
+    const extras = sourceIssues()
+      .map((it) => it.status_name)
+      .filter((st) => st && !base.includes(st));
+    return [...base, ...Array.from(new Set(extras))];
+  };
+
+  const sourceIssues = () => (activeTeamNav() === "my-issues" ? myIssues() : spaceIssues());
+
   const filteredIssues = () => {
     const q = issueSearchQuery().trim().toLowerCase();
     const prio = issueFilterPriority();
-    return spaceIssues().filter((it) => {
+    return sourceIssues().filter((it) => {
       if (prio !== "all" && it.priority !== prio) return false;
       if (q && !it.title.toLowerCase().includes(q) && !it.identifier.toLowerCase().includes(q)) {
         return false;
@@ -315,7 +329,7 @@ export function IssuesBoardView() {
       <Scroll style={{ flex: 1, minHeight: 0 }}>
         <If when={issueViewMode() === "board"}>
           <View testID="team-issues-board" style={{ gap: 10 }}>
-            <Each of={BOARD_STATUSES} key={(st) => st}>
+            <Each of={boardStatuses()} key={(st) => st}>
               {(st) => {
                 const colItems = () => filteredIssues().filter((it) => it.status_name === st());
                 return (

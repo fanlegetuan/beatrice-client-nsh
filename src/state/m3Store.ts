@@ -351,6 +351,22 @@ export function createAutomationAction(input: {
   return { ok: true };
 }
 
+export async function loadSavepointsAction(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  workdir: string,
+  sessionId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  if (mode !== "real" || !creds || !workdir || workdir.startsWith("ssh://")) return;
+  try {
+    const list = await savepointList(creds, workdir, sessionId, refreshToken);
+    savepointsBySession.update((map) => ({ ...map, [sessionId]: list }));
+  } catch {
+    // Best effort on session switch
+  }
+}
+
 export async function captureSavepointAction(
   mode: ConnectionMode,
   creds: AwbSessionCredentials | null,
