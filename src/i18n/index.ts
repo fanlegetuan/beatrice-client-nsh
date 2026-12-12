@@ -30,9 +30,12 @@ export function setAppLocale(locale: AppLocale): void {
 export function tr(key: string, fallback?: string): string {
   initI18n();
   const locale = currentLocale();
-  const value = t(key);
+  let value = t(key);
   if (value === `${locale}.${key}` && fallback) {
-    return fallback;
+    value = fallback;
+  }
+  if (key !== "app.title" && value.includes("{appTitle}")) {
+    value = value.replace(/\{appTitle\}/g, () => t("app.title"));
   }
   return value;
 }

@@ -1,4 +1,5 @@
 import type { RefreshTokenFn } from "./nodeClient";
+import { reportSilentError } from "../state/diagnosticsStore";
 import { teamRequest as rawTeamRequest } from "./teamClient";
 import type { AwbSessionCredentials } from "./types";
 
@@ -804,7 +805,7 @@ export async function auditEmployeeWorkspaceEvent(
     `/team/v1/employees/${encodeURIComponent(employeeId)}/workspace-events`,
     { method: "POST", body: payload },
     refreshToken,
-  ).catch(() => undefined);
+  ).catch((err) => reportSilentError("transport.teamP1Client", err));
 }
 
 export async function fetchEmployeeBoundSkills(

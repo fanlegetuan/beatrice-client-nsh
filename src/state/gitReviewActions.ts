@@ -1,4 +1,5 @@
 import { Storage, signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import { parseSshProjectWorkingDir } from "../protocol/awbProfile";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import { execWorkspaceGit, execWorkspaceGitBatch, runModelOneshot } from "../transport/nodeM3Client";
@@ -15,11 +16,11 @@ void Storage.getItem(DIFF_VIEW_MODE_KEY)
   .then((saved) => {
     if (saved === "split" || saved === "unified") diffViewMode.set(saved);
   })
-  .catch(() => undefined);
+  .catch((err) => reportSilentError("state.gitReviewActions", err));
 
 export function setDiffViewMode(mode: DiffViewMode): void {
   diffViewMode.set(mode);
-  void Storage.setItem(DIFF_VIEW_MODE_KEY, mode).catch(() => undefined);
+  void Storage.setItem(DIFF_VIEW_MODE_KEY, mode).catch((err) => reportSilentError("state.gitReviewActions#2", err));
 }
 
 /** Verified Beatrice `stageOps.ts` argv for staging a single file via `git_exec`. */

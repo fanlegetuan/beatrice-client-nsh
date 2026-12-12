@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "updatedAt": "2026-12-12",
-  "verifiedAt": "2026-12-12T10:08:00Z",
+  "verifiedAt": "2026-12-12T13:05:00Z",
   "upstreamCommit": "c836554b8602db6b13b506c0b188a4639be040cc",
   "targetCounts": {
     "teamRestRoutes": 230,
@@ -11,10 +11,12 @@
     "sseEventTokens": 30,
     "awbViolations": 0,
     "i18nBrandIssues": 0,
+    "silentCatchViolations": 0,
     "unusedTransportExports": 0,
-    "nshTestsPassed": 44,
+    "nshTestsPassed": 48,
     "cargoTestsPassed": 8,
-    "devProxyTestsPassed": 4
+    "devProxyTestsPassed": 4,
+    "brandRenamerTestsPassed": 3
   },
   "allowedUnusedTransportExports": [
     "parseSseChunk",
@@ -147,6 +149,18 @@
         "persistence:250ms-debounced-incremental-dirty-session-sqlite-persister-with-signout-and-pagehide-flush",
         "observability-and-dedupe:shared-chunked-base64-resolveActiveSpaceId-and-reportSilentError-diagnostics-with-json-secret-redaction",
         "architecture-split:strict-acyclic-dag-splits-for-i18n-teamClient-teamP2Client-TeamOrgP2Panels-teamP2Store-and-appStore-with-exact-barrels"
+      ]
+    },
+    "p5ExperiencePolishAndFullHygiene": {
+      "status": "implemented",
+      "makerCheckerAudit": "passed-0-critical-0-high-all-medium-and-actionable-low-resolved",
+      "notes": "Single-source {appTitle} brand interpolation + one-command scripts/rename-brand.mjs CLI, zero .catch(() => undefined) across src/ enforced by parity-audit.mjs, domain-specialized Solo ToolCallCard + windowed long streams/directories/issues, live @ TeamMentionPalette + Kanban multi-facet filters & quick-move with rollback, and complete <1000-line DAG splits across all remaining transport, store, UI, and protocol test files.",
+      "items": [
+        "branding:single-source-app-title-interpolation-rename-brand-cli-and-audit-guard",
+        "observability:zero-silent-catches-across-src-with-parity-audit-non-regression-guard",
+        "solo-ux:specialized-tool-call-cards-with-diff-and-bash-exit-badges-plus-tail-windowed-message-stream",
+        "team-ux:live-at-mention-palette-kanban-facet-filter-sort-quick-move-rollback-and-head-windowed-lists",
+        "full-module-hygiene:all-src-files-under-1000-lines-0-cycles-0-any-and-domain-split-protocol-test-suites-with-401-sse-resilience-tests"
       ]
     }
   }

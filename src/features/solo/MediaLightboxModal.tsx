@@ -1,4 +1,5 @@
 import { Clipboard, Image, Scroll, Text, View } from "nsh";
+import { reportSilentError } from "../../state/diagnosticsStore";
 import { Button } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { showToast } from "../../components/ui";
@@ -22,14 +23,14 @@ export function MediaLightboxModal() {
     const st = state();
     if (!st) return;
     const payload = st.kind === "mermaid" && st.mermaidSource ? st.mermaidSource : st.src;
-    void Clipboard.writeText(payload).catch(() => undefined);
+    void Clipboard.writeText(payload).catch((err) => reportSilentError("features.solo.MediaLightboxModal", err));
     showToast({ title: tr("lightbox.copied"), tone: "success" });
   }
 
   function handleExportSvg(): void {
     const st = state();
     if (!st) return;
-    void Clipboard.writeText(st.src).catch(() => undefined);
+    void Clipboard.writeText(st.src).catch((err) => reportSilentError("features.solo.MediaLightboxModal#2", err));
     showToast({ title: tr("lightbox.exportedSvg"), tone: "success" });
   }
 

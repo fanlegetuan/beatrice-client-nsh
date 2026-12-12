@@ -78,6 +78,16 @@ export {
   resolveActiveSpaceId,
 } from "./app/coreSignals";
 export * from "./app/workspaceActions";
-export * from "./app/soloTurnActions";
+export {
+  registerAgentTaskUpdateListener,
+  resumeInterruptedCandidate,
+  resumeQueuedDrain,
+  runAutomationInSolo,
+  sendSoloMessage,
+  steerActiveTurn,
+  steerQueuedMessageAction,
+  stopStreaming,
+} from "./app/soloTurnActions";
+export * from "./app/soloInteractiveActions";
 export * from "./app/teamShellActions";
 export * from "./app/authLifecycle";

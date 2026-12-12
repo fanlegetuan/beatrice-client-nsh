@@ -184,5 +184,29 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
   - 7 项门禁全绿：`parity-audit.mjs --strict-guards`（**230** Team REST 路由、**89** Node RPC 方法、**30** SSE 令牌、**0** AWB 红线违规、**0** 双语/品牌问题、**0** 死代码导出）、`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`tools/dev-proxy/proxy.test.mjs` **4/4**、`nsh check` 通过、`nsh test` **44/44**、`./scripts/package-web.sh` 通过。
   - 1440×900 浏览器实机走查确认：**0 `pageerror`**、Solo / Right Sidebar / Team / Settings 中英双语切换与拆分面板均正常渲染、零重叠零溢出。
 
+---
+
+## Experience Polish, Single-Source Branding & Full Module Hygiene Pass（体验打磨、单源品牌改名、零静默异常与全仓 <1,000 行拆分 — *Completed*）
+
+在 `5d2ebc3` 的架构基线上，完成产品级体验深化、一键改名基础设施、全仓静默异常清零、剩余超长文件与测试套件全量拆分，并通过独立只读 Maker-Checker 审查（**0 CRITICAL / 0 HIGH**，全部 2 项 MEDIUM 及 4 项可落地的 LOW 建议均已修复）：
+
+- **单源品牌插值与一键改名 CLI（`src/i18n/index.ts`, `src/i18n/{zh-CN,en-US}.ts`, `scripts/rename-brand.mjs`, `scripts/rename-brand.test.mjs`, `scripts/parity-audit.mjs`）**:
+  - `tr()` 自动将非 `app.title` 文案中的 `{appTitle}` 插值为 `t("app.title")`（使用回调替换避免 `$` 特殊序列污染），清理全部非 `app.title` 词条中的硬编码 `"Beatrice"`（`zh-CN` 7 处、`en-US` 6 处），保留 `"app.title": "Beatrice"` 作为唯一品牌真源。
+  - 新增零依赖一键改名工具 `scripts/rename-brand.mjs`（支持 `--name` / `--id` / `--dry-run`，仅更新 `app.title` 与 `nsh.json`，绝不污染后端线缆标识如 `beatrice_image`），并在 `parity-audit.mjs` 中固化防回退守卫。
+- **全仓静默异常清零（26 文件 / 42 处 -> 0 处 + 审计防回退守卫）**:
+  - 将 `src/` 下全部剩余 42 处 `.catch(() => undefined)` 统一接入 `reportSilentError("<scope>", err)`，并在 `scripts/parity-audit.mjs` 新增非测试源码防回退门禁（**0 silent catch violations**）。
+- **Solo 与 Team 交互深度打磨（`ToolCallCard.tsx`, `SoloMessageStream.tsx`, `windowSlice.ts`, `TeamMentionPalette.tsx`, `EmployeeChatView.tsx`, `IssueCommentsSection.tsx`, `IssuesBoardView.tsx`, `FilesTab.tsx`）**:
+  - Solo 侧新增分域工具调用卡片 [`ToolCallCard`](file:///home/antigravity/fanlegetuan/beatrice-client-nsh/src/features/solo/ToolCallCard.tsx)（Bash/Edit-diff/Read/Search/Web/Agent/Generic 分类徽章、统一 diff 着色、Bash 非零退出码检测与一键复制），并为长消息流接入尾部窗口切片（默认 60 条 + “加载更早消息”，站内搜索时自动全量展开）。
+  - Team 侧新增可复用 `@` 成员/数字员工/小队实时检索补全弹窗 [`TeamMentionPalette`](file:///home/antigravity/fanlegetuan/beatrice-client-nsh/src/features/team/TeamMentionPalette.tsx)（同时接入 1:1 员工对话与任务评论区）；看板新增多维筛选条（负责人筛选、按更新/优先级排序、一键清空筛选）、卡片 `‹`/`›` 快捷跨列流转（带 `beatriceTooltip`、真实 `patchIssueAction` 契约与失败自动回滚+报错提示），以及目录/任务长列表头部窗口分页（`sliceHeadWindow`）。
+- **全仓剩余 ≥1,000 行文件与测试套件彻底拆分（全仓 `src/` 0 文件 ≥ 1,000 行，0 循环依赖，0 `: any`）**:
+  - 传输/状态层：`nodeM3Client.ts`（1,324 -> 4 行 barrel，`nodeM3/{workspaceFsApi,gitSavepointApi,skillsPluginsApi}.ts`）、`team/orgApi.ts`（1,095 -> 691 行，拆出 `employeesChatsApi.ts`）、`app/soloTurnActions.ts`（1,209 -> 677 行，拆出 `soloInteractiveActions.ts`）、`teamP1Store.ts`（1,083 -> 84 行 barrel，`teamP1/{issueP1Store,projectFilesP1Store,spaceSettingsP1Store}.ts`）。
+  - UI 视图层：`FilesTab.tsx`（1,055 -> 860 行，拆出 `FilePreviewPane.tsx`）、`IssueDetailPane.tsx`（1,204 -> 821 行，拆出 `IssueCommentsSection.tsx`）、`TeamSpaceSettingsView.tsx`（1,062 -> 568 行，拆出 `TeamSpaceWorkflowMcpTabs.tsx`）。
+  - 协议测试集：`src/protocol/protocol.test.ts`（2,195 行 -> 按域拆分为 `coreProtocol.test.ts`、`p1Depth.test.ts`、`p2AndP3.test.ts`、`polishAndResilience.test.ts`），并新增 `{appTitle}` 品牌插值、工具卡分类/diff/退出码、窗口切片、`TeamMentionPalette`、`filterAndSortIssues`、`nodeRpc` 401 刷新重试与 Team SSE 401/断流重连 `reset` 韧性测试。
+- **最终验收数据**:
+  - 全套门禁通过：`parity-audit.mjs --strict-guards`（**230** Team REST、**89** Node RPC、**30** SSE、**0** AWB 违规、**0** 静默 catch、**0** 双语/品牌问题、**0** 死导出）、`node --test` **7/7**（4 代理 + 3 改名 CLI）、`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`nsh check` 通过、`nsh test` **48/48**、`./scripts/package-web.sh` 通过（`1.0 MB` JS，`.br`/`.gz` 预压缩就绪）。
+  - 全仓静态架构检测：**0** 运行时循环依赖、**0** 类型循环依赖、**0** `: any`、最大源码文件 `942` 行（`teamWaveCStore.ts`）、最大测试文件 `995` 行（`p2AndP3.test.ts`）。
+  - 1440×900 浏览器实机走查确认：**0 `pageerror`**、0 原始 `{appTitle}` 泄露、Solo `ToolCallCard` 折叠展开 / `FilePreviewPane` 切换 / Kanban 筛选与 `‹`/`›` 跨列流转 / `@…` 与 1:1 对话 `@` 补全 / `TeamSpaceWorkflowMcpTabs` / 中英双语切换全部实测通过，无界面重叠或横向溢出。
+
+
 
 

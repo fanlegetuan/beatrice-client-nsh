@@ -1,4 +1,5 @@
 import { signal } from "nsh";
+import { reportSilentError } from "../diagnosticsStore";
 import type { RefreshTokenFn } from "../../transport/nodeClient";
 import {
   createSubIssueFromComment,
@@ -191,8 +192,8 @@ export async function loadIssueP2ExtrasAction(
   if (childDone) {
     issueChildDoneByIssue.set({ ...issueChildDoneByIssue(), [issueId]: childDone });
   }
-  void markIssueInboxRead(creds, issueId, refreshToken).catch(() => undefined);
-  void markIssueUnreadRead(creds, issueId, refreshToken).catch(() => undefined);
+  void markIssueInboxRead(creds, issueId, refreshToken).catch((err) => reportSilentError("state.teamP2.issuesInboxP2Store", err));
+  void markIssueUnreadRead(creds, issueId, refreshToken).catch((err) => reportSilentError("state.teamP2.issuesInboxP2Store#2", err));
 }
 
 export async function toggleIssueReactionAction(

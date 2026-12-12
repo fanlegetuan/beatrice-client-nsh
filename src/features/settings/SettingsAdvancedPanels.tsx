@@ -26,6 +26,7 @@ import {
   buildDiagnosticsJson,
   clientLogs,
   lastUploadCode,
+  reportSilentError,
   uploadDiagnosticsBusy,
 } from "../../state/diagnosticsStore";
 import {
@@ -704,7 +705,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                     workspaceCount: workspaces().length,
                     sessionCount: sessions().length,
                   });
-                  void Clipboard.writeText(json).catch(() => undefined);
+                  void Clipboard.writeText(json).catch((err) => reportSilentError("features.settings.SettingsAdvancedPanels", err));
                   showToast({ id: "diag-copy", title: tr("toast.diagnosticsCopied"), tone: "success" });
                 }}
                 hoverStyle={{ backgroundColor: tokens().surfaceHover }}

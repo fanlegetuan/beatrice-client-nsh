@@ -28,6 +28,11 @@ import {
 } from "../../state/teamWaveCStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import { EmployeeChatP2Controls } from "./EmployeeChatP2Controls";
+import {
+  TeamMentionPalette,
+  applyTrailingMention,
+  extractTrailingMentionQuery,
+} from "./TeamMentionPalette";
 
 export function EmployeeChatView() {
   const tokens = () => activeTheme().tokens;
@@ -362,52 +367,64 @@ export function EmployeeChatView() {
             padding: 12,
             borderTopWidth: 1,
             borderColor: tokens().borderSubtle,
-            flexDirection: "row",
             gap: 8,
-            alignItems: "center",
           }}
         >
-          <View style={{ flex: 1 }}>
-            <Input
-              testID="team-chat-input"
-              value={draft()}
-              placeholder={tr("team.chatInputPlaceholder")}
-              onChange={({ value }) => draft.set(value)}
-              onSubmit={() => {
+          <TeamMentionPalette
+            open={extractTrailingMentionQuery(draft()) !== null}
+            query={extractTrailingMentionQuery(draft()) ?? ""}
+            testIDPrefix="team-chat-mention"
+            onSelect={(handle) => draft.set(applyTrailingMention(draft(), handle))}
+          />
+          <View
+            style={{
+              flexDirection: "row",
+              gap: 8,
+              alignItems: "center",
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Input
+                testID="team-chat-input"
+                value={draft()}
+                placeholder={tr("team.chatInputPlaceholder")}
+                onChange={({ value }) => draft.set(value)}
+                onSubmit={() => {
+                  void handleSend();
+                }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: tokens().chatInputBorder,
+                  backgroundColor: tokens().chatInputBg,
+                  fontSize: 13,
+                  color: tokens().textPrimary,
+                  placeholderColor: tokens().textTertiary,
+                  caretColor: tokens().accentBg,
+                }}
+              />
+            </View>
+            <Button
+              testID="team-chat-send-btn"
+              onPress={() => {
                 void handleSend();
               }}
               style={{
-                paddingHorizontal: 10,
-                paddingVertical: 8,
+                height: 36,
+                paddingHorizontal: 14,
                 borderRadius: 8,
-                borderWidth: 1,
-                borderColor: tokens().chatInputBorder,
-                backgroundColor: tokens().chatInputBg,
-                fontSize: 13,
-                color: tokens().textPrimary,
-                placeholderColor: tokens().textTertiary,
-                caretColor: tokens().accentBg,
+                backgroundColor: tokens().accentBg,
+                alignItems: "center",
+                justifyContent: "center",
               }}
-            />
+            >
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                {tr("solo.send")}
+              </Text>
+            </Button>
           </View>
-          <Button
-            testID="team-chat-send-btn"
-            onPress={() => {
-              void handleSend();
-            }}
-            style={{
-              height: 36,
-              paddingHorizontal: 14,
-              borderRadius: 8,
-              backgroundColor: tokens().accentBg,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
-              {tr("solo.send")}
-            </Text>
-          </Button>
         </View>
       </View>
     </View>

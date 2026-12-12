@@ -1,4 +1,5 @@
 import { Storage, signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import type {
   AskUserQuestionItem,
   AskUserQuestionOption,
@@ -321,7 +322,7 @@ export async function hydrateFollowUpBehaviorForAccount(owner?: string): Promise
 export function setFollowUpBehavior(mode: FollowUpBehavior): void {
   followUpBehavior.set(mode);
   const key = scopedStorageKey(FOLLOW_UP_BEHAVIOR_KEY) ?? FOLLOW_UP_BEHAVIOR_KEY;
-  void Storage.setItem(key, mode).catch(() => undefined);
+  void Storage.setItem(key, mode).catch((err) => reportSilentError("state.soloInteractionStore", err));
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import {
   addEmployeeSshHost,
@@ -404,9 +405,7 @@ export async function moveSpaceStatusAction(params: {
   if (params.mode === "real" && params.creds) {
     const category = item.category ?? "started";
     const categoryIds = list.filter((s) => (s.category ?? "started") === category).map((s) => s.id);
-    await reorderSpaceStatuses(params.creds, params.spaceId, category, categoryIds, params.refreshToken).catch(
-      () => undefined,
-    );
+    await reorderSpaceStatuses(params.creds, params.spaceId, category, categoryIds, params.refreshToken).catch((err) => reportSilentError("state.teamSpaceSettingsStore", err));
   }
 }
 

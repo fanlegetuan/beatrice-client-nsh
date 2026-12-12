@@ -1,4 +1,5 @@
 import { signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import { resolveActorName, setSpaceCatalog } from "../team/spaceCatalog";
 import {
   DEMO_SPACE_ISSUES,
@@ -100,7 +101,7 @@ export async function togglePinTeamItem(
   if (existing) {
     pinnedTeamItems.set(pinnedTeamItems().filter((p) => p.id !== item.id));
     if (opts?.mode === "real" && opts.creds && existing.pin_id) {
-      await unpinSpaceItem(opts.creds, existing.pin_id, opts.refreshToken).catch(() => undefined);
+      await unpinSpaceItem(opts.creds, existing.pin_id, opts.refreshToken).catch((err) => reportSilentError("state.teamStore", err));
     }
     return;
   }

@@ -1,4 +1,5 @@
 import { Storage, signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import { parseSshProjectWorkingDir } from "../protocol/awbProfile";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import { execWorkspaceShell, execWorkspaceShellSyntax } from "../transport/nodeM3Client";
@@ -33,17 +34,13 @@ export const schedulerHostRunning = signal(false);
 function persistRuns(): void {
   const key = scopedStorageKey(SCHEDULER_RUNS_SUFFIX);
   if (!key) return;
-  void Storage.setItem(key, JSON.stringify(schedulerRuns().slice(0, 80))).catch(
-    () => undefined,
-  );
+  void Storage.setItem(key, JSON.stringify(schedulerRuns().slice(0, 80))).catch((err) => reportSilentError("state.schedulerHostStore", err));
 }
 
 function persistHooks(): void {
   const key = scopedStorageKey(SCHEDULER_HOOKS_SUFFIX);
   if (!key) return;
-  void Storage.setItem(key, JSON.stringify(schedulerPreRunHooks())).catch(
-    () => undefined,
-  );
+  void Storage.setItem(key, JSON.stringify(schedulerPreRunHooks())).catch((err) => reportSilentError("state.schedulerHostStore#2", err));
 }
 
 export function resetSchedulerHostState(): void {

@@ -157,6 +157,7 @@ function checkUnusedTransportExports(srcFiles, allowedSet) {
     ...walkFiles(path.join(ROOT, 'src', 'transport', 'teamP2'), ['.ts']),
     path.join(ROOT, 'src', 'transport', 'nodeClient.ts'),
     path.join(ROOT, 'src', 'transport', 'nodeM3Client.ts'),
+    ...walkFiles(path.join(ROOT, 'src', 'transport', 'nodeM3'), ['.ts']),
     path.join(ROOT, 'src', 'transport', 'nodeP2Client.ts'),
   ].filter((f) => fs.existsSync(f));
 
@@ -275,6 +276,12 @@ function checkStoreHydrationWiring() {
       warnings.push(`Critical transport API "${method}" appears unwired (occurrences=${matches.length})`);
     }
   }
+  for (const f of srcFiles) {
+    const stripped = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    if (/\.catch\(\s*\(\)\s*=>\s*undefined\s*,?\s*\)/.test(stripped)) {
+      warnings.push(`Silent .catch(() => undefined) found in ${path.relative(ROOT, f)} — use reportSilentError`);
+    }
+  }
   return warnings;
 }
 
@@ -292,8 +299,17 @@ function checkI18nAndBrandGuards(srcFiles) {
   let zhKeys = null;
   let enKeys = null;
   if (fs.existsSync(zhFile) && fs.existsSync(enFile)) {
-    zhKeys = extractKeys(fs.readFileSync(zhFile, 'utf8'));
-    enKeys = extractKeys(fs.readFileSync(enFile, 'utf8'));
+    const zhRaw = fs.readFileSync(zhFile, 'utf8');
+    const enRaw = fs.readFileSync(enFile, 'utf8');
+    zhKeys = extractKeys(zhRaw);
+    enKeys = extractKeys(enRaw);
+    for (const [label, content] of [['zh-CN.ts', zhRaw], ['en-US.ts', enRaw]]) {
+      for (const m of content.matchAll(/^\s*"([^"]+)":\s*"([^"]*)"/gm)) {
+        if (m[1] !== 'app.title' && /\bBeatrice\b/.test(m[2])) {
+          issues.push(`Hardcoded "Beatrice" in src/i18n/${label} key "${m[1]}" — use {appTitle} interpolation instead`);
+        }
+      }
+    }
   } else if (fs.existsSync(i18nFile)) {
     const text = fs.readFileSync(i18nFile, 'utf8');
     const zhIdx = text.indexOf('"zh-CN": {');

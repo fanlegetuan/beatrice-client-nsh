@@ -1,4 +1,5 @@
 import { Storage, signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import {
   attachNodeTeamSolo,
@@ -175,13 +176,13 @@ export function loadWaveDPrefsFromStorage(explicitOwner?: string): void {
       if (gen !== waveDPrefGeneration) return;
       chatDensity.set(val === "compact" ? "compact" : "comfortable");
     })
-    .catch(() => undefined);
+    .catch((err) => reportSilentError("state.settingsWaveDStore", err));
 }
 
 export function setChatDensityPref(density: ChatLayoutDensity): void {
   chatDensity.set(density);
   const key = scopedStorageKey(STORAGE_DENSITY_SUFFIX) ?? "beatrice.pref.chatDensity";
-  void Storage.setItem(key, density).catch(() => undefined);
+  void Storage.setItem(key, density).catch((err) => reportSilentError("state.settingsWaveDStore#2", err));
 }
 
 export function seedDemoWaveDState(): void {
@@ -359,7 +360,7 @@ export async function toggleTeamSoloAttachAction(params: {
       const token = await requestTeamSoloToken(params.creds, params.sessionId, params.refreshToken);
       await attachNodeTeamSolo(params.creds, params.sessionId, token, params.refreshToken);
     } else {
-      await revokeTeamSoloToken(params.creds, params.sessionId, params.refreshToken).catch(() => undefined);
+      await revokeTeamSoloToken(params.creds, params.sessionId, params.refreshToken).catch((err) => reportSilentError("state.settingsWaveDStore#3", err));
       await detachNodeTeamSolo(params.creds, params.sessionId, params.refreshToken);
     }
   }

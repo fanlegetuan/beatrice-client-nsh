@@ -1,4 +1,5 @@
 import { Storage } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import type { BeatriceStore } from "beatrice-native";
 import type {
   AgentEngine,
@@ -89,7 +90,7 @@ export function persistSshWorkspaces(owner: string, wsList: readonly SoloWorkspa
   const key = scopedStorageKey("sshWorkspaces", owner);
   if (!key) return;
   const sshOnly = wsList.filter((w) => w.kind === "ssh");
-  void Storage.setItem(key, JSON.stringify(sshOnly)).catch(() => undefined);
+  void Storage.setItem(key, JSON.stringify(sshOnly)).catch((err) => reportSilentError("state.persistence", err));
 }
 
 /** Hydrates account-scoped SSH Solo workspaces before session restoration. */
@@ -235,7 +236,7 @@ export function persistRealAccountState(
     sessions: sessionList,
     messagesBySession: sanitizedMsgs,
   };
-  void Storage.setItem(`${ACCT_STORAGE_PREFIX}${owner}`, JSON.stringify(bundle)).catch(() => undefined);
+  void Storage.setItem(`${ACCT_STORAGE_PREFIX}${owner}`, JSON.stringify(bundle)).catch((err) => reportSilentError("state.persistence#2", err));
 }
 
 export interface DebouncedAccountPersisterDeps {

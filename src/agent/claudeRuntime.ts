@@ -1,4 +1,5 @@
 import type { RefreshTokenFn } from "../transport/nodeClient";
+import { reportSilentError } from "../state/diagnosticsStore";
 import type { AwbSessionCredentials, PermissionMode } from "../transport/types";
 import type { BeatriceSocketHandle } from "../transport/wsAdapter";
 import {
@@ -729,8 +730,8 @@ export async function startClaudeRuntime(params: {
     async close(): Promise<void> {
       if (closed) return;
       closed = true;
-      await rpcCall("query/close", { sessionId: params.awbSessionId }).catch(() => undefined);
-      await socket?.close().catch(() => undefined);
+      await rpcCall("query/close", { sessionId: params.awbSessionId }).catch((err) => reportSilentError("agent.claudeRuntime", err));
+      await socket?.close().catch((err) => reportSilentError("agent.claudeRuntime#2", err));
     },
   };
 }

@@ -1,4 +1,5 @@
 import { Picker, Storage, signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import { validateAutomationConfig } from "../protocol/capabilityGates";
 import {
   DEMO_PERSONAL_SKILLS,
@@ -90,7 +91,7 @@ const AUTOMATIONS_SUFFIX = "automations.v1";
 export function persistSoloAutomations(): void {
   const key = scopedStorageKey(AUTOMATIONS_SUFFIX);
   if (!key) return;
-  void Storage.setItem(key, JSON.stringify(soloAutomations())).catch(() => undefined);
+  void Storage.setItem(key, JSON.stringify(soloAutomations())).catch((err) => reportSilentError("state.m3Store", err));
 }
 
 export async function hydrateAutomationsForAccount(owner: string): Promise<void> {
@@ -173,7 +174,7 @@ export function setPersonalPref(
   else if (key === "streamFadeEnabled") streamFadeEnabled.set(value === "true");
   const storageKey = scopedStorageKey(`pref.${key}`) ?? (key === "composerSendKey" || key === "notificationsEnabled" || key === "streamFadeEnabled" ? `beatrice.pref.${key}` : null);
   if (storageKey) {
-    void Storage.setItem(storageKey, value).catch(() => undefined);
+    void Storage.setItem(storageKey, value).catch((err) => reportSilentError("state.m3Store#2", err));
   }
 }
 
@@ -522,6 +523,6 @@ export async function updateSubagentModelAction(
 ): Promise<void> {
   subagentModel.set(model);
   if (mode === "real" && creds) {
-    await saveSubagentSettings(creds, { defaultModel: model }, refreshToken).catch(() => undefined);
+    await saveSubagentSettings(creds, { defaultModel: model }, refreshToken).catch((err) => reportSilentError("state.m3Store#3", err));
   }
 }

@@ -1,4 +1,5 @@
 import { Storage, signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 
 export type TaskTagColor =
   | "red"
@@ -98,7 +99,7 @@ function persistTaskTags(): void {
     sessionTagIds: sessionTagIds(),
   };
   try {
-    void Promise.resolve(Storage.setItem(key, JSON.stringify(payload))).catch(() => undefined);
+    void Promise.resolve(Storage.setItem(key, JSON.stringify(payload))).catch((err) => reportSilentError("state.taskTagsStore", err));
   } catch {
     // Ignore storage unavailability in headless unit test environments
   }

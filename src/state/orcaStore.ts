@@ -1,4 +1,5 @@
 import { Storage, signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
 import {
   dispatchRealAgentTurn,
   interruptLiveAgent,
@@ -74,7 +75,7 @@ function persistOrcaState(): void {
     teams: orcaTeamsByLead(),
     workers: orcaWorkers(),
   };
-  void Storage.setItem(key, JSON.stringify(payload)).catch(() => undefined);
+  void Storage.setItem(key, JSON.stringify(payload)).catch((err) => reportSilentError("state.orcaStore", err));
 }
 
 export function resetOrcaState(): void {

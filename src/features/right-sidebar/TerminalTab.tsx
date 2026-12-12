@@ -1,4 +1,5 @@
 import { Scroll, Text, View, effect, signal } from "nsh";
+import { reportSilentError } from "../../state/diagnosticsStore";
 import { Button, Terminal, type TerminalRef } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { tr } from "../../i18n";
@@ -124,7 +125,7 @@ export function TerminalTab() {
           // Only keep handle if tab still exists in workspace
           const stillExists = (terminalTabsByWorkspace()[key] ?? []).some((t) => t.id === currentTabId);
           if (!stillExists) {
-            void handle.close().catch(() => undefined);
+            void handle.close().catch((err) => reportSilentError("features.right-sidebar.TerminalTab", err));
             return;
           }
           setTabRemotePty(currentTabId, sessionKey, handle);
@@ -155,7 +156,7 @@ export function TerminalTab() {
     const tab = activeTab();
     const live = tab ? getTabRemotePty(tab.id)?.handle : undefined;
     if (live) {
-      void live.write(data).catch(() => undefined);
+      void live.write(data).catch((err) => reportSilentError("features.right-sidebar.TerminalTab#2", err));
       return;
     }
     const term = termNode();
@@ -313,7 +314,7 @@ export function TerminalTab() {
             const tab = activeTab();
             const live = tab ? getTabRemotePty(tab.id)?.handle : undefined;
             if (live) {
-              void live.resize(cols, rows).catch(() => undefined);
+              void live.resize(cols, rows).catch((err) => reportSilentError("features.right-sidebar.TerminalTab#3", err));
             }
           }}
           style={{ flex: 1 }}

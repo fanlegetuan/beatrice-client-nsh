@@ -1,4 +1,5 @@
 import type { RefreshTokenFn } from "../transport/nodeClient";
+import { reportSilentError } from "../state/diagnosticsStore";
 import type { AwbSessionCredentials, PermissionMode } from "../transport/types";
 import type { BeatriceSocketHandle } from "../transport/wsAdapter";
 import {
@@ -359,7 +360,7 @@ export async function startCodexRuntime(params: {
           void sendLine({
             id: obj.id,
             result: buildCodexUserInputResponse(questions, {}),
-          }).catch(() => undefined);
+          }).catch((err) => reportSilentError("agent.codexRuntime", err));
           return;
         }
         pendingApprovals.set(requestId, {
@@ -575,7 +576,7 @@ export async function startCodexRuntime(params: {
       currentPermissionMode = mode;
       if (mode === "plan") hadPlanMode = true;
       if (tightening && activeTurnId) {
-        await rpcCall("turn/interrupt", { threadId, turnId: activeTurnId }).catch(() => undefined);
+        await rpcCall("turn/interrupt", { threadId, turnId: activeTurnId }).catch((err) => reportSilentError("agent.codexRuntime#2", err));
       }
     },
     async resolveApproval(requestId: string, resolution: AgentApprovalResolution): Promise<void> {
@@ -614,7 +615,7 @@ export async function startCodexRuntime(params: {
     async close(): Promise<void> {
       if (closed) return;
       closed = true;
-      await socket?.close().catch(() => undefined);
+      await socket?.close().catch((err) => reportSilentError("agent.codexRuntime#3", err));
     },
   };
 }

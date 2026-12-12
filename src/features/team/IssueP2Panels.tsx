@@ -1,4 +1,5 @@
 import { Text, View, signal } from "nsh";
+import { reportSilentError } from "../../state/diagnosticsStore";
 import { Button, Input } from "nsh/base";
 import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
@@ -719,7 +720,7 @@ export function InboxArchivedP2Panel() {
                       if (connectionMode() === "real" && credentials() && sp) {
                         void fetchTeamInbox(credentials()!, sp, refreshCurrentCredentials)
                           .then((rows) => teamInbox.set(rows))
-                          .catch(() => undefined);
+                          .catch((err) => reportSilentError("features.team.IssueP2Panels", err));
                       }
                     }}
                     style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}

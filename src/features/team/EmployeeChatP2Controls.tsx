@@ -1,4 +1,5 @@
 import { Text, View, signal } from "nsh";
+import { reportSilentError } from "../../state/diagnosticsStore";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { showToast } from "../../components/ui";
@@ -125,7 +126,7 @@ export function EmployeeChatP2Controls(props: {
                 const sp = resolveSpaceId();
                 const creds = credentials();
                 if (connectionMode() === "real" && creds && sp) {
-                  void loadRealTeamDomain(creds, sp, refreshCurrentCredentials).catch(() => undefined);
+                  void loadRealTeamDomain(creds, sp, refreshCurrentCredentials).catch((err) => reportSilentError("features.team.EmployeeChatP2Controls", err));
                 }
                 activeChatId.set(res.targetChatId);
               }

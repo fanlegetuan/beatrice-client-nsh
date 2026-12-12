@@ -1,4 +1,5 @@
-import { Clipboard, Image, Scroll, Text, View } from "nsh";
+import { Clipboard, Image, Scroll, Text, View, effect, signal } from "nsh";
+import { reportSilentError } from "../../state/diagnosticsStore";
 import { Button, Input, TextView } from "nsh/base";
 import { Mermaid } from "beatrice-native";
 import { BRAND_ASSETS } from "../../components/BrandLockup";
@@ -33,13 +34,36 @@ import {
   turnChangesByMessageId,
 } from "../../state/soloInteractionStore";
 import { openMermaidLightbox } from "../../state/lightboxStore";
+import { sliceTailWindow } from "../../utils/windowSlice";
+import { ToolCallCard } from "./ToolCallCard";
 
-/** Renders the centered Solo conversation stream with MessageActionBar, Edit & Resend, Fork, Rewind, and TurnChangesCard. */
+const INITIAL_MESSAGE_WINDOW = 60;
+
+/** Renders the centered Solo conversation stream with specialized ToolCallCard, windowing, Edit & Resend, Fork, Rewind, and TurnChangesCard. */
 export function SoloMessageStream() {
   const tokens = () => activeTheme().tokens;
   const dark = () => activeTheme().type === "dark";
   const compact = () => chatDensity() === "compact";
   const sessionId = () => activeSession()?.id ?? "";
+  const messageWindowLimit = signal(INITIAL_MESSAGE_WINDOW);
+  let lastSessionId = "";
+
+  effect(() => {
+    const sid = sessionId();
+    if (sid !== lastSessionId) {
+      lastSessionId = sid;
+      messageWindowLimit.set(INITIAL_MESSAGE_WINDOW);
+    }
+  });
+
+  const windowedMessages = () => {
+    const all = activeMessages();
+    if (findBarOpen() && findQuery().trim()) {
+      return { visible: all, hiddenCount: 0 };
+    }
+    return sliceTailWindow(all, messageWindowLimit());
+  };
+
   const lastUserMsgId = () => {
     const msgs = activeMessages();
     for (let i = msgs.length - 1; i >= 0; i -= 1) {
@@ -100,7 +124,7 @@ export function SoloMessageStream() {
   }
 
   function handleCopyMessage(content: string): void {
-    void Clipboard.writeText(content).catch(() => undefined);
+    void Clipboard.writeText(content).catch((err) => reportSilentError("features.solo.SoloMessageStream", err));
     showToast({ title: tr("solo.msg.copied"), tone: "success" });
   }
 
@@ -132,7 +156,31 @@ export function SoloMessageStream() {
           gap: compact() ? 10 : 20,
         }}
       >
-        <Each of={activeMessages()} key={(msg) => msg.id}>
+        <If when={windowedMessages().hiddenCount > 0}>
+          <Button
+            testID="solo-load-earlier-messages-btn"
+            onPress={() => messageWindowLimit.set(messageWindowLimit() + INITIAL_MESSAGE_WINDOW)}
+            style={{
+              alignSelf: "center",
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: tokens().borderDefault,
+              backgroundColor: tokens().surfaceCard,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <Icon name="chevron-up" size={12} color={tokens().textSecondary} />
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+              {`${tr("solo.stream.loadEarlier")} (${windowedMessages().hiddenCount})`}
+            </Text>
+          </Button>
+        </If>
+
+        <Each of={windowedMessages().visible} key={(msg) => msg.id}>
           {(msg) => {
             const msgMatches = () => matchCountFor(msg().id);
             const isCurrentTarget = () => currentMatchMsgId() === msg().id && msgMatches() > 0;
@@ -264,40 +312,10 @@ export function SoloMessageStream() {
                       <View style={{ gap: 6 }}>
                         <Each of={msg().toolCalls ?? []} key={(tc) => tc.id}>
                           {(tc) => (
-                            <View
-                              style={{
-                                paddingHorizontal: 12,
-                                paddingVertical: 8,
-                                borderRadius: 10,
-                                borderWidth: 1,
-                                borderColor: tokens().borderSubtle,
-                                backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "d8"),
-                                gap: 6,
-                              }}
-                            >
-                              <Button
-                                testID={`tool-toggle-${tc().id}`}
-                                onPress={() => toggleToolCall(msg().id, tc().id)}
-                                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-                              >
-                                <Icon name="wrench" size={13} color={tokens().textSecondary} />
-                                <Text
-                                  style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: "500", color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}
-                                >
-                                  {`${tc().name}: ${tc().summary}`}
-                                </Text>
-                                <Icon
-                                  name={tc().expanded ? "chevron-down" : "chevron-right"}
-                                  size={13}
-                                  color={tokens().textTertiary}
-                                />
-                              </Button>
-                              <If when={tc().expanded}>
-                                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                                  {tc().output}
-                                </Text>
-                              </If>
-                            </View>
+                            <ToolCallCard
+                              toolCall={tc()}
+                              onToggle={() => toggleToolCall(msg().id, tc().id)}
+                            />
                           )}
                         </Each>
                       </View>

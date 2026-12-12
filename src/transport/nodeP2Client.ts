@@ -1,4 +1,5 @@
 import { parseAwbWorkdir } from "../protocol/awbProfile";
+import { reportSilentError } from "../state/diagnosticsStore";
 import { isWorktreeSupportedForWorkdir } from "../protocol/capabilityGates";
 import { base64ToBytes, bytesToBase64 } from "../utils/base64";
 import { buildNodeFetchTarget, nodeRpc, type RefreshTokenFn } from "./nodeClient";
@@ -395,7 +396,7 @@ export async function installSkillPackage(
       refreshToken,
     );
   } finally {
-    await deleteWorkspacePath(creds, "awb://default", tempRel, refreshToken).catch(() => undefined);
+    await deleteWorkspacePath(creds, "awb://default", tempRel, refreshToken).catch((err) => reportSilentError("transport.nodeP2Client", err));
   }
 }
 

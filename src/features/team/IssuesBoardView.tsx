@@ -1,7 +1,7 @@
 import { Scroll, Text, View, effect, signal, type ViewRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
-import { requestConfirm, showToast } from "../../components/ui";
+import { beatriceTooltip, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeIssueId,
@@ -16,12 +16,14 @@ import {
   teamInbox,
   teamNewIssueFocusNonce,
 } from "../../state/appStore";
+import { reportSilentError } from "../../state/diagnosticsStore";
 import { spaceStatuses } from "../../state/teamSpaceSettingsStore";
 import {
   issueFilterPriority,
   issueSearchQuery,
   issueViewMode,
   myIssues,
+  patchIssueAction,
   spaceIssues,
 } from "../../state/teamStore";
 import {
@@ -34,7 +36,8 @@ import {
 } from "../../state/teamWaveCStore";
 import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
-import type { TeamIssueViewMode } from "../../transport/types";
+import type { TeamIssueSummary, TeamIssueViewMode } from "../../transport/types";
+import { sliceHeadWindow } from "../../utils/windowSlice";
 import { IssueGanttBoardView, TeamSavedViewsBar } from "./IssueP1Sections";
 import { IssuesBoardQuickCreateP2Bar } from "./IssueP2Panels";
 
@@ -47,13 +50,59 @@ const VIEW_MODES: readonly { id: TeamIssueViewMode; key: string }[] = [
 ];
 
 const FALLBACK_BOARD_STATUSES = ["Open", "In Progress", "In Review", "Done"] as const;
-const PRIORITIES = ["all", "urgent", "high", "medium"] as const;
+const PRIORITIES = ["all", "urgent", "high", "medium", "low"] as const;
+const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
+const INITIAL_ISSUE_WINDOW = 80;
+
+export type IssueSortMode = "updated" | "priority";
+
+/** Pure multi-facet issue filter & sort helper shared by Board/List/Table/Swimlanes/Gantt views. */
+export function filterAndSortIssues(
+  issues: readonly TeamIssueSummary[],
+  opts: {
+    query: string;
+    priority: string;
+    assigneeId: string;
+    sortBy: IssueSortMode;
+  },
+): TeamIssueSummary[] {
+  const q = opts.query.trim().toLowerCase();
+  const filtered = issues.filter((it) => {
+    if (opts.priority !== "all" && it.priority !== opts.priority) return false;
+    if (opts.assigneeId && opts.assigneeId !== "all" && (it.assignee_id ?? "") !== opts.assigneeId) {
+      return false;
+    }
+    if (q && !it.title.toLowerCase().includes(q) && !it.identifier.toLowerCase().includes(q)) {
+      return false;
+    }
+    return true;
+  });
+  if (opts.sortBy === "priority") {
+    return [...filtered].sort(
+      (a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9),
+    );
+  }
+  return filtered;
+}
 
 export function IssuesBoardView() {
   const tokens = () => activeTheme().tokens;
   const newTitleDraft = signal("");
   const newIssueInputRef = signal<ViewRef | null>(null);
+  const assigneeFilter = signal<string>("all");
+  const sortMode = signal<IssueSortMode>("updated");
+  const issueWindowLimit = signal(INITIAL_ISSUE_WINDOW);
   let lastHandledFocusNonce = 0;
+
+  effect(() => {
+    activeSpaceId();
+    activeTeamNav();
+    issueSearchQuery();
+    issueFilterPriority();
+    assigneeFilter();
+    sortMode();
+    issueWindowLimit.set(INITIAL_ISSUE_WINDOW);
+  });
 
   effect(() => {
     const nonce = teamNewIssueFocusNonce();
@@ -75,17 +124,68 @@ export function IssuesBoardView() {
 
   const sourceIssues = () => (activeTeamNav() === "my-issues" ? myIssues() : spaceIssues());
 
-  const filteredIssues = () => {
-    const q = issueSearchQuery().trim().toLowerCase();
-    const prio = issueFilterPriority();
-    return sourceIssues().filter((it) => {
-      if (prio !== "all" && it.priority !== prio) return false;
-      if (q && !it.title.toLowerCase().includes(q) && !it.identifier.toLowerCase().includes(q)) {
-        return false;
+  const assigneeFacetOptions = () => {
+    const seen = new Map<string, string>();
+    for (const it of sourceIssues()) {
+      if (!it.assignee_id) continue;
+      if (!seen.has(it.assignee_id)) {
+        seen.set(
+          it.assignee_id,
+          resolveActorName(
+            it.space_id || activeSpaceId(),
+            it.assignee_type ?? "member",
+            it.assignee_id,
+            it.assignee_name,
+          ),
+        );
       }
-      return true;
-    });
+    }
+    return [...seen.entries()].map(([id, name]) => ({ id, name })).slice(0, 6);
   };
+
+  const hasActiveFilters = () =>
+    Boolean(issueSearchQuery().trim()) ||
+    issueFilterPriority() !== "all" ||
+    assigneeFilter() !== "all" ||
+    sortMode() !== "updated";
+
+  const filteredIssues = () =>
+    filterAndSortIssues(sourceIssues(), {
+      query: issueSearchQuery(),
+      priority: issueFilterPriority(),
+      assigneeId: assigneeFilter(),
+      sortBy: sortMode(),
+    });
+
+  const windowedIssues = () => sliceHeadWindow(filteredIssues(), issueWindowLimit());
+
+  async function quickMoveIssueStatus(issue: TeamIssueSummary, targetStatusName: string): Promise<void> {
+    if (!targetStatusName || issue.status_name === targetStatusName) return;
+    const prevDetail = issuesById()[issue.id];
+    if (prevDetail) {
+      issuesById.set({ ...issuesById(), [issue.id]: { ...prevDetail, status_name: targetStatusName } });
+    }
+    try {
+      await patchIssueAction({
+        creds: credentials(),
+        mode: connectionMode(),
+        issueId: issue.id,
+        patch: { status_name: targetStatusName },
+        statuses: spaceStatuses(),
+        refreshToken: refreshCurrentCredentials,
+        syncInboxAndDetail: (updater) => teamInbox.set(updater(teamInbox())),
+      });
+    } catch (err) {
+      if (prevDetail) {
+        issuesById.set({ ...issuesById(), [issue.id]: prevDetail });
+      }
+      reportSilentError("team.quickMoveIssue", err);
+      showToast({
+        title: err instanceof Error ? err.message : String(err),
+        tone: "error",
+      });
+    }
+  }
 
   async function handleCreate(): Promise<void> {
     const title = newTitleDraft().trim();
@@ -244,7 +344,7 @@ export function IssuesBoardView() {
           const q = v.config?.search;
           if (typeof q === "string") issueSearchQuery.set(q);
           const prio = v.config?.priority;
-          if (prio === "all" || prio === "urgent" || prio === "high" || prio === "medium") {
+          if (prio === "all" || prio === "urgent" || prio === "high" || prio === "medium" || prio === "low") {
             issueFilterPriority.set(prio);
           }
         }}
@@ -327,6 +427,79 @@ export function IssuesBoardView() {
         }}
       />
 
+      <View
+        testID="team-issues-facet-bar"
+        style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}
+      >
+        <Button
+          testID="team-sort-toggle-btn"
+          onPress={() => sortMode.set(sortMode() === "updated" ? "priority" : "updated")}
+          style={{
+            paddingHorizontal: 6,
+            paddingVertical: 3,
+            borderRadius: 5,
+            borderWidth: 1,
+            borderColor: tokens().borderSubtle,
+            backgroundColor: tokens().surfaceCard,
+          }}
+        >
+          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textSecondary }}>
+            {sortMode() === "priority" ? tr("team.board.sortPriority") : tr("team.board.sortUpdated")}
+          </Text>
+        </Button>
+        <Button
+          testID="team-filter-assignee-all"
+          onPress={() => assigneeFilter.set("all")}
+          style={{
+            paddingHorizontal: 6,
+            paddingVertical: 3,
+            borderRadius: 5,
+            backgroundColor: assigneeFilter() === "all" ? tokens().accentSoft : "transparent",
+          }}
+        >
+          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+            {tr("team.board.assigneeAll")}
+          </Text>
+        </Button>
+        <Each of={assigneeFacetOptions()} key={(opt) => opt.id}>
+          {(opt) => (
+            <Button
+              testID={`team-filter-assignee-${opt().id}`}
+              onPress={() => assigneeFilter.set(opt().id)}
+              style={{
+                paddingHorizontal: 6,
+                paddingVertical: 3,
+                borderRadius: 5,
+                backgroundColor: assigneeFilter() === opt().id ? tokens().accentSoft : "transparent",
+              }}
+            >
+              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{opt().name}</Text>
+            </Button>
+          )}
+        </Each>
+        <If when={hasActiveFilters()}>
+          <Button
+            testID="team-clear-filters-btn"
+            onPress={() => {
+              issueSearchQuery.set("");
+              issueFilterPriority.set("all");
+              assigneeFilter.set("all");
+              sortMode.set("updated");
+            }}
+            style={{
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              borderRadius: 5,
+              backgroundColor: tokens().surfaceCard,
+            }}
+          >
+            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+              {tr("team.board.clearFilters")}
+            </Text>
+          </Button>
+        </If>
+      </View>
+
       <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
         <View style={{ flex: 1 }}>
           <Input
@@ -375,8 +548,16 @@ export function IssuesBoardView() {
         <If when={issueViewMode() === "board"}>
           <View testID="team-issues-board" style={{ gap: 10 }}>
             <Each of={boardStatuses()} key={(st) => st}>
-              {(st) => {
+              {(st, colIdx) => {
                 const colItems = () => filteredIssues().filter((it) => it.status_name === st());
+                const prevStatus = () => {
+                  const list = boardStatuses();
+                  return colIdx() > 0 ? list[colIdx() - 1] : null;
+                };
+                const nextStatus = () => {
+                  const list = boardStatuses();
+                  return colIdx() + 1 < list.length ? list[colIdx() + 1] : null;
+                };
                 return (
                   <View style={{ gap: 6 }}>
                     <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
@@ -415,6 +596,48 @@ export function IssuesBoardView() {
                               </Text>
                             </View>
                           </Button>
+                          <View style={{ flexDirection: "row", gap: 2 }}>
+                            <If when={Boolean(prevStatus())}>
+                              <Button
+                                testID={`team-issue-move-prev-${it().id}`}
+                                tooltip={beatriceTooltip(tr("team.board.movePrev"))}
+                                onPress={() => {
+                                  const target = prevStatus();
+                                  if (target) void quickMoveIssueStatus(it(), target);
+                                }}
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: 4,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  backgroundColor: tokens().surfaceElevated,
+                                }}
+                              >
+                                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>‹</Text>
+                              </Button>
+                            </If>
+                            <If when={Boolean(nextStatus())}>
+                              <Button
+                                testID={`team-issue-move-next-${it().id}`}
+                                tooltip={beatriceTooltip(tr("team.board.moveNext"))}
+                                onPress={() => {
+                                  const target = nextStatus();
+                                  if (target) void quickMoveIssueStatus(it(), target);
+                                }}
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: 4,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  backgroundColor: tokens().surfaceElevated,
+                                }}
+                              >
+                                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>›</Text>
+                              </Button>
+                            </If>
+                          </View>
                         </View>
                       )}
                     </Each>
@@ -427,7 +650,7 @@ export function IssuesBoardView() {
 
         <If when={issueViewMode() === "list"}>
           <View testID="team-issues-list" style={{ gap: 6 }}>
-            <Each of={filteredIssues()} key={(it) => it.id}>
+            <Each of={windowedIssues().visible} key={(it) => it.id}>
               {(it) => (
                 <View
                   style={{
@@ -457,6 +680,23 @@ export function IssuesBoardView() {
                 </View>
               )}
             </Each>
+            <If when={windowedIssues().hiddenCount > 0}>
+              <Button
+                testID="team-issues-show-more-btn"
+                onPress={() => issueWindowLimit.set(issueWindowLimit() + INITIAL_ISSUE_WINDOW)}
+                style={{
+                  alignSelf: "center",
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 6,
+                  backgroundColor: tokens().surfaceCard,
+                }}
+              >
+                <Text style={{ fontSize: 11, color: tokens().accentBg }}>
+                  {`${tr("team.board.showMoreIssues")} (${windowedIssues().hiddenCount})`}
+                </Text>
+              </Button>
+            </If>
           </View>
         </If>
 
@@ -475,7 +715,7 @@ export function IssuesBoardView() {
               <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>Title</Text>
               <Text style={{ width: 84, fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>Assignee</Text>
             </View>
-            <Each of={filteredIssues()} key={(it) => it.id}>
+            <Each of={windowedIssues().visible} key={(it) => it.id}>
               {(it) => (
                 <Button
                   testID={`team-issue-tbl-${it().id}`}
@@ -510,6 +750,23 @@ export function IssuesBoardView() {
                 </Button>
               )}
             </Each>
+            <If when={windowedIssues().hiddenCount > 0}>
+              <Button
+                testID="team-issues-table-more-btn"
+                onPress={() => issueWindowLimit.set(issueWindowLimit() + INITIAL_ISSUE_WINDOW)}
+                style={{
+                  alignSelf: "center",
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 6,
+                  backgroundColor: tokens().surfaceCard,
+                }}
+              >
+                <Text style={{ fontSize: 11, color: tokens().accentBg }}>
+                  {`${tr("team.board.showMoreIssues")} (${windowedIssues().hiddenCount})`}
+                </Text>
+              </Button>
+            </If>
           </View>
         </If>
 

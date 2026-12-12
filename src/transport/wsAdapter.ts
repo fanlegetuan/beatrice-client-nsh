@@ -1,4 +1,5 @@
 import { platform } from "nsh";
+import { reportSilentError } from "../state/diagnosticsStore";
 import websocket from "websocket";
 import { Protocol, Utf8FrameDecoder } from "beatrice-native";
 
@@ -151,7 +152,7 @@ export async function openBeatriceSocket(
       }
       const text = typeof msg === "string" ? msg : decoder.push(msg);
       if (Protocol.isUnauthorizedWsPayload(text)) {
-        await conn.close().catch(() => undefined);
+        await conn.close().catch((err) => reportSilentError("transport.wsAdapter", err));
         throw new UnauthorizedNodeSocketError(text);
       }
       if (text) bufferedInitial.push(text);
