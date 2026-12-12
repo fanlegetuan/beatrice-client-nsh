@@ -1,5 +1,5 @@
 import { Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Dialog, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { showToast } from "../../components/ui";
 import { tr } from "../../i18n";
@@ -38,21 +38,28 @@ export function LearnSkillModal() {
   }
 
   return (
-    <If when={learnSkillModalOpen()}>
-      <View
-        testID="learn-skill-modal"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: "#00000080",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-        }}
-      >
+    <Dialog
+      testID="learn-skill-modal"
+      open={learnSkillModalOpen()}
+      role="dialog"
+      animation="fade"
+      accessibilityLabel={tr("learnSkill.title")}
+      onOpenChange={({ open }) => {
+        if (!open) closeLearnSkillModal();
+      }}
+      backdropStyle={{ backgroundColor: "#00000080" }}
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+        pointerEvents: "box-none",
+      }}
+    >
         <View
           style={{
             width: 560,
@@ -63,6 +70,7 @@ export function LearnSkillModal() {
             borderColor: tokens().borderDefault,
             backgroundColor: tokens().surfaceElevated,
             gap: 12,
+            pointerEvents: "auto",
             boxShadow: [{ x: 0, y: 16, blur: 40, color: "#00000060" }],
           }}
         >
@@ -178,7 +186,6 @@ export function LearnSkillModal() {
             </Button>
           </View>
         </View>
-      </View>
-    </If>
+    </Dialog>
   );
 }

@@ -38,6 +38,8 @@ import {
   applyLiveAgentTaskUpdate,
   backgroundTasks,
   buildSkillDraftFromSession,
+  clearExtrasForRealMode,
+  resetRightSidebarExtrasDemo,
   subagentRuns,
   visibleBackgroundTasks,
 } from "../state/rightSidebarExtrasStore";
@@ -1030,6 +1032,40 @@ test("Maker-Checker wire contracts: Claude query/start & task_updated, Codex col
     },
   );
   expect(sshOrcaRes.ok).toBe(false);
+});
+
+test("clearExtrasForRealMode empties demo seeds while applyLiveAgentTaskUpdate populates live tasks", () => {
+  resetRightSidebarExtrasDemo();
+  expect(subagentRuns().length).toBeGreaterThan(0);
+  expect(backgroundTasks().length).toBeGreaterThan(0);
+
+  clearExtrasForRealMode();
+  expect(subagentRuns()).toEqual([]);
+  expect(backgroundTasks()).toEqual([]);
+
+  applyLiveAgentTaskUpdate({
+    taskId: "live-sub-1",
+    provider: "codex",
+    taskType: "local_agent",
+    status: "running",
+    summary: "Auditing contracts",
+  });
+  expect(subagentRuns().length).toBe(1);
+  expect(subagentRuns()[0].id).toBe("live-sub-1");
+  expect(visibleBackgroundTasks().length).toBe(0);
+
+  applyLiveAgentTaskUpdate({
+    taskId: "live-bg-1",
+    provider: "claude-code",
+    taskType: "local_bash",
+    status: "running",
+    summary: "cargo test",
+    outputFile: "tasks/live-bg-1.output",
+  });
+  expect(visibleBackgroundTasks().length).toBe(1);
+  expect(visibleBackgroundTasks()[0].outputFile).toBe("tasks/live-bg-1.output");
+
+  resetRightSidebarExtrasDemo();
 });
 
 

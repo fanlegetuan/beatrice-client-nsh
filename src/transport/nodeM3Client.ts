@@ -589,7 +589,7 @@ export async function downloadWorkspaceFile(
   workdir: string,
   relPath: string,
   refreshToken?: RefreshTokenFn,
-): Promise<{ filename: string; content: string; size: number }> {
+): Promise<{ filename: string; bytes: Uint8Array; contentType: string; content: string; size: number }> {
   const ssh = parseSshProjectWorkingDir(workdir);
   if (ssh) {
     throw new Error("SSH 远端文件下载请通过文件预览或终端传输");
@@ -612,12 +612,16 @@ export async function downloadWorkspaceFile(
   if (!res.ok) {
     throw new Error(`Download failed HTTP ${res.status}`);
   }
-  const content = await res.text();
+  const contentType = res.headers.get("content-type") || "application/octet-stream";
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const content = new TextDecoder().decode(bytes);
   const parts = fullRel.split("/");
   return {
-    filename: parts[parts.length - 1] || "download.txt",
+    filename: parts[parts.length - 1] || "download.bin",
+    bytes,
+    contentType,
     content,
-    size: content.length,
+    size: bytes.byteLength,
   };
 }
 

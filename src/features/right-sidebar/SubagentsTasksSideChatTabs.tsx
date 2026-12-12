@@ -83,6 +83,11 @@ export function SubagentsTab() {
 
       <Scroll style={{ flex: 1, minHeight: 0 }}>
         <View style={{ gap: 8 }}>
+          <If when={subagentRuns().length === 0}>
+            <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
+              {tr("rsb.subagents.empty")}
+            </Text>
+          </If>
           <Each of={subagentRuns()} key={(r) => r.id}>
             {(run) => {
               const statusColor = () =>

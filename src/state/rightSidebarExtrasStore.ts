@@ -473,3 +473,11 @@ export function resetRightSidebarExtrasDemo(): void {
   sideChatByWorkspace.set({});
   learnSkillModalOpen.set(false);
 }
+
+/** Clears demo seed entries when signing in to a live Control Plane session. */
+export function clearExtrasForRealMode(): void {
+  subagentRuns.set([]);
+  backgroundTasks.set([]);
+  sideChatByWorkspace.set({});
+  learnSkillModalOpen.set(false);
+}

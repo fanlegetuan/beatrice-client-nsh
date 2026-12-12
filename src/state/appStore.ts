@@ -124,6 +124,7 @@ import {
 } from "./diagnosticsStore";
 import {
   applyLiveAgentTaskUpdate,
+  clearExtrasForRealMode,
   learnSkillModalOpen,
   resetRightSidebarExtrasDemo,
 } from "./rightSidebarExtrasStore";
@@ -830,6 +831,7 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
       persistRealAccountState(ownerNs, nativeStore, [firstSess], { [firstSess.id]: [] });
     }
     interruptedCandidates.set([]);
+    clearExtrasForRealMode();
     nodeConnectionState.set("connected");
 
     const curWs = activeWorkspace() ?? activeList[0];

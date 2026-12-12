@@ -31,29 +31,41 @@ export function registerAppShortcuts(): () => void {
   safeBind("mod+,", () => {
     settingsOpen.set(!settingsOpen());
   });
-  safeBind("mod+k", () => {
-    toggleCommandPalette();
-  });
-  safeBind("mod+f", () => {
-    openFindBar();
-  });
-  safeBind("escape", () => {
-    if (commandPaletteOpen()) {
-      closeCommandPalette();
-      return;
-    }
-    if (learnSkillModalOpen()) {
-      closeLearnSkillModal();
-      return;
-    }
-    if (findBarOpen()) {
-      closeFindBar();
-      return;
-    }
-    if (settingsOpen()) {
-      settingsOpen.set(false);
-    }
-  });
+  safeBind(
+    "mod+k",
+    () => {
+      toggleCommandPalette();
+    },
+    "always",
+  );
+  safeBind(
+    "mod+f",
+    () => {
+      openFindBar();
+    },
+    "always",
+  );
+  safeBind(
+    "escape",
+    () => {
+      if (commandPaletteOpen()) {
+        closeCommandPalette();
+        return;
+      }
+      if (learnSkillModalOpen()) {
+        closeLearnSkillModal();
+        return;
+      }
+      if (findBarOpen()) {
+        closeFindBar();
+        return;
+      }
+      if (settingsOpen()) {
+        settingsOpen.set(false);
+      }
+    },
+    "always",
+  );
   safeBind(
     "c",
     () => {

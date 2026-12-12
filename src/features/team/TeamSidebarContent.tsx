@@ -57,27 +57,27 @@ export function TeamSidebarContent() {
               onPress={() => activeTeamNav.set(item().page)}
               hoverStyle={isActive() ? undefined : { backgroundColor: tokens().sidebarItemHover }}
               style={{
-                height: 32,
+                height: 27,
                 paddingHorizontal: 10,
-                borderRadius: 16,
+                borderRadius: 13.5,
                 borderWidth: 1,
                 borderColor: isActive() ? tokens().borderDefault : "transparent",
                 backgroundColor: isActive() ? tokens().sidebarItemActive : "transparent",
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 9,
+                gap: 8,
               }}
             >
               <Icon
                 name={item().icon}
-                size={15}
+                size={14}
                 color={isActive() ? tokens().sidebarItemActiveFg : tokens().textSecondary}
               />
               <Text
                 style={{
                   flex: 1,
                   minWidth: 0,
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: isActive() ? "600" : "400",
                   color: isActive() ? tokens().sidebarItemActiveFg : tokens().textPrimary,
                   numberOfLines: 1,
@@ -118,15 +118,15 @@ export function TeamSidebarContent() {
 
   return (
     <View testID="team-left-sidebar" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-      <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 4 }}>
+      <View style={{ paddingHorizontal: 12, paddingBottom: 6, gap: 4 }}>
         <Button
           testID="team-search-btn"
           onPress={() => openCommandPalette()}
           hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
           style={{
-            height: 30,
+            height: 28,
             paddingHorizontal: 10,
-            borderRadius: 15,
+            borderRadius: 14,
             borderWidth: 1,
             borderColor: tokens().borderSubtle,
             backgroundColor: tokens().surfaceCard,
@@ -159,9 +159,9 @@ export function TeamSidebarContent() {
           onPress={() => activeTeamNav.set("issues")}
           hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
           style={{
-            height: 32,
+            height: 28,
             paddingHorizontal: 10,
-            borderRadius: 16,
+            borderRadius: 14,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
@@ -188,7 +188,7 @@ export function TeamSidebarContent() {
         </Button>
       </View>
 
-      <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: 12, paddingBottom: 10, gap: 14 }}>
+      <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: 12, paddingBottom: 6, gap: 8 }}>
         <If when={pinnedTeamItems().length > 0}>
           <View style={{ gap: 2 }}>
             <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 10 }}>
@@ -251,8 +251,8 @@ export function TeamSidebarContent() {
       <View
         style={{
           paddingHorizontal: 12,
-          paddingTop: 8,
-          paddingBottom: 6,
+          paddingTop: 6,
+          paddingBottom: 4,
           borderTopWidth: 1,
           borderColor: tokens().borderSubtle,
           gap: 2,

@@ -231,12 +231,68 @@ export function FilesTab() {
     }
   }
 
+  function triggerBrowserDownload(
+    filename: string,
+    bytes: Uint8Array,
+    contentType = "application/octet-stream",
+  ): boolean {
+    try {
+      const g = globalThis as unknown as {
+        document?: {
+          createElement?: (tag: string) => {
+            href: string;
+            download: string;
+            style?: { display?: string };
+            click: () => void;
+            remove?: () => void;
+          };
+          body?: { appendChild?: (node: unknown) => void };
+        };
+        URL?: { createObjectURL?: (b: Blob) => string; revokeObjectURL?: (u: string) => void };
+      };
+      if (!g.document?.createElement || !g.URL?.createObjectURL || typeof Blob === "undefined") {
+        return false;
+      }
+      const normalized = new Uint8Array(bytes.byteLength);
+      normalized.set(bytes);
+      const blob = new Blob([normalized], { type: contentType });
+      const blobUrl = g.URL.createObjectURL(blob);
+      const anchor = g.document.createElement("a");
+      anchor.href = blobUrl;
+      anchor.download = filename;
+      if (anchor.style) anchor.style.display = "none";
+      g.document.body?.appendChild?.(anchor);
+      anchor.click();
+      anchor.remove?.();
+      setTimeout(() => {
+        try {
+          g.URL?.revokeObjectURL?.(blobUrl);
+        } catch {
+          // Ignore URL cleanup error
+        }
+      }, 1500);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function handleDownloadSelected(): Promise<void> {
     const target = selectedFilePath();
     if (!target) return;
     if (connectionMode() === "demo") {
-      void Clipboard.writeText(editorDraft()).catch(() => undefined);
-      showToast({ title: `${tr("rsb.files.downloaded")}: ${target}`, tone: "success" });
+      const text = editorDraft();
+      const parts = target.split("/");
+      const filename = parts[parts.length - 1] || "download.txt";
+      const downloaded = triggerBrowserDownload(
+        filename,
+        new TextEncoder().encode(text),
+        "text/plain;charset=utf-8",
+      );
+      if (!downloaded) {
+        void Clipboard.writeText(text).catch(() => undefined);
+      }
+      showToast({ title: `${tr("rsb.files.downloaded")}: ${filename}`, tone: "success" });
       return;
     }
     const creds = credentials();
@@ -244,7 +300,10 @@ export function FilesTab() {
     if (!creds || !ws) return;
     try {
       const res = await downloadWorkspaceFile(creds, ws.rootUri, target, refreshCurrentCredentials);
-      void Clipboard.writeText(res.content).catch(() => undefined);
+      const downloaded = triggerBrowserDownload(res.filename, res.bytes, res.contentType);
+      if (!downloaded) {
+        void Clipboard.writeText(res.content).catch(() => undefined);
+      }
       showToast({
         title: `${tr("rsb.files.downloaded")}: ${res.filename} (${res.size} B)`,
         tone: "success",

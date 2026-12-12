@@ -1,5 +1,5 @@
 import { Scroll, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Dialog, Input } from "nsh/base";
 import { tr } from "../i18n";
 import {
   activeTeamNav,
@@ -254,22 +254,29 @@ export function CommandPalette() {
   }
 
   return (
-    <If when={commandPaletteOpen()}>
-      <View
-        testID="command-palette"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: "#00000078",
-          alignItems: "center",
-          justifyContent: "flex-start",
-          paddingTop: 72,
-          paddingHorizontal: 20,
-        }}
-      >
+    <Dialog
+      testID="command-palette"
+      open={commandPaletteOpen()}
+      role="dialog"
+      animation="fade"
+      accessibilityLabel={tr("cmdPalette.quickJump")}
+      onOpenChange={({ open }) => {
+        if (!open) closeCommandPalette();
+      }}
+      backdropStyle={{ backgroundColor: "#00000078" }}
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        alignItems: "center",
+        justifyContent: "flex-start",
+        paddingTop: 72,
+        paddingHorizontal: 20,
+        pointerEvents: "box-none",
+      }}
+    >
         <View
           style={{
             width: 580,
@@ -280,6 +287,7 @@ export function CommandPalette() {
             borderColor: tokens().borderDefault,
             backgroundColor: tokens().surfaceElevated,
             overflow: "hidden",
+            pointerEvents: "auto",
             boxShadow: [{ x: 0, y: 18, blur: 44, color: "#00000066" }],
           }}
         >
@@ -403,7 +411,6 @@ export function CommandPalette() {
             </Each>
           </Scroll>
         </View>
-      </View>
-    </If>
+    </Dialog>
   );
 }

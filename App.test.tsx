@@ -445,7 +445,9 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:rsb-files-up-btn");
   expect(app.shows("id:rsb-file-App.tsx")).toBe(true);
 
-  await app.press("id:rsb-tab-subagents");
+  await app.press("id:rsb-tabs-more-btn");
+  await app.waitFor("id:rsb-menu-tab-subagents");
+  await app.press("id:rsb-menu-tab-subagents");
   await app.waitFor("id:right-sidebar-subagents");
   await app.press("id:rsb-subagent-toggle-sub-cc-research");
   expect(app.texts().join("\n")).toContain("awbProfile.ts");
