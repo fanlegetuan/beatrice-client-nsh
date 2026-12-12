@@ -110,6 +110,9 @@ import {
   sendEmployeeDraftTurn,
   setIssueInboxSnooze,
   setProjectSubscription,
+  extractChatForkAnchors,
+  fetchChatConversationEvents,
+  isForkableChatAnchor,
   submitChatCommand,
   toggleIssueReaction,
   transferEmployeeOwnership,
@@ -135,6 +138,7 @@ import {
   type MyServerLocalSkill,
   type ServerProfileInfo,
   type SquadMemberStatusEntry,
+  type TeamChatForkAnchor,
   type TeamRunMessageEntry,
   type WorkflowHandoffPreview,
 } from "../transport/teamP2Client";
@@ -159,6 +163,8 @@ export const activeChatInteractions = signal<{
   revision: number;
 }>({ interactions: [], generation: "", revision: 0 });
 export const activeChatDraftRestores = signal<ChatDraftRestoreItem[]>([]);
+export const activeChatForkAnchors = signal<TeamChatForkAnchor[]>([]);
+export const activeChatEventsRevision = signal<number>(0);
 
 // ---------------------------------------------------------------------------
 // Signals — Issues, Comments, Inbox, Runs, Blobs & Feedback
@@ -238,6 +244,8 @@ export function resetTeamP2State(): void {
   activeChatWakeups.set([]);
   activeChatInteractions.set({ interactions: [], generation: "", revision: 0 });
   activeChatDraftRestores.set([]);
+  activeChatForkAnchors.set([]);
+  activeChatEventsRevision.set(0);
   issueReactionsByIssue.set({});
   issueSnoozeByIssue.set({});
   activePrDiffPreview.set(null);
@@ -281,6 +289,21 @@ export function seedDemoTeamP2State(): void {
   resetTeamP2State();
   chatUnreadBySpace.set({ "space-eng": 2 });
   pinnedChatEmployeeIds.set(["emp-amadeus"]);
+  activeChatForkAnchors.set([
+    {
+      kind: "assistant",
+      runId: "run-demo-1",
+      seq: 4,
+      generation: "gen-demo-1",
+      engine: "claude",
+      sessionId: "sdk-sess-demo-1",
+      userUuid: "u-uuid-demo-1",
+      assistantUuid: "a-uuid-demo-1",
+      turnId: "u-uuid-demo-1",
+      threadStart: false,
+    },
+  ]);
+  activeChatEventsRevision.set(2);
   activeChatWakeups.set([
     {
       id: "cw-demo-1",
@@ -323,7 +346,7 @@ export async function loadChatP2StateAction(
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
   if (mode === "demo" || !creds) return;
-  const [unread, pinned, spPending, pending, wakeups, interactions, restores] = await Promise.all([
+  const [unread, pinned, spPending, pending, wakeups, interactions, restores, rawEventsPage] = await Promise.all([
     fetchChatUnreadSummary(creds, refreshToken).catch(() => ({})),
     fetchPinnedChatEmployees(creds, spaceId, refreshToken).catch(() => []),
     fetchSpacePendingChats(creds, spaceId, refreshToken).catch(() => []),
@@ -331,6 +354,7 @@ export async function loadChatP2StateAction(
     fetchChatWakeups(creds, chatId, refreshToken).catch(() => []),
     fetchChatInteractions(creds, chatId, refreshToken).catch(() => ({ interactions: [], generation: "", revision: 0 })),
     fetchChatDraftRestores(creds, chatId, refreshToken).catch(() => []),
+    fetchChatConversationEvents(creds, chatId, 0, refreshToken).catch(() => null),
   ]);
   chatUnreadBySpace.set(unread);
   pinnedChatEmployeeIds.set(pinned.map((p) => p.employee_id));
@@ -339,6 +363,54 @@ export async function loadChatP2StateAction(
   activeChatWakeups.set(wakeups);
   activeChatInteractions.set(interactions);
   activeChatDraftRestores.set(restores);
+  if (rawEventsPage) {
+    const extracted = extractChatForkAnchors(rawEventsPage);
+    activeChatForkAnchors.set(extracted.anchors);
+    activeChatEventsRevision.set(extracted.revision);
+  } else {
+    activeChatForkAnchors.set([]);
+    activeChatEventsRevision.set(interactions.revision ?? 0);
+  }
+}
+
+/** Resolves the latest fork-eligible engine anchor for a Team 1:1 chat (fetching raw events on demand in Real mode). */
+export async function resolveChatForkAnchorAction(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  chatId: string,
+  preferredRunId?: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ revision: number; anchor: TeamChatForkAnchor } | null> {
+  let anchors = activeChatForkAnchors();
+  let revision = activeChatEventsRevision() || activeChatInteractions().revision;
+
+  if (mode === "real" && creds) {
+    const hasMatch =
+      anchors.length > 0 &&
+      (!preferredRunId || anchors.some((a) => a.runId === preferredRunId && isForkableChatAnchor(a)));
+    if (!hasMatch) {
+      const page = await fetchChatConversationEvents(creds, chatId, 0, refreshToken).catch(() => null);
+      if (page) {
+        const extracted = extractChatForkAnchors(page);
+        anchors = extracted.anchors;
+        revision = extracted.revision;
+        activeChatForkAnchors.set(anchors);
+        activeChatEventsRevision.set(revision);
+      }
+    }
+  }
+
+  const forkable = anchors.filter((a) => isForkableChatAnchor(a));
+  const preferred = preferredRunId
+    ? [...forkable].reverse().find((a) => a.runId === preferredRunId && a.kind === "assistant") ??
+      [...forkable].reverse().find((a) => a.runId === preferredRunId)
+    : undefined;
+  const chosen =
+    preferred ??
+    [...forkable].reverse().find((a) => a.kind === "assistant") ??
+    forkable[forkable.length - 1];
+  if (!chosen) return null;
+  return { revision, anchor: chosen };
 }
 
 export async function markAllSpaceChatsReadAction(

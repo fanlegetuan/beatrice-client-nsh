@@ -9,6 +9,7 @@ import {
   sendSoloMessage,
   setSessionPermissionMode,
   settingsOpen,
+  triggerTeamNewIssue,
 } from "../state/appStore";
 import { composerSendKey, soloView } from "../state/m3Store";
 import { closeFindBar, findBarOpen, openFindBar } from "../state/findInPageStore";
@@ -98,9 +99,8 @@ export function registerAppShortcuts(): () => void {
     safeBind(
       toKeymapCombo(effectiveShortcutCombo("team-new-issue")),
       () => {
-        if (appMode() === "solo") {
-          soloView.set("chat");
-          createSoloSession();
+        if (appMode() === "team") {
+          triggerTeamNewIssue();
         }
       },
       "notEditing",

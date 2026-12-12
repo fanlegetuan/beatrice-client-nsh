@@ -1,4 +1,4 @@
-import { Scroll, Text, View, signal } from "nsh";
+import { Scroll, Text, View, effect, signal, type ViewRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { requestConfirm, showToast } from "../../components/ui";
@@ -14,6 +14,7 @@ import {
   openIssue,
   refreshCurrentCredentials,
   teamInbox,
+  teamNewIssueFocusNonce,
 } from "../../state/appStore";
 import { spaceStatuses } from "../../state/teamSpaceSettingsStore";
 import {
@@ -51,6 +52,17 @@ const PRIORITIES = ["all", "urgent", "high", "medium"] as const;
 export function IssuesBoardView() {
   const tokens = () => activeTheme().tokens;
   const newTitleDraft = signal("");
+  const newIssueInputRef = signal<ViewRef | null>(null);
+  let lastHandledFocusNonce = 0;
+
+  effect(() => {
+    const nonce = teamNewIssueFocusNonce();
+    const input = newIssueInputRef();
+    if (nonce > 0 && nonce !== lastHandledFocusNonce && input) {
+      lastHandledFocusNonce = nonce;
+      input.focus();
+    }
+  });
 
   const boardStatuses = (): string[] => {
     const dynamic = spaceStatuses().map((s) => s.name).filter(Boolean);
@@ -319,6 +331,9 @@ export function IssuesBoardView() {
         <View style={{ flex: 1 }}>
           <Input
             testID="team-new-issue-title"
+            ref={(node) => {
+              newIssueInputRef.set(node);
+            }}
             value={newTitleDraft()}
             placeholder={tr("team.newIssuePlaceholder")}
             onChange={({ value }) => newTitleDraft.set(value)}

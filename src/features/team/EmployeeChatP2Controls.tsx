@@ -23,9 +23,12 @@ import {
   pinnedChatEmployeeIds,
   regenerateChatQuickActionsAction,
   requestChatFileTicketAction,
+  resolveChatForkAnchorAction,
   runChatCommandAction,
   togglePinChatEmployeeAction,
 } from "../../state/teamP2Store";
+import { activeChatId, loadRealTeamDomain } from "../../state/teamStore";
+import { buildChatForkCommandBody } from "../../transport/teamP2Client";
 import { activeTheme } from "../../theme/themeStore";
 
 /** P2 1:1 Employee Chat depth bar: Unread/Read-All, Pinned Employees, Pending/Queued Runs, Wakeups, Commands & File Access. */
@@ -99,8 +102,15 @@ export function EmployeeChatP2Controls(props: {
           <Button
             testID="chat-p2-fork-btn"
             onPress={async () => {
-              const anchorRunId = props.lastAssistantRunId || activeChatPending()?.run_id || "";
-              if (!anchorRunId && connectionMode() === "real") {
+              const preferredRunId = props.lastAssistantRunId || activeChatPending()?.run_id || "";
+              const resolved = await resolveChatForkAnchorAction(
+                connectionMode(),
+                credentials(),
+                props.chatId,
+                preferredRunId,
+                refreshCurrentCredentials,
+              );
+              if (!resolved) {
                 showToast({ title: tr("team.p2.noRunToFork"), tone: "info" });
                 return;
               }
@@ -108,13 +118,17 @@ export function EmployeeChatP2Controls(props: {
                 connectionMode(),
                 credentials(),
                 props.chatId,
-                {
-                  expected_revision: activeChatInteractions().revision,
-                  type: "fork",
-                  anchor: { kind: "assistant", seq: 1, run_id: anchorRunId || "demo-run" },
-                },
+                buildChatForkCommandBody(resolved.revision, resolved.anchor),
                 refreshCurrentCredentials,
               );
+              if (res.targetChatId) {
+                const sp = resolveSpaceId();
+                const creds = credentials();
+                if (connectionMode() === "real" && creds && sp) {
+                  void loadRealTeamDomain(creds, sp, refreshCurrentCredentials).catch(() => undefined);
+                }
+                activeChatId.set(res.targetChatId);
+              }
               showToast({ title: `${tr("team.p2.forkChat")}: ${res.status}`, tone: "success" });
             }}
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}

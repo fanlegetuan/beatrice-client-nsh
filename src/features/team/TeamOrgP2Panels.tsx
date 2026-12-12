@@ -1388,6 +1388,7 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
               />
             </View>
             <Button
+              testID="tpl-p2-new-version-btn"
               onPress={async () => {
                 const tplId = effectiveTemplateId();
                 if (!tplId) {
@@ -1395,6 +1396,13 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                   return;
                 }
                 const vName = tplVersionNameDraft().trim() || `v${Date.now().toString(36).slice(-3)}`;
+                const tplName = teamTemplates().find((t) => t.id === tplId)?.name || tplId;
+                const ok = await requestConfirm({
+                  testID: "confirm-dialog",
+                  title: tr("team.p2.newVersionConfirm"),
+                  description: `${tplName} · ${vName}`,
+                });
+                if (!ok) return;
                 const msg = await manageSquadSkillTemplateSpaceP2Action(
                   connectionMode(),
                   credentials(),

@@ -489,6 +489,7 @@ export const webviewLastMessage = signal<string | null>(null);
 export const spaces = signal<TeamSpaceItem[]>([]);
 export const activeSpaceId = signal<string>("");
 export const activeTeamNav = signal<TeamNavPage>("inbox");
+export const teamNewIssueFocusNonce = signal(0);
 export const teamInbox = signal<TeamInboxEntry[]>([]);
 export const activeIssueId = signal<string>("");
 export const issuesById = signal<Record<string, TeamIssueDetail>>({});
@@ -500,6 +501,13 @@ export const activeSpace = computed<TeamSpaceItem | null>(() => {
   const id = activeSpaceId();
   return spaces().find((s) => s.id === id) ?? spaces()[0] ?? null;
 });
+
+/** Navigates to Team Issues and requests focus on the new-issue title input (skipped for read-only guests). */
+export function triggerTeamNewIssue(): void {
+  if (activeSpace()?.role === "guest") return;
+  activeTeamNav.set("issues");
+  teamNewIssueFocusNonce.set(teamNewIssueFocusNonce() + 1);
+}
 
 export const activeIssue = computed<TeamIssueDetail | null>(() => {
   const id = activeIssueId();

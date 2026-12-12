@@ -2,7 +2,7 @@ import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
 import { tr } from "../../i18n";
-import { activeSpace, activeTeamNav, openIssue, sseState, teamInbox } from "../../state/appStore";
+import { activeSpace, activeTeamNav, openIssue, sseState, teamInbox, triggerTeamNewIssue } from "../../state/appStore";
 import { openCommandPalette } from "../../state/commandPaletteStore";
 import { pinnedTeamItems } from "../../state/teamStore";
 import { guestSpacePreview } from "../../state/teamP2Store";
@@ -179,7 +179,7 @@ export function TeamSidebarContent() {
 
             <Button
               testID="team-sidebar-new-issue-btn"
-              onPress={() => activeTeamNav.set("issues")}
+              onPress={() => triggerTeamNewIssue()}
               hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
               style={{
                 height: 28,

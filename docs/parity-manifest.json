@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "updatedAt": "2026-12-12",
-  "verifiedAt": "2026-12-12T08:43:34Z",
+  "verifiedAt": "2026-12-12T09:29:43Z",
   "upstreamCommit": "c836554b8602db6b13b506c0b188a4639be040cc",
   "targetCounts": {
-    "teamRestRoutes": 227,
+    "teamRestRoutes": 230,
     "teamRestExactMatch": 172,
     "nodeRpcMethods": 89,
     "nodeRpcExactMatch": 81,
@@ -12,7 +12,7 @@
     "awbViolations": 0,
     "i18nBrandIssues": 0,
     "unusedTransportExports": 0,
-    "nshTestsPassed": 42,
+    "nshTestsPassed": 43,
     "cargoTestsPassed": 8,
     "devProxyTestsPassed": 3
   },

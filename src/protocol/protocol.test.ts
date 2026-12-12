@@ -126,15 +126,26 @@ import {
 import {
   archiveTeamProject,
   assignProjectWorkflow,
+  buildChatForkCommandBody,
+  extractChatForkAnchors,
+  fetchChatConversationEvents,
   fetchEmployeeRevisions,
   fetchEmployeeUsage,
   fetchSpaceIssueFacets,
   fetchSpaceShareLinks,
+  isForkableChatAnchor,
   saveWorkflowColumnHandoff,
   submitChatCommand,
   updateTeamComment,
   updateTeamSkill,
 } from "../transport/teamP2Client";
+import {
+  activeSpaceId,
+  activeTeamNav,
+  spaces,
+  teamNewIssueFocusNonce,
+  triggerTeamNewIssue,
+} from "../state/appStore";
 import {
   createTeamSseDispatcher,
   mergeRunMessagesBySeq,
@@ -1864,4 +1875,191 @@ test("P3 Coalesced Team SSE dispatcher routes all families with zero-HTTP run:me
     globalThis.fetch = origFetch;
   }
 });
+
+test("Team chat fork anchor extraction (Claude & Codex) matches TeamConversationActions wire contract and C shortcut triggers Team new issue", async () => {
+  // 1. Claude native events -> fork payload with session_id, user_uuid, assistant_uuid, seq, run_id
+  const claudeExtracted = extractChatForkAnchors({
+    revision: 9,
+    generation: "gen-c",
+    next_cursor: 4,
+    high_watermark: 4,
+    events: [
+      {
+        chat_id: "chat-c",
+        run_id: "run-c1",
+        engine: "claude",
+        seq: 1,
+        generation: "gen-c",
+        direction: "inbound",
+        event: { type: "system", session_id: "claude-sdk-sess-1" },
+      },
+      {
+        chat_id: "chat-c",
+        run_id: "run-c1",
+        engine: "claude",
+        seq: 2,
+        generation: "gen-c",
+        direction: "outbound",
+        event: { type: "user", session_id: "claude-sdk-sess-1", uuid: "u-uuid-1", message: { content: "hi" } },
+      },
+      {
+        chat_id: "chat-c",
+        run_id: "run-c1",
+        engine: "claude",
+        seq: 3,
+        generation: "gen-c",
+        direction: "inbound",
+        event: { type: "assistant", session_id: "claude-sdk-sess-1", uuid: "a-uuid-1", message: { content: "hello" } },
+      },
+    ],
+  });
+  const claudeAnchor = [...claudeExtracted.anchors].reverse().find((a) => isForkableChatAnchor(a));
+  expect(Boolean(claudeAnchor)).toBe(true);
+  expect(buildChatForkCommandBody(claudeExtracted.revision, claudeAnchor!)).toEqual({
+    expected_revision: 9,
+    type: "fork",
+    anchor: {
+      kind: "assistant",
+      session_id: "claude-sdk-sess-1",
+      user_uuid: "u-uuid-1",
+      assistant_uuid: "a-uuid-1",
+      turn_id: "u-uuid-1",
+      thread_start: false,
+      seq: 3,
+      run_id: "run-c1",
+    },
+  });
+
+  // 2. Codex native events -> root thread kept, subAgent child thread ignored, turn_id captured
+  const codexExtracted = extractChatForkAnchors({
+    revision: 12,
+    generation: "gen-x",
+    next_cursor: 5,
+    high_watermark: 5,
+    events: [
+      {
+        chat_id: "chat-x",
+        run_id: "run-x1",
+        engine: "codex",
+        seq: 1,
+        generation: "gen-x",
+        direction: "outbound",
+        event: { id: 1, method: "thread/start" },
+      },
+      {
+        chat_id: "chat-x",
+        run_id: "run-x1",
+        engine: "codex",
+        seq: 2,
+        generation: "gen-x",
+        direction: "inbound",
+        event: { id: 1, result: { thread: { id: "codex-root-thread" } } },
+      },
+      {
+        chat_id: "chat-x",
+        run_id: "run-x1",
+        engine: "codex",
+        seq: 3,
+        generation: "gen-x",
+        direction: "inbound",
+        event: { method: "thread/started", params: { thread: { id: "codex-child-thread", source: { subAgent: true } } } },
+      },
+      {
+        chat_id: "chat-x",
+        run_id: "run-x1",
+        engine: "codex",
+        seq: 4,
+        generation: "gen-x",
+        direction: "inbound",
+        event: { method: "turn/completed", params: { threadId: "codex-child-thread", turn: { id: "child-turn-ignored" } } },
+      },
+      {
+        chat_id: "chat-x",
+        run_id: "run-x1",
+        engine: "codex",
+        seq: 5,
+        generation: "gen-x",
+        direction: "inbound",
+        event: { method: "turn/completed", params: { threadId: "codex-root-thread", turn: { id: "native-turn-5" } } },
+      },
+    ],
+  });
+  const codexAnchor = [...codexExtracted.anchors].reverse().find((a) => isForkableChatAnchor(a));
+  expect(Boolean(codexAnchor)).toBe(true);
+  expect(buildChatForkCommandBody(codexExtracted.revision, codexAnchor!)).toEqual({
+    expected_revision: 12,
+    type: "fork",
+    anchor: {
+      kind: "assistant",
+      session_id: "codex-root-thread",
+      user_uuid: undefined,
+      assistant_uuid: undefined,
+      turn_id: "native-turn-5",
+      thread_start: false,
+      seq: 5,
+      run_id: "run-x1",
+    },
+  });
+
+  // 3. GET /team/v1/chats/:id/events?after_seq=0&limit=2000 route wire check
+  const origFetch = globalThis.fetch;
+  let requestedUrl = "";
+  globalThis.fetch = (async (input: unknown) => {
+    requestedUrl = String(input);
+    return new Response(
+      JSON.stringify({ events: [], next_cursor: 0, high_watermark: 0, generation: "g1", revision: 4 }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+  try {
+    const page = await fetchChatConversationEvents(
+      {
+        controlPlaneUrl: "https://control.test",
+        userId: "u-1",
+        username: "alice",
+        displayName: "Alice",
+        nodeId: "node-1",
+        nodeUrl: "https://node.test",
+        nodeAccessToken: "tok-1",
+        nodeExpiresAt: Date.now() + 60_000,
+      },
+      "chat-42",
+      0,
+    );
+    expect(requestedUrl).toBe("https://control.test/team/v1/chats/chat-42/events?after_seq=0&limit=2000");
+    expect(page.revision).toBe(4);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 4. triggerTeamNewIssue navigates to issues & bumps focus nonce, while skipping read-only guest spaces
+  const prevSpaces = spaces();
+  const prevSpaceId = activeSpaceId();
+  const prevNav = activeTeamNav();
+  try {
+    spaces.set([
+      { id: "sp-mem", slug: "mem", name: "Member Space", role: "member", issue_prefix: "MEM" },
+      { id: "sp-gst", slug: "gst", name: "Guest Space", role: "guest", issue_prefix: "GST" },
+    ]);
+    activeSpaceId.set("sp-mem");
+    activeTeamNav.set("inbox");
+    const before = teamNewIssueFocusNonce();
+    triggerTeamNewIssue();
+    expect(activeTeamNav()).toBe("issues");
+    expect(teamNewIssueFocusNonce()).toBe(before + 1);
+
+    // Guest space must NOT trigger new issue navigation or focus bump
+    activeSpaceId.set("sp-gst");
+    activeTeamNav.set("inbox");
+    const guestBefore = teamNewIssueFocusNonce();
+    triggerTeamNewIssue();
+    expect(activeTeamNav()).toBe("inbox");
+    expect(teamNewIssueFocusNonce()).toBe(guestBefore);
+  } finally {
+    spaces.set(prevSpaces);
+    activeSpaceId.set(prevSpaceId);
+    activeTeamNav.set(prevNav);
+  }
+});
+
 
