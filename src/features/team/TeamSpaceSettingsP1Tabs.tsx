@@ -4,10 +4,10 @@ import { Icon } from "../../components/Icon";
 import { AppSwitch, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
-  activeSpaceId,
   connectionMode,
   credentials,
   refreshCurrentCredentials,
+  resolveActiveSpaceId,
 } from "../../state/appStore";
 import {
   addVcsConnectionAction,
@@ -55,11 +55,7 @@ const NOTIFICATION_KEYS: ReadonlyArray<string> = [
   "chat_replies",
 ];
 
-function resolveSpaceId(): string {
-  const sp = activeSpaceId();
-  if (sp) return sp;
-  return connectionMode() === "demo" ? "space-eng" : "";
-}
+const resolveSpaceId = resolveActiveSpaceId;
 
 /** Share-Link Onboarding & Guest Project Access card mounted inside Team Space Settings -> Members tab. */
 export function ShareLinkOnboardingCard() {

@@ -16,6 +16,7 @@ import {
   buildCodexCustomMcpConfigOverrides,
   type CustomMcpServerConfig,
 } from "../state/settingsP1Store";
+import { reportSilentError } from "../state/diagnosticsStore";
 import { probeImageToolAttach } from "../transport/nodeP2Client";
 import { startClaudeRuntime } from "./claudeRuntime";
 import { startCodexRuntime } from "./codexRuntime";
@@ -68,7 +69,7 @@ export async function ensureServerCwd(
       creds,
       { sessionId: awbSessionId, host: ssh.host, cwd: ssh.dir },
       refreshToken,
-    ).catch(() => undefined);
+    ).catch((err) => reportSilentError("agent.setSshTarget", err));
   }
 
   return rel ? `${wsInfo.path.replace(/\/+$/, "")}/${rel}` : wsInfo.path;
@@ -113,7 +114,7 @@ export async function dispatchRealAgentTurn(params: {
       tracked.configFingerprint !== desiredFingerprint
     ) {
       liveRuntimes.delete(params.session.id);
-      await tracked.handle.close().catch(() => undefined);
+      await tracked.handle.close().catch((err) => reportSilentError("agent.closeRebuild", err));
       tracked = undefined;
     }
   }
@@ -219,7 +220,7 @@ export async function dispatchRealAgentTurn(params: {
             serverSessionId,
             ev.resumeId,
             params.refreshToken,
-          ).catch(() => undefined);
+          ).catch((err) => reportSilentError("agent.setResume", err));
         } else if (ev.type === "closed") {
           if (liveRuntimes.get(params.session.id)?.handle === createdHandle) {
             liveRuntimes.delete(params.session.id);
@@ -291,7 +292,7 @@ export async function rewindLiveAgentFiles(
 export async function stopLiveAgentTask(sessionId: string, taskId: string): Promise<void> {
   const tracked = liveRuntimes.get(sessionId);
   if (tracked?.handle.stopTask) {
-    await tracked.handle.stopTask(taskId).catch(() => undefined);
+    await tracked.handle.stopTask(taskId).catch((err) => reportSilentError("agent.stopTask", err));
   }
 }
 
@@ -299,18 +300,20 @@ export async function closeLiveAgent(sessionId: string): Promise<void> {
   const tracked = liveRuntimes.get(sessionId);
   if (tracked) {
     liveRuntimes.delete(sessionId);
-    await tracked.handle.close().catch(() => undefined);
+    await tracked.handle.close().catch((err) => reportSilentError("agent.close", err));
   }
 }
 
 export async function interruptLiveAgent(sessionId: string): Promise<void> {
   const tracked = liveRuntimes.get(sessionId);
-  if (tracked) await tracked.handle.interrupt().catch(() => undefined);
+  if (tracked) await tracked.handle.interrupt().catch((err) => reportSilentError("agent.interrupt", err));
 }
 
 export async function setLivePermissionMode(sessionId: string, mode: PermissionMode): Promise<void> {
   const tracked = liveRuntimes.get(sessionId);
-  if (tracked) await tracked.handle.setPermissionMode(mode).catch(() => undefined);
+  if (tracked) {
+    await tracked.handle.setPermissionMode(mode).catch((err) => reportSilentError("agent.setPermissionMode", err));
+  }
 }
 
 export async function resolveLiveApproval(
@@ -325,5 +328,7 @@ export async function resolveLiveApproval(
 export async function closeAllLiveAgents(): Promise<void> {
   const entries = [...liveRuntimes.values()];
   liveRuntimes.clear();
-  await Promise.all(entries.map((t) => t.handle.close().catch(() => undefined)));
+  await Promise.all(
+    entries.map((t) => t.handle.close().catch((err) => reportSilentError("agent.closeAll", err))),
+  );
 }

@@ -145,12 +145,17 @@ export function persistWorkspaceRow(store: BeatriceStore | null, ws: SoloWorkspa
   }
 }
 
-/** Persist all Real-mode sessions & messages into NativeStore SQLite + Web Storage per account namespace. */
+/**
+ * Persist Real-mode sessions & messages into NativeStore SQLite + Web Storage per account namespace.
+ * When `dirtySessionIds` is provided, only dirty sessions are upserted into SQLite rows (avoiding
+ * O(N*M) full-table SQLite rewrites on single-session mutations).
+ */
 export function persistRealAccountState(
   owner: string,
   store: BeatriceStore | null,
   sessionList: SoloSessionItem[],
   msgMap: Record<string, SoloMessage[]>,
+  dirtySessionIds?: ReadonlySet<string> | null,
 ): void {
   const sessionMetaMap: Record<string, SessionExtendedMeta> = {};
   const msgMetaMap: Record<string, MessageExtendedMeta> = {};
@@ -169,38 +174,43 @@ export function persistRealAccountState(
         fastMode: s.fastMode,
         goal: s.goal,
       };
-      try {
-        store.upsertSessionJson(
-          JSON.stringify({
-            id: s.id,
-            workspace_id: s.workspaceId,
-            title: s.title,
-            engine: s.engine,
-            model: s.model,
-            permission_mode: s.permissionMode,
-            updated_at: s.updatedAt,
-          }),
-        );
-      } catch {
-        // Ignore row failure
+      const isDirty = !dirtySessionIds || dirtySessionIds.has(s.id);
+      if (isDirty) {
+        try {
+          store.upsertSessionJson(
+            JSON.stringify({
+              id: s.id,
+              workspace_id: s.workspaceId,
+              title: s.title,
+              engine: s.engine,
+              model: s.model,
+              permission_mode: s.permissionMode,
+              updated_at: s.updatedAt,
+            }),
+          );
+        } catch {
+          // Ignore row failure
+        }
       }
       const msgs = msgMap[s.id] ?? [];
       for (const m of msgs) {
         if (m.thinking || (m.toolCalls && m.toolCalls.length > 0)) {
           msgMetaMap[m.id] = { thinking: m.thinking, toolCalls: m.toolCalls };
         }
-        try {
-          store.appendMessageJson(
-            JSON.stringify({
-              id: m.id,
-              session_id: m.sessionId,
-              role: m.role,
-              content: m.content,
-              created_at: m.createdAt,
-            }),
-          );
-        } catch {
-          // Ignore row failure
+        if (isDirty) {
+          try {
+            store.appendMessageJson(
+              JSON.stringify({
+                id: m.id,
+                session_id: m.sessionId,
+                role: m.role,
+                content: m.content,
+                created_at: m.createdAt,
+              }),
+            );
+          } catch {
+            // Ignore row failure
+          }
         }
       }
     }
@@ -226,6 +236,94 @@ export function persistRealAccountState(
     messagesBySession: sanitizedMsgs,
   };
   void Storage.setItem(`${ACCT_STORAGE_PREFIX}${owner}`, JSON.stringify(bundle)).catch(() => undefined);
+}
+
+export interface DebouncedAccountPersisterDeps {
+  getOwner: () => string | null;
+  getStore: () => BeatriceStore | null;
+  getSessions: () => SoloSessionItem[];
+  getMessagesBySession: () => Record<string, SoloMessage[]>;
+  getWorkspaces: () => SoloWorkspaceItem[];
+}
+
+export interface DebouncedAccountPersister {
+  schedule: (dirtySessionId?: string) => void;
+  flush: () => void;
+  cancel: () => void;
+  hasPending: () => boolean;
+}
+
+/**
+ * Coalesces rapid Real-mode persistence requests over a short debounce window (default 250ms),
+ * accumulating dirty session IDs so SQLite upserts stay incremental and Storage writes coalesce.
+ * Automatically refuses to flush if the active account owner changed since scheduling.
+ */
+export function createDebouncedAccountPersister(
+  deps: DebouncedAccountPersisterDeps,
+  delayMs = 250,
+): DebouncedAccountPersister {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let pendingOwner: string | null = null;
+  let dirtyAll = false;
+  const dirtyIds = new Set<string>();
+
+  const resetPending = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    pendingOwner = null;
+    dirtyAll = false;
+    dirtyIds.clear();
+  };
+
+  const flush = () => {
+    const targetOwner = pendingOwner;
+    if (!targetOwner) {
+      resetPending();
+      return;
+    }
+    const snapshotDirtyAll = dirtyAll;
+    const snapshotDirtyIds = new Set(dirtyIds);
+    resetPending();
+
+    const currentOwner = deps.getOwner();
+    if (!currentOwner || currentOwner !== targetOwner) return;
+
+    persistRealAccountState(
+      targetOwner,
+      deps.getStore(),
+      deps.getSessions(),
+      deps.getMessagesBySession(),
+      snapshotDirtyAll ? null : snapshotDirtyIds,
+    );
+    persistSshWorkspaces(targetOwner, deps.getWorkspaces());
+  };
+
+  const schedule = (dirtySessionId?: string) => {
+    const owner = deps.getOwner();
+    if (!owner) return;
+    if (pendingOwner && pendingOwner !== owner) {
+      resetPending();
+    }
+    pendingOwner = owner;
+    if (dirtySessionId) {
+      dirtyIds.add(dirtySessionId);
+    } else {
+      dirtyAll = true;
+    }
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+    timer = setTimeout(flush, delayMs);
+  };
+
+  return {
+    schedule,
+    flush,
+    cancel: resetPending,
+    hasPending: () => pendingOwner !== null,
+  };
 }
 
 /** Delete a session from NativeStore SQLite and rewrite the account bundle snapshot. */

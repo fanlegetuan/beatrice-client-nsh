@@ -1,9 +1,10 @@
+import { parseAwbWorkdir, parseSshProjectWorkingDir } from "../protocol/awbProfile";
 import {
   assertRequiredAgentEngine,
   isSavepointSupportedForWorkdir,
   isWorktreeSupportedForWorkdir,
 } from "../protocol/capabilityGates";
-import { parseAwbWorkdir, parseSshProjectWorkingDir } from "../protocol/awbProfile";
+import { bytesToBase64 } from "../utils/base64";
 import { buildNodeFetchTarget, nodeRpc, type RefreshTokenFn } from "./nodeClient";
 import type {
   AgentEngine,
@@ -45,15 +46,6 @@ function joinAwbRelPath(baseRel: string, childRel: string): string {
   return [a, b].filter(Boolean).join("/");
 }
 
-function bytesToBase64Chunk(bytes: Uint8Array): string {
-  let binary = "";
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + step));
-  }
-  return btoa(binary);
-}
-
 const SSH_UPLOAD_CHUNK_BYTES = 1_048_576;
 
 export async function uploadWorkspaceFile(
@@ -87,7 +79,7 @@ export async function uploadWorkspaceFile(
             host: ssh.host,
             path: absPath,
             offset,
-            data_b64: bytesToBase64Chunk(slice),
+            data_b64: bytesToBase64(slice),
             last,
           },
           refreshToken,

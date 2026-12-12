@@ -1,5 +1,6 @@
 import { Storage, signal } from "nsh";
 import { parseAwbWorkdir, parseSshProjectWorkingDir } from "../protocol/awbProfile";
+import { reportSilentError } from "./diagnosticsStore";
 
 const TERMINAL_DOCK_MODE_KEY = "beatrice.terminal.dockMode";
 
@@ -35,11 +36,11 @@ void Storage.getItem(TERMINAL_DOCK_MODE_KEY)
   .then((saved) => {
     if (saved === "bottom" || saved === "sidebar") terminalDockMode.set(saved);
   })
-  .catch(() => undefined);
+  .catch((err) => reportSilentError("terminal.loadDockMode", err));
 
 export function setTerminalDockMode(mode: TerminalDockMode): void {
   terminalDockMode.set(mode);
-  void Storage.setItem(TERMINAL_DOCK_MODE_KEY, mode).catch(() => undefined);
+  void Storage.setItem(TERMINAL_DOCK_MODE_KEY, mode).catch((err) => reportSilentError("terminal.saveDockMode", err));
 }
 
 export function ensureWorkspaceTerminalTab(workspaceKey: string): WorkspaceTerminalTab {
@@ -125,7 +126,7 @@ export function getTabRemotePty(tabId: string): { sessionKey: string; handle: Re
 export function setTabRemotePty(tabId: string, sessionKey: string, handle: RemoteTermHandle): void {
   const prev = remoteTermsByTab.get(tabId);
   if (prev && prev.handle !== handle) {
-    void prev.handle.close().catch(() => undefined);
+    void prev.handle.close().catch((err) => reportSilentError("terminal.replacePtyClose", err));
   }
   remoteTermsByTab.set(tabId, { sessionKey, handle });
 }
@@ -152,14 +153,14 @@ export function closeTabPty(tabId: string): void {
   const existing = remoteTermsByTab.get(tabId);
   if (existing) {
     remoteTermsByTab.delete(tabId);
-    void existing.handle.close().catch(() => undefined);
+    void existing.handle.close().catch((err) => reportSilentError("terminal.closePty", err));
   }
   tabBufferByTab.delete(tabId);
 }
 
 export function closeAllTerminalPtys(): void {
   for (const entry of remoteTermsByTab.values()) {
-    void entry.handle.close().catch(() => undefined);
+    void entry.handle.close().catch((err) => reportSilentError("terminal.closeAllPtys", err));
   }
   remoteTermsByTab.clear();
   tabBufferByTab.clear();

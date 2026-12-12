@@ -2,6 +2,7 @@ import { Storage, signal } from "nsh";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import { runModelOneshot } from "../transport/nodeM3Client";
 import { patchTeamMeSettings } from "../transport/teamP1Client";
+import { reportSilentError } from "./diagnosticsStore";
 import { scopedStorageKey } from "./persistence";
 import type { AgentEngine, AwbSessionCredentials, ConnectionMode } from "../transport/types";
 
@@ -105,8 +106,8 @@ export const customMcpServers = signal<CustomMcpServerConfig[]>([]);
 function persistCustomMcp(): void {
   const key = scopedStorageKey(CUSTOM_MCP_SUFFIX);
   if (!key) return;
-  void Storage.setItem(key, JSON.stringify(customMcpServers())).catch(
-    () => undefined,
+  void Storage.setItem(key, JSON.stringify(customMcpServers())).catch((err) =>
+    reportSilentError("settings.saveCustomMcp", err),
   );
 }
 
@@ -179,8 +180,8 @@ export const builtinToolsState = signal<BuiltinToolsState>({ ...DEFAULT_BUILTIN_
 function persistBuiltinTools(): void {
   const key = scopedStorageKey(BUILTIN_TOOLS_SUFFIX);
   if (!key) return;
-  void Storage.setItem(key, JSON.stringify(builtinToolsState())).catch(
-    () => undefined,
+  void Storage.setItem(key, JSON.stringify(builtinToolsState())).catch((err) =>
+    reportSilentError("settings.saveBuiltinTools", err),
   );
 }
 
@@ -235,7 +236,9 @@ export async function askHelpAssistantAction(
     helpThreadMessages.set(next);
     const helpKey = scopedStorageKey(HELP_THREAD_SUFFIX);
     if (helpKey) {
-      void Storage.setItem(helpKey, JSON.stringify(next.slice(-30))).catch(() => undefined);
+      void Storage.setItem(helpKey, JSON.stringify(next.slice(-30))).catch((err) =>
+        reportSilentError("settings.saveHelpThread", err),
+      );
     }
   } finally {
     helpAssistantBusy.set(false);
@@ -352,7 +355,7 @@ function persistShortcutOverrides(): void {
   void Storage.setItem(
     key,
     JSON.stringify({ version: 1, overrides: shortcutOverrides() }),
-  ).catch(() => undefined);
+  ).catch((err) => reportSilentError("settings.saveShortcuts", err));
 }
 
 export function effectiveShortcutCombo(id: string): string | null {
@@ -429,7 +432,7 @@ export async function hydrateSettingsP1ForAccount(owner: string): Promise<void> 
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) customMcpServers.set(parsed);
           })
-          .catch(() => undefined)
+          .catch((err) => reportSilentError("settings.hydrateMcp", err))
       : Promise.resolve(),
     toolsKey
       ? Storage.getItem(toolsKey)
@@ -440,7 +443,7 @@ export async function hydrateSettingsP1ForAccount(owner: string): Promise<void> 
               builtinToolsState.set({ ...DEFAULT_BUILTIN_TOOLS_STATE, ...parsed });
             }
           })
-          .catch(() => undefined)
+          .catch((err) => reportSilentError("settings.hydrateBuiltinTools", err))
       : Promise.resolve(),
     shortcutsKey
       ? Storage.getItem(shortcutsKey)
@@ -451,7 +454,7 @@ export async function hydrateSettingsP1ForAccount(owner: string): Promise<void> 
               shortcutOverrides.set(parsed.overrides);
             }
           })
-          .catch(() => undefined)
+          .catch((err) => reportSilentError("settings.hydrateShortcuts", err))
       : Promise.resolve(),
     helpKey
       ? Storage.getItem(helpKey)
@@ -460,7 +463,7 @@ export async function hydrateSettingsP1ForAccount(owner: string): Promise<void> 
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) helpThreadMessages.set(parsed);
           })
-          .catch(() => undefined)
+          .catch((err) => reportSilentError("settings.hydrateHelpThread", err))
       : Promise.resolve(),
   ]);
 }

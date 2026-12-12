@@ -4,11 +4,11 @@ import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeIssue,
-  activeSpaceId,
   connectionMode,
   credentials,
   openIssue,
   refreshCurrentCredentials,
+  resolveActiveSpaceId,
   teamInbox,
 } from "../../state/appStore";
 import { issueDeliverablesByIssue } from "../../state/teamP1Store";
@@ -42,11 +42,7 @@ import { prsByIssue } from "../../state/teamWaveCStore";
 import { activeTheme } from "../../theme/themeStore";
 import { fetchTeamInbox } from "../../transport/teamClient";
 
-function resolveSpaceId(): string {
-  const sp = activeSpaceId();
-  if (sp) return sp;
-  return connectionMode() === "demo" ? "space-eng" : "";
-}
+const resolveSpaceId = resolveActiveSpaceId;
 
 /** Issue Detail P2 controls: Reactions, Snooze, PR Diff, Child-Done Override, Handoff Preview, Comment->Sub-issue, Run Transcript & Attachment Meta. */
 export function IssueDetailP2Controls(props: {

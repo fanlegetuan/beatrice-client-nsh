@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "updatedAt": "2026-12-12",
-  "verifiedAt": "2026-12-12T09:29:43Z",
+  "verifiedAt": "2026-12-12T10:08:00Z",
   "upstreamCommit": "c836554b8602db6b13b506c0b188a4639be040cc",
   "targetCounts": {
     "teamRestRoutes": 230,
@@ -12,9 +12,9 @@
     "awbViolations": 0,
     "i18nBrandIssues": 0,
     "unusedTransportExports": 0,
-    "nshTestsPassed": 43,
+    "nshTestsPassed": 44,
     "cargoTestsPassed": 8,
-    "devProxyTestsPassed": 3
+    "devProxyTestsPassed": 4
   },
   "allowedUnusedTransportExports": [
     "parseSseChunk",
@@ -136,6 +136,17 @@
         "team-real-safety:zero-hardcoded-dummy-ids-confirm-guarded-destructives-skill-version-pin-row-id-and-guest-space-portal",
         "sse-realtime:bucket-union-coalescing-zero-http-run-message-seq-merge-space-id-isolation-guest-reset-and-45s-keepalive",
         "i18n-brand-audit:symmetric-zh-cn-en-us-dictionary-214-new-keys-tr-app-title-guard-in-parity-audit"
+      ]
+    },
+    "p4PerformanceAndArchitectureRefactor": {
+      "status": "implemented",
+      "makerCheckerAudit": "passed-0-critical-0-high-all-medium-low-resolved",
+      "notes": "Precompressed .br/.gz serving with immutable hashed caching (-84% app.js, -74% wasm wire size), 250ms debounced dirty-session SQLite persistence with signout/pagehide flush, shared base64/space utils + reportSilentError diagnostics, and strict-acyclic-DAG domain splits for the 6 largest files with 0 runtime/type cycles and 100% barrel compatibility.",
+      "items": [
+        "web-proxy:precompressed-br-gz-negotiation-immutable-hashed-cache-accept-ranges-none-and-nul-guard",
+        "persistence:250ms-debounced-incremental-dirty-session-sqlite-persister-with-signout-and-pagehide-flush",
+        "observability-and-dedupe:shared-chunked-base64-resolveActiveSpaceId-and-reportSilentError-diagnostics-with-json-secret-redaction",
+        "architecture-split:strict-acyclic-dag-splits-for-i18n-teamClient-teamP2Client-TeamOrgP2Panels-teamP2Store-and-appStore-with-exact-barrels"
       ]
     }
   }

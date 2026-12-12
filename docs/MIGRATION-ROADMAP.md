@@ -158,4 +158,31 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
   - **7 项门禁全绿**：`parity-audit.mjs --strict-guards` 通过（**227** Team REST 路由、**89** Node RPC 方法、**30** SSE 事件令牌、**0** AWB 红线违规、**0** 双语/品牌问题、**0** 死代码导出）、`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`tools/dev-proxy/proxy.test.mjs` **3/3**、`nsh check` 通过、`nsh test` **42/42**、`./scripts/package-web.sh` 通过（`.nsh/out/Beatrice`，34.2 MB）。
   - **1440×900 浏览器实机走查**：**0 `pageerror`**、Solo / 9 页签右侧栏 / Team / 11 页签设置零重叠零溢出、中英双语切换无原始键泄露、AWB 隐藏清单 100% 合规。
 
+---
+
+## Optimization & Architecture Refactor Pass（性能优化、静默异常治理与严格无环按域拆分 — *Completed*）
+
+在保持 100% 既有功能、线缆契约与对外 barrel 导出兼容的前提下，围绕 Web 首屏加载性能、Real-mode SQLite/Storage 持久化开销、共享工具去重、静默错误可观测性与超长单文件按域拆分完成全量优化重构，并通过独立只读 Maker-Checker 审查（**0 CRITICAL / 0 HIGH**，全部 3 项 MEDIUM 与 4 项 LOW 建议均已修复落地）：
+
+- **Web 预压缩协商与强缓存（`tools/dev-proxy/proxy.mjs`, `tools/dev-proxy/proxy.test.mjs`）**:
+  - 支持 `.br` 优先 / `.gz` 降级预压缩静态文件响应（遵循 `Accept-Encoding` 含 `q=0` 排除与空白裁剪），保持原始 MIME 类型并附带 `Vary: Accept-Encoding`；内容哈希资源（`app.*.js`, `nsh.*.wasm` 等）返回 `Cache-Control: public, max-age=31536000, immutable`，`index.html` 与无哈希文件保持 `no-cache`；压缩 200 响应显式返回 `Accept-Ranges: none`，HTTP `Range` 206 请求绕过预压缩并返回 `Vary: Accept-Encoding`，同时补齐编码 NUL 字节（`/%00`）`400` 拦截。
+  - 实测首屏传输体积：`app.*.js` `1.1 MB -> 172 KB`（**-84%**），`nsh.*.wasm` `9.7 MB -> 2.5 MB`（**-74%**）。
+- **250ms 防抖增量持久化与零跨账号泄露（`src/state/persistence.ts`, `src/state/app/*`）**:
+  - 新增 `createDebouncedAccountPersister` 并为 `persistRealAccountState` 增加 `dirtySessionIds` 增量参数：高频会话/消息变更 250ms 合并并仅对脏会话执行 SQLite 行更新，避免全表 O(N×M) 重写；在 `signOut`、`handleAuthExpired` 以及浏览器 `pagehide`/`beforeunload` 前主动 `flush()`，在 `deleteSoloSession` 保留待落盘 SSH 工作区，并在账号切换时丢弃过期 owner 回调。
+- **工具去重与静默异常可观测性（`src/utils/base64.ts`, `src/state/diagnosticsStore.ts`）**:
+  - 统一抽取栈安全 32 KiB 分块 `bytesToBase64` / `encodeUtf8Base64` / `base64ToBytes`，替换 `nodeM3Client.ts`、`nodeP2Client.ts`、`FilesTab.tsx`、`PluginsSkillsView.tsx` 4 处重复实现；抽取共享 `resolveActiveSpaceId` 替换 3 处重复定义。
+  - 新增 `reportSilentError`（忽略 `AbortError`/`"aborted"`，经 `sanitizeLogText` 脱敏 `Bearer` 及 JSON 引号密钥后写入 200 条诊断环缓冲），替换 `appStore`（拆分后各模块）、`agentManager.ts`、`settingsP1Store.ts` 与 `terminalDockStore.ts` 全部后台静默 `.catch(() => undefined)`。
+- **6 大超长单文件按域拆分（严格无环 DAG + 精确 barrel 导出）**:
+  - `src/i18n/index.ts`（1,783 行 -> **35 行**）拆分为 `zh-CN.ts`（874 行）与 `en-US.ts`（874 行）。
+  - `src/transport/teamClient.ts`（2,582 行 -> **13 行** barrel）拆分为 `src/transport/team/{core,spacesApi,issuesApi,orgApi}.ts`（内部 `extractList` 不对外泄露）。
+  - `src/transport/teamP2Client.ts`（2,269 行 -> **5 行** barrel）拆分为 `src/transport/teamP2/{chatApi,issuesInboxApi,employeesProjectsApi,orgSpaceApi}.ts`。
+  - `src/features/team/TeamOrgP2Panels.tsx`（1,483 行 -> **4 行** barrel）拆分为 `src/features/team/p2/{EmployeeOrgP2Panel,SquadSkillP2Panel,GoalProjectP2Panel,SpaceTemplateP2Panel}.tsx`。
+  - `src/state/teamP2Store.ts`（1,417 行 -> 显式命名导出 barrel）拆分为 `src/state/teamP2/{chatP2Store,issuesInboxP2Store,orgSpaceP2Store}.ts`。
+  - `src/state/appStore.ts`（3,523 行 -> **84 行** barrel，100% 保留全部 165 项原有导出 + `resolveActiveSpaceId`）按严格 DAG 拆分为 `src/state/app/{coreSignals,workspaceActions,teamShellActions,soloTurnActions,authLifecycle}.ts`（全仓静态依赖检测 **0 运行时循环依赖 / 0 类型循环依赖**）。
+  - 同步升级 `scripts/parity-audit.mjs` 支持拆分后的 `src/i18n/`、`src/transport/team{,P2}/`、`src/features/team/p2/` 与 `src/state/app/` 全路径扫描。
+- **最终验收数据**:
+  - 7 项门禁全绿：`parity-audit.mjs --strict-guards`（**230** Team REST 路由、**89** Node RPC 方法、**30** SSE 令牌、**0** AWB 红线违规、**0** 双语/品牌问题、**0** 死代码导出）、`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`tools/dev-proxy/proxy.test.mjs` **4/4**、`nsh check` 通过、`nsh test` **44/44**、`./scripts/package-web.sh` 通过。
+  - 1440×900 浏览器实机走查确认：**0 `pageerror`**、Solo / Right Sidebar / Team / Settings 中英双语切换与拆分面板均正常渲染、零重叠零溢出。
+
+
 

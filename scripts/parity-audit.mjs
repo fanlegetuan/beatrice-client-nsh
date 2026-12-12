@@ -151,12 +151,22 @@ function loadManifest() {
 function checkUnusedTransportExports(srcFiles, allowedSet) {
   const transportFiles = [
     path.join(ROOT, 'src', 'transport', 'teamClient.ts'),
+    ...walkFiles(path.join(ROOT, 'src', 'transport', 'team'), ['.ts']),
     path.join(ROOT, 'src', 'transport', 'teamP1Client.ts'),
     path.join(ROOT, 'src', 'transport', 'teamP2Client.ts'),
+    ...walkFiles(path.join(ROOT, 'src', 'transport', 'teamP2'), ['.ts']),
     path.join(ROOT, 'src', 'transport', 'nodeClient.ts'),
     path.join(ROOT, 'src', 'transport', 'nodeM3Client.ts'),
     path.join(ROOT, 'src', 'transport', 'nodeP2Client.ts'),
   ].filter((f) => fs.existsSync(f));
+
+  const barrelText = [
+    path.join(ROOT, 'src', 'transport', 'teamClient.ts'),
+    path.join(ROOT, 'src', 'transport', 'teamP2Client.ts'),
+  ]
+    .filter((f) => fs.existsSync(f))
+    .map((f) => fs.readFileSync(f, 'utf8'))
+    .join('\n');
 
   const consumerFiles = srcFiles.filter(
     (f) => !f.includes(`${path.sep}transport${path.sep}`) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'),
@@ -167,11 +177,23 @@ function checkUnusedTransportExports(srcFiles, allowedSet) {
   const exportFnRe = /export\s+(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/g;
   for (const tf of transportFiles) {
     const content = fs.readFileSync(tf, 'utf8');
+    const isInternalCore = tf.endsWith(path.join('team', 'core.ts'));
     let m;
     while ((m = exportFnRe.exec(content)) !== null) {
       const fnName = m[1];
       if (allowedSet.has(fnName)) continue;
       const useRe = new RegExp(`\\b${fnName}\\b`);
+      if (isInternalCore && !useRe.test(barrelText)) {
+        // Package-private helper in team/core.ts (not re-exported publicly): verify used by another transport module.
+        const siblingBlob = transportFiles
+          .filter((other) => other !== tf)
+          .map((other) => fs.readFileSync(other, 'utf8'))
+          .join('\n');
+        if (!useRe.test(siblingBlob)) {
+          unused.push({ file: path.relative(ROOT, tf), name: fnName });
+        }
+        continue;
+      }
       if (!useRe.test(consumerBlob)) {
         unused.push({ file: path.relative(ROOT, tf), name: fnName });
       }
@@ -206,13 +228,18 @@ function checkAwbRedLines() {
     }
   }
 
-  for (const rel of ['src/features/team/TeamGoalsProjectsView.tsx', 'src/features/team/ProjectCloudFilesPanel.tsx', 'src/features/team/TeamOrgP2Panels.tsx']) {
-    const full = path.join(ROOT, rel);
+  const svnCheckFiles = [
+    path.join(ROOT, 'src', 'features', 'team', 'TeamGoalsProjectsView.tsx'),
+    path.join(ROOT, 'src', 'features', 'team', 'ProjectCloudFilesPanel.tsx'),
+    path.join(ROOT, 'src', 'features', 'team', 'TeamOrgP2Panels.tsx'),
+    ...walkFiles(path.join(ROOT, 'src', 'features', 'team', 'p2'), ['.tsx']),
+  ];
+  for (const full of svnCheckFiles) {
     if (fs.existsSync(full)) {
       const text = fs.readFileSync(full, 'utf8');
       const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
       if (/\bsvn\b/i.test(stripped)) {
-        violations.push(`${rel} references SVN outside comments (violates ADR-0039)`);
+        violations.push(`${path.relative(ROOT, full)} references SVN outside comments (violates ADR-0039)`);
       }
     }
   }
@@ -253,39 +280,50 @@ function checkStoreHydrationWiring() {
 
 function checkI18nAndBrandGuards(srcFiles) {
   const issues = [];
-  const i18nFile = path.join(ROOT, 'src', 'i18n', 'index.ts');
-  if (fs.existsSync(i18nFile)) {
+  const i18nDir = path.join(ROOT, 'src', 'i18n');
+  const zhFile = path.join(i18nDir, 'zh-CN.ts');
+  const enFile = path.join(i18nDir, 'en-US.ts');
+  const i18nFile = path.join(i18nDir, 'index.ts');
+  const extractKeys = (slice) => {
+    const s = new Set();
+    for (const m of slice.matchAll(/^\s*"([^"]+)":/gm)) s.add(m[1]);
+    return s;
+  };
+  let zhKeys = null;
+  let enKeys = null;
+  if (fs.existsSync(zhFile) && fs.existsSync(enFile)) {
+    zhKeys = extractKeys(fs.readFileSync(zhFile, 'utf8'));
+    enKeys = extractKeys(fs.readFileSync(enFile, 'utf8'));
+  } else if (fs.existsSync(i18nFile)) {
     const text = fs.readFileSync(i18nFile, 'utf8');
     const zhIdx = text.indexOf('"zh-CN": {');
     const enIdx = text.indexOf('"en-US": {');
     if (zhIdx >= 0 && enIdx > zhIdx) {
-      const zhSlice = text.slice(zhIdx + 10, enIdx);
-      const enSlice = text.slice(enIdx + 10);
-      const extractKeys = (slice) => {
-        const s = new Set();
-        for (const m of slice.matchAll(/^\s*"([^"]+)":/gm)) s.add(m[1]);
-        return s;
-      };
-      const zhKeys = extractKeys(zhSlice);
-      const enKeys = extractKeys(enSlice);
-      for (const k of zhKeys) {
-        if (!enKeys.has(k)) issues.push(`i18n key "${k}" present in zh-CN but missing in en-US`);
-      }
-      for (const k of enKeys) {
-        if (!zhKeys.has(k)) issues.push(`i18n key "${k}" present in en-US but missing in zh-CN`);
-      }
-      const scanFiles = [...srcFiles, path.join(ROOT, 'App.tsx')].filter(
-        (f) => fs.existsSync(f) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'),
-      );
-      const missingReported = new Set();
-      for (const f of scanFiles) {
-        const body = fs.readFileSync(f, 'utf8');
-        for (const m of body.matchAll(/\btr\(\s*"([^"]+)"/g)) {
-          const key = m[1];
-          if ((!zhKeys.has(key) || !enKeys.has(key)) && !missingReported.has(key)) {
-            missingReported.add(key);
-            issues.push(`Missing i18n key "${key}" used in ${path.relative(ROOT, f)}`);
-          }
+      zhKeys = extractKeys(text.slice(zhIdx + 10, enIdx));
+      enKeys = extractKeys(text.slice(enIdx + 10));
+    }
+  }
+  if (zhKeys && enKeys) {
+    if (zhKeys.size === 0 || enKeys.size === 0) {
+      issues.push(`i18n dictionaries appear empty (zh=${zhKeys.size}, en=${enKeys.size})`);
+    }
+    for (const k of zhKeys) {
+      if (!enKeys.has(k)) issues.push(`i18n key "${k}" present in zh-CN but missing in en-US`);
+    }
+    for (const k of enKeys) {
+      if (!zhKeys.has(k)) issues.push(`i18n key "${k}" present in en-US but missing in zh-CN`);
+    }
+    const scanFiles = [...srcFiles, path.join(ROOT, 'App.tsx')].filter(
+      (f) => fs.existsSync(f) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'),
+    );
+    const missingReported = new Set();
+    for (const f of scanFiles) {
+      const body = fs.readFileSync(f, 'utf8');
+      for (const m of body.matchAll(/\btr\(\s*"([^"]+)"/g)) {
+        const key = m[1];
+        if ((!zhKeys.has(key) || !enKeys.has(key)) && !missingReported.has(key)) {
+          missingReported.add(key);
+          issues.push(`Missing i18n key "${key}" used in ${path.relative(ROOT, f)}`);
         }
       }
     }
@@ -332,6 +370,7 @@ function main() {
   const sseHandlers = [
     ...new Set([
       ...extractSsePrefixes(path.join(ROOT, 'src', 'state', 'appStore.ts')),
+      ...extractSsePrefixes(path.join(ROOT, 'src', 'state', 'app', 'authLifecycle.ts')),
       ...extractSsePrefixes(path.join(ROOT, 'src', 'state', 'teamSseDispatcher.ts')),
     ]),
   ].sort();

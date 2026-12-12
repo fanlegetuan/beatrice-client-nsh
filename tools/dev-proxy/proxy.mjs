@@ -20,11 +20,67 @@ const MIME_TYPES = {
   '.png': 'image/png',
 };
 
+const HASHED_ASSET_RE = /\.[0-9a-f]{8,16}\.(?:js|mjs|css|wasm|bin|png|webp|svg|mp4)$/i;
+
+function acceptsEncoding(header, encoding) {
+  if (typeof header !== 'string' || !header) return false;
+  for (const part of header.split(',')) {
+    const [rawToken, ...params] = part.trim().toLowerCase().split(';');
+    const token = rawToken.trim();
+    if (token !== encoding) continue;
+    const qParam = params.find((p) => p.trim().startsWith('q='));
+    if (qParam) {
+      const qVal = Number.parseFloat(qParam.trim().slice(2));
+      if (!Number.isNaN(qVal) && qVal <= 0) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function cacheControlForAsset(cleanRel) {
+  if (cleanRel === 'index.html' || !HASHED_ASSET_RE.test(cleanRel)) {
+    return 'no-cache';
+  }
+  return 'public, max-age=31536000, immutable';
+}
+
+function resolvePrecompressedVariant(fileAbs, acceptEncodingHeader, cb) {
+  const candidates = [];
+  if (acceptsEncoding(acceptEncodingHeader, 'br')) {
+    candidates.push({ encoding: 'br', path: `${fileAbs}.br` });
+  }
+  if (acceptsEncoding(acceptEncodingHeader, 'gzip')) {
+    candidates.push({ encoding: 'gzip', path: `${fileAbs}.gz` });
+  }
+  let idx = 0;
+  const tryNext = () => {
+    if (idx >= candidates.length) {
+      cb(null);
+      return;
+    }
+    const current = candidates[idx++];
+    fs.stat(current.path, (err, st) => {
+      if (!err && st.isFile()) {
+        cb({ encoding: current.encoding, path: current.path, size: st.size });
+      } else {
+        tryNext();
+      }
+    });
+  };
+  tryNext();
+}
+
 function serveStaticFile(staticDir, req, rawPathname, res) {
   let pathname;
   try {
     pathname = decodeURIComponent(rawPathname);
   } catch {
+    res.writeHead(400, { 'content-type': 'text/plain' });
+    res.end('Bad Request');
+    return;
+  }
+  if (pathname.includes('\0')) {
     res.writeHead(400, { 'content-type': 'text/plain' });
     res.end('Bad Request');
     return;
@@ -50,6 +106,7 @@ function serveStaticFile(staticDir, req, rawPathname, res) {
     }
     const ext = path.extname(fileAbs).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const cacheControl = cacheControlForAsset(cleanRel);
     const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : '';
     const isHead = req.method === 'HEAD';
 
@@ -78,7 +135,8 @@ function serveStaticFile(staticDir, req, rawPathname, res) {
         'content-length': String(end - start + 1),
         'content-range': `bytes ${start}-${end}/${st.size}`,
         'accept-ranges': 'bytes',
-        'cache-control': 'no-cache',
+        'cache-control': cacheControl,
+        vary: 'Accept-Encoding',
       });
       if (isHead) {
         res.end();
@@ -92,21 +150,31 @@ function serveStaticFile(staticDir, req, rawPathname, res) {
       return;
     }
 
-    res.writeHead(200, {
-      'content-type': contentType,
-      'content-length': String(st.size),
-      'accept-ranges': 'bytes',
-      'cache-control': 'no-cache',
+    const acceptEncoding = typeof req.headers['accept-encoding'] === 'string' ? req.headers['accept-encoding'] : '';
+    resolvePrecompressedVariant(fileAbs, acceptEncoding, (compressed) => {
+      const targetPath = compressed ? compressed.path : fileAbs;
+      const targetSize = compressed ? compressed.size : st.size;
+      const headers = {
+        'content-type': contentType,
+        'content-length': String(targetSize),
+        'accept-ranges': compressed ? 'none' : 'bytes',
+        'cache-control': cacheControl,
+        vary: 'Accept-Encoding',
+      };
+      if (compressed) {
+        headers['content-encoding'] = compressed.encoding;
+      }
+      res.writeHead(200, headers);
+      if (isHead) {
+        res.end();
+        return;
+      }
+      const stream = fs.createReadStream(targetPath);
+      stream.on('error', () => {
+        if (!res.writableEnded) res.end();
+      });
+      stream.pipe(res);
     });
-    if (isHead) {
-      res.end();
-      return;
-    }
-    const stream = fs.createReadStream(fileAbs);
-    stream.on('error', () => {
-      if (!res.writableEnded) res.end();
-    });
-    stream.pipe(res);
   });
 }
 

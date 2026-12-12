@@ -37,17 +37,8 @@ import {
   uploadWorkspaceFile,
 } from "../../transport/nodeM3Client";
 import { parseSshProjectWorkingDir } from "../../protocol/awbProfile";
+import { encodeUtf8Base64 } from "../../utils/base64";
 import type { WorkspaceGrepMatch } from "../../transport/types";
-
-function encodeUtf8Base64(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
 
 type FilePreviewKind = "code" | "markdown" | "svg" | "image" | "pdf" | "drawio";
 

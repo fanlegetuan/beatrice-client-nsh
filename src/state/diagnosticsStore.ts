@@ -27,8 +27,8 @@ export function sanitizeLogText(input: string): string {
   return input
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
     .replace(
-      /\b(password|passwd|secret|token|access_token|refresh_token|api_key|apikey)\b(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,&;]+)/gi,
-      "$1$2[REDACTED]",
+      /(["']?\b(?:password|passwd|secret|token|access_token|refresh_token|api_key|apikey)\b["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,&;}]+)/gi,
+      "$1[REDACTED]",
     );
 }
 
@@ -42,6 +42,21 @@ export function recordClientLog(level: ClientLogLevel, scope: string, message: s
   };
   const next = [...clientLogs(), entry];
   clientLogs.set(next.length > MAX_LOG_RECORDS ? next.slice(next.length - MAX_LOG_RECORDS) : next);
+}
+
+/**
+ * Records a non-fatal background error into the sanitized diagnostics ring buffer
+ * instead of silently swallowing it with `.catch(() => undefined)`.
+ * Ignores benign AbortError cancellations.
+ */
+export function reportSilentError(scope: string, err?: unknown): void {
+  if (!err) return;
+  if (typeof err === "object" && err !== null && "name" in err && (err as { name?: unknown }).name === "AbortError") {
+    return;
+  }
+  const msg = err instanceof Error ? err.message : typeof err === "string" ? err : String(err);
+  if (!msg || msg === "aborted") return;
+  recordClientLog("warn", scope, msg);
 }
 
 /** Builds formatted JSON diagnostics bundle containing runtime metadata and buffered client logs. */

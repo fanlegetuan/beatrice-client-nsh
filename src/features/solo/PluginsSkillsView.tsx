@@ -29,6 +29,7 @@ import {
 } from "../../state/p2NodeStore";
 import { activeTheme } from "../../theme/themeStore";
 import type { AgentEngine } from "../../transport/types";
+import { bytesToBase64 } from "../../utils/base64";
 
 type PluginPageTab = "claude-code" | "codex" | "skills";
 
@@ -331,11 +332,7 @@ export function PluginsSkillsView() {
                     const first = picked.find((p) => p.file && p.status !== "tooLarge");
                     if (!first?.file) return;
                     const bytes = new Uint8Array(await first.file.arrayBuffer());
-                    let bin = "";
-                    for (let i = 0; i < bytes.length; i += 0x8000) {
-                      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-                    }
-                    archiveBase64 = btoa(bin);
+                    archiveBase64 = bytesToBase64(bytes);
                     pkgName = first.name.replace(/\.zip$/i, "") || "zip-plugin";
                   }
                   const res = await installPluginPackageAction(

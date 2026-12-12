@@ -1,5 +1,6 @@
 import { parseAwbWorkdir } from "../protocol/awbProfile";
 import { isWorktreeSupportedForWorkdir } from "../protocol/capabilityGates";
+import { base64ToBytes, bytesToBase64 } from "../utils/base64";
 import { buildNodeFetchTarget, nodeRpc, type RefreshTokenFn } from "./nodeClient";
 import { deleteWorkspacePath } from "./nodeM3Client";
 import { teamRequest } from "./teamClient";
@@ -11,24 +12,6 @@ function assertAwbWorkspace(workdir: string): string {
     throw new Error(gate.reason || "Operation is only supported on awb:// workspaces");
   }
   return parseAwbWorkdir(workdir).workspace;
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    out[i] = bin.charCodeAt(i);
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------

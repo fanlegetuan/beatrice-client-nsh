@@ -32,7 +32,7 @@ import {
   validateAutomationConfig,
 } from "./capabilityGates";
 import { findSessionMatches } from "../state/findInPageStore";
-import { sanitizeLogText } from "../state/diagnosticsStore";
+import { clientLogs, reportSilentError, sanitizeLogText } from "../state/diagnosticsStore";
 import { searchCommandPaletteItems, type CommandPaletteItem } from "../state/commandPaletteStore";
 import {
   applyLiveAgentTaskUpdate,
@@ -93,12 +93,14 @@ import {
   sanitizeCustomMcpId,
 } from "../state/settingsP1Store";
 import {
+  createDebouncedAccountPersister,
   getActivePersistenceOwner,
   hydrateSshWorkspaces,
   persistSshWorkspaces,
   scopedStorageKey,
   setActivePersistenceOwner,
 } from "../state/persistence";
+import { base64ToBytes, bytesToBase64, encodeUtf8Base64 } from "../utils/base64";
 import {
   checkGitIgnoredPaths,
   checkNodeUsageAccess,
@@ -2061,5 +2063,133 @@ test("Team chat fork anchor extraction (Claude & Codex) matches TeamConversation
     activeTeamNav.set(prevNav);
   }
 });
+
+test("Optimization: debounced incremental persistence, reportSilentError diagnostics, and chunked base64", async () => {
+  // 1. Base64 round-trip: ASCII, CJK UTF-8, and >48 KiB multi-chunk payload
+  const utf8Text = "Hello Beatrice 你好世界 🚀 123";
+  const b64Utf8 = encodeUtf8Base64(utf8Text);
+  const decodedText = new TextDecoder().decode(base64ToBytes(b64Utf8));
+  expect(decodedText).toBe(utf8Text);
+
+  const big = new Uint8Array(49_152);
+  for (let i = 0; i < big.length; i += 1) {
+    big[i] = (i * 31 + 7) & 0xff;
+  }
+  const bigRoundTrip = base64ToBytes(bytesToBase64(big));
+  expect(bigRoundTrip.length).toBe(big.length);
+  expect(bigRoundTrip[0]).toBe(big[0]);
+  expect(bigRoundTrip[32_768]).toBe(big[32_768]);
+  expect(bigRoundTrip[49_151]).toBe(big[49_151]);
+
+  // 2. reportSilentError ignores AbortError/"aborted" and redacts Bearer tokens
+  const prevLogs = clientLogs();
+  try {
+    const startCount = clientLogs().length;
+    const abortErr = new Error("Request aborted");
+    abortErr.name = "AbortError";
+    reportSilentError("test.abort", abortErr);
+    reportSilentError("test.abortObj", { name: "AbortError", message: "cancelled" });
+    reportSilentError("test.abortedStr", "aborted");
+    expect(clientLogs().length).toBe(startCount);
+
+    reportSilentError(
+      "test.net",
+      new Error('500 failed with Bearer secret_token_xyz {"access_token":"secret_json_val"}'),
+    );
+    const last = clientLogs()[clientLogs().length - 1];
+    expect(last.level).toBe("warn");
+    expect(last.scope).toBe("test.net");
+    expect(last.message).toContain("Bearer [REDACTED]");
+    expect(last.message).not.toContain("secret_token_xyz");
+    expect(last.message).not.toContain("secret_json_val");
+  } finally {
+    clientLogs.set(prevLogs);
+  }
+
+  // 3. createDebouncedAccountPersister coalesces calls & only upserts dirty sessions
+  const upsertedSessionIds: string[] = [];
+  const appendedMsgIds: string[] = [];
+  const prefsWritten: string[] = [];
+  type FakeStore = NonNullable<
+    ReturnType<Parameters<typeof createDebouncedAccountPersister>[0]["getStore"]>
+  >;
+  const fakeStore = {
+    upsertSessionJson: (raw: string) => {
+      const parsed = JSON.parse(raw) as { id: string };
+      upsertedSessionIds.push(parsed.id);
+    },
+    appendMessageJson: (raw: string) => {
+      const parsed = JSON.parse(raw) as { id: string };
+      appendedMsgIds.push(parsed.id);
+    },
+    setPreference: (key: string) => {
+      prefsWritten.push(key);
+    },
+  } as unknown as FakeStore;
+
+  let currentOwner: string | null = "https://cp.test::alice";
+  const mockSessions = [
+    {
+      id: "s-1",
+      workspaceId: "ws-1",
+      title: "Session 1",
+      engine: "claude-code" as const,
+      model: "claude-sonnet-4-6",
+      permissionMode: "default" as const,
+      updatedAt: 1000,
+    },
+    {
+      id: "s-2",
+      workspaceId: "ws-1",
+      title: "Session 2",
+      engine: "codex" as const,
+      model: "gpt-5.4",
+      permissionMode: "default" as const,
+      updatedAt: 2000,
+    },
+  ];
+  const mockMessages = {
+    "s-1": [{ id: "m-1", sessionId: "s-1", role: "user" as const, content: "hi", createdAt: 1001 }],
+    "s-2": [{ id: "m-2", sessionId: "s-2", role: "user" as const, content: "yo", createdAt: 2001 }],
+  };
+
+  const persister = createDebouncedAccountPersister(
+    {
+      getOwner: () => currentOwner,
+      getStore: () => fakeStore,
+      getSessions: () => mockSessions,
+      getMessagesBySession: () => mockMessages,
+      getWorkspaces: () => [],
+    },
+    15,
+  );
+
+  // Rapid repeated schedule for s-2 should coalesce into ONE incremental write for ONLY s-2
+  persister.schedule("s-2");
+  persister.schedule("s-2");
+  expect(persister.hasPending()).toBe(true);
+  expect(upsertedSessionIds).toEqual([]);
+  await new Promise((r) => setTimeout(r, 35));
+  expect(persister.hasPending()).toBe(false);
+  expect(upsertedSessionIds).toEqual(["s-2"]);
+  expect(appendedMsgIds).toEqual(["m-2"]);
+
+  // Immediate flush writes dirty session immediately
+  upsertedSessionIds.length = 0;
+  appendedMsgIds.length = 0;
+  persister.schedule("s-1");
+  persister.flush();
+  expect(upsertedSessionIds).toEqual(["s-1"]);
+  expect(appendedMsgIds).toEqual(["m-1"]);
+
+  // Owner mismatch before flush MUST discard stale write (no cross-account leak!)
+  upsertedSessionIds.length = 0;
+  persister.schedule("s-1");
+  currentOwner = "https://cp.test::bob";
+  persister.flush();
+  expect(upsertedSessionIds).toEqual([]);
+  expect(persister.hasPending()).toBe(false);
+});
+
 
 

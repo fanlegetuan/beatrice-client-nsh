@@ -299,3 +299,83 @@ test('dev-proxy supports HTTP Range 206, 416, HEAD, and returns 400 on malformed
     await closeServer(proxy);
   }
 });
+
+test('dev-proxy negotiates precompressed .br/.gz assets and applies immutable caching to hashed bundles', async () => {
+  const zlib = await import('node:zlib');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'beatrice-precomp-'));
+  const rawWasm = Buffer.from('0123456789abcdef'.repeat(32), 'utf8');
+  const brWasm = zlib.brotliCompressSync(rawWasm);
+  const gzWasm = zlib.gzipSync(rawWasm);
+
+  fs.writeFileSync(path.join(tmpDir, 'index.html'), '<h1>Home</h1>', 'utf8');
+  fs.writeFileSync(path.join(tmpDir, 'nsh.128e393fa9.wasm'), rawWasm);
+  fs.writeFileSync(path.join(tmpDir, 'nsh.128e393fa9.wasm.br'), brWasm);
+  fs.writeFileSync(path.join(tmpDir, 'nsh.128e393fa9.wasm.gz'), gzWasm);
+
+  const proxy = createDevProxyServer({ staticDir: tmpDir });
+  const proxyPort = await listen(proxy);
+
+  const rawReq = (method, reqPath, headers = {}) =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port: proxyPort, path: reqPath, method, headers },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+  const rawGet = (reqPath, headers = {}) => rawReq('GET', reqPath, headers);
+
+  try {
+    // 1. Prefers .br over .gz when both are accepted, preserves original MIME type, immutable cache & accept-ranges: none
+    const brRes = await rawGet('/nsh.128e393fa9.wasm', { 'accept-encoding': 'gzip, deflate, br' });
+    assert.equal(brRes.status, 200);
+    assert.equal(brRes.headers['content-encoding'], 'br');
+    assert.equal(brRes.headers['content-type'], 'application/wasm');
+    assert.equal(brRes.headers['vary'], 'Accept-Encoding');
+    assert.equal(brRes.headers['accept-ranges'], 'none');
+    assert.equal(brRes.headers['cache-control'], 'public, max-age=31536000, immutable');
+    assert.deepEqual(zlib.brotliDecompressSync(brRes.body), rawWasm);
+
+    // 1b. HEAD with br returns compressed size and empty body
+    const headBr = await rawReq('HEAD', '/nsh.128e393fa9.wasm', { 'accept-encoding': 'br' });
+    assert.equal(headBr.status, 200);
+    assert.equal(headBr.headers['content-encoding'], 'br');
+    assert.equal(headBr.headers['content-length'], String(brWasm.length));
+    assert.equal(headBr.body.length, 0);
+
+    // 2. Respects q=0 exclusion (including whitespace before `;`) and falls back to .gz
+    const gzRes = await rawGet('/nsh.128e393fa9.wasm', { 'accept-encoding': 'br ; q=0, gzip' });
+    assert.equal(gzRes.status, 200);
+    assert.equal(gzRes.headers['content-encoding'], 'gzip');
+    assert.deepEqual(zlib.gunzipSync(gzRes.body), rawWasm);
+
+    // 3. index.html always uses no-cache and advertises accept-ranges: bytes when uncompressed
+    const htmlRes = await rawGet('/', { 'accept-encoding': 'identity' });
+    assert.equal(htmlRes.status, 200);
+    assert.equal(htmlRes.headers['cache-control'], 'no-cache');
+    assert.equal(htmlRes.headers['accept-ranges'], 'bytes');
+    assert.equal(htmlRes.headers['content-encoding'], undefined);
+
+    // 4. Range requests bypass precompressed files and still include Vary: Accept-Encoding
+    const rangeRes = await rawGet('/nsh.128e393fa9.wasm', {
+      'accept-encoding': 'br, gzip',
+      range: 'bytes=0-15',
+    });
+    assert.equal(rangeRes.status, 206);
+    assert.equal(rangeRes.headers['content-encoding'], undefined);
+    assert.equal(rangeRes.headers['vary'], 'Accept-Encoding');
+    assert.equal(rangeRes.body.toString('utf8'), '0123456789abcdef');
+
+    // 5. Encoded NUL byte returns 400 Bad Request without crashing fs.stat
+    const nulRes = await rawGet('/%00');
+    assert.equal(nulRes.status, 400);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await closeServer(proxy);
+  }
+});
