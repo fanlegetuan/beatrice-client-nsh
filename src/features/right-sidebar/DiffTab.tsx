@@ -1,24 +1,42 @@
 import { Scroll, Text, View, signal } from "nsh";
-import { Button, DiffView } from "nsh/base";
+import { Button, DiffView, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
-import { AppPopover, showToast } from "../../components/ui";
+import { AppPopover, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import { isWorktreeSupportedForWorkdir } from "../../protocol/capabilityGates";
 import {
+  activeSession,
   activeWorkspace,
+  connectionMode,
+  credentials,
   gitStatusFiles,
+  refreshCurrentCredentials,
   refreshReviewEvidence,
   reviewDiffScope,
   reviewEvidence,
   switchWorkspaceGitBranch,
 } from "../../state/appStore";
+import {
+  commitReviewChangesAction,
+  diffIgnoreWhitespace,
+  diffViewMode,
+  discardReviewFileAction,
+  pushReviewBranchAction,
+  setDiffViewMode,
+  stageReviewFileAction,
+  suggestCommitMessageAction,
+  unstageReviewFileAction,
+} from "../../state/gitReviewActions";
 import { worktreeBranchesList } from "../../state/m3Store";
 import { activeTheme } from "../../theme/themeStore";
 
-/** Right Sidebar Git Diff review tab with git_status file tree and awb:// branch switcher. */
+/** Right Sidebar Git Diff review tab with Split/Unified view, file Stage/Unstage/Discard, and Commit & Push (`awb://` gated). */
 export function DiffTab() {
   const tokens = () => activeTheme().tokens;
   const branchMenuOpen = signal(false);
+  const commitMsgDraft = signal("");
+  const includeUnstaged = signal(true);
+  const gitBusy = signal(false);
 
   const activeDiffPatch = () => {
     const ev = reviewEvidence();
@@ -26,6 +44,13 @@ export function DiffTab() {
   };
   const gitSupported = () =>
     isWorktreeSupportedForWorkdir(activeWorkspace()?.rootUri ?? "").supported;
+
+  const gitOpts = () => ({
+    mode: connectionMode(),
+    creds: credentials(),
+    workdir: activeWorkspace()?.rootUri ?? "",
+    refreshToken: refreshCurrentCredentials,
+  });
 
   async function handleSwitchBranch(branch: string): Promise<void> {
     branchMenuOpen.set(false);
@@ -37,10 +62,87 @@ export function DiffTab() {
     });
   }
 
+  async function handleStageToggle(path: string, isStaged: boolean): Promise<void> {
+    gitBusy.set(true);
+    try {
+      const res = isStaged
+        ? await unstageReviewFileAction(path, gitOpts())
+        : await stageReviewFileAction(path, gitOpts());
+      showToast({ title: res.message, tone: res.ok ? "success" : "error" });
+      await refreshReviewEvidence();
+    } finally {
+      gitBusy.set(false);
+    }
+  }
+
+  async function handleDiscardFile(path: string, untracked: boolean): Promise<void> {
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: tr("rsb.diff.discardTitle"),
+      description: `${path} — ${tr("rsb.diff.discardDesc")}`,
+      destructive: true,
+    });
+    if (!ok) return;
+    gitBusy.set(true);
+    try {
+      const res = await discardReviewFileAction(path, untracked, gitOpts());
+      showToast({ title: res.message, tone: res.ok ? "success" : "error" });
+      await refreshReviewEvidence();
+    } finally {
+      gitBusy.set(false);
+    }
+  }
+
+  async function handleSuggestCommit(): Promise<void> {
+    gitBusy.set(true);
+    try {
+      const suggested = await suggestCommitMessageAction(activeDiffPatch(), {
+        mode: connectionMode(),
+        creds: credentials(),
+        engine: activeSession()?.engine ?? "claude-code",
+        model: activeSession()?.model,
+        refreshToken: refreshCurrentCredentials,
+      });
+      commitMsgDraft.set(suggested);
+    } catch (err) {
+      showToast({ title: err instanceof Error ? err.message : String(err), tone: "error" });
+    } finally {
+      gitBusy.set(false);
+    }
+  }
+
+  async function handleCommit(andPush: boolean): Promise<void> {
+    gitBusy.set(true);
+    try {
+      const res = await commitReviewChangesAction(commitMsgDraft(), includeUnstaged(), gitOpts());
+      showToast({ title: res.message, tone: res.ok ? "success" : "error" });
+      if (res.ok) {
+        commitMsgDraft.set("");
+        if (andPush) {
+          const pushRes = await pushReviewBranchAction(reviewEvidence().branch || "main", gitOpts());
+          showToast({ title: pushRes.message, tone: pushRes.ok ? "success" : "error" });
+        }
+        await refreshReviewEvidence();
+      }
+    } finally {
+      gitBusy.set(false);
+    }
+  }
+
+  async function handlePushOnly(): Promise<void> {
+    gitBusy.set(true);
+    try {
+      const pushRes = await pushReviewBranchAction(reviewEvidence().branch || "main", gitOpts());
+      showToast({ title: pushRes.message, tone: pushRes.ok ? "success" : "error" });
+    } finally {
+      gitBusy.set(false);
+    }
+  }
+
   return (
     <View style={{ flex: 1, minHeight: 0, gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
-        <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
           <If when={Boolean(reviewEvidence().branch)}>
             <If
               when={gitSupported()}
@@ -120,18 +222,19 @@ export function DiffTab() {
               </AppPopover>
             </If>
           </If>
+
           <Button
             testID="rsb-diff-unstaged-btn"
             onPress={() => reviewDiffScope.set("unstaged")}
             style={{
-              paddingHorizontal: 8,
-              paddingVertical: 4,
+              paddingHorizontal: 7,
+              paddingVertical: 3,
               borderRadius: 6,
               backgroundColor:
                 reviewDiffScope() === "unstaged" ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
               {`${tr("rsb.diffUnstaged")} (${reviewEvidence().unstagedFiles.length})`}
             </Text>
           </Button>
@@ -139,36 +242,73 @@ export function DiffTab() {
             testID="rsb-diff-staged-btn"
             onPress={() => reviewDiffScope.set("staged")}
             style={{
-              paddingHorizontal: 8,
-              paddingVertical: 4,
+              paddingHorizontal: 7,
+              paddingVertical: 3,
               borderRadius: 6,
               backgroundColor:
                 reviewDiffScope() === "staged" ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
               {`${tr("rsb.diffStaged")} (${reviewEvidence().stagedFiles.length})`}
             </Text>
           </Button>
         </View>
-        <Button
-          testID="rsb-diff-refresh-btn"
-          onPress={() => {
-            void refreshReviewEvidence();
-          }}
-          style={{
-            paddingHorizontal: 8,
-            paddingVertical: 4,
-            borderRadius: 6,
-            backgroundColor: tokens().surfaceCard,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-          }}
-        >
-          <Icon name="refresh-cw" size={12} color={tokens().textSecondary} />
-          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("rsb.refresh")}</Text>
-        </Button>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Button
+            testID="rsb-diff-layout-unified"
+            onPress={() => setDiffViewMode("unified")}
+            style={{
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              borderRadius: 5,
+              backgroundColor:
+                diffViewMode() === "unified" ? tokens().accentSoft : tokens().surfaceCard,
+            }}
+          >
+            <Icon name="rows-2" size={11} color={tokens().textPrimary} />
+          </Button>
+          <Button
+            testID="rsb-diff-layout-split"
+            onPress={() => setDiffViewMode("split")}
+            style={{
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              borderRadius: 5,
+              backgroundColor:
+                diffViewMode() === "split" ? tokens().accentSoft : tokens().surfaceCard,
+            }}
+          >
+            <Icon name="columns-2" size={11} color={tokens().textPrimary} />
+          </Button>
+          <Button
+            testID="rsb-diff-whitespace-btn"
+            onPress={() => diffIgnoreWhitespace.set(!diffIgnoreWhitespace())}
+            style={{
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              borderRadius: 5,
+              backgroundColor: diffIgnoreWhitespace() ? tokens().accentSoft : tokens().surfaceCard,
+            }}
+          >
+            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>-w</Text>
+          </Button>
+          <Button
+            testID="rsb-diff-refresh-btn"
+            onPress={() => {
+              void refreshReviewEvidence();
+            }}
+            style={{
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              borderRadius: 5,
+              backgroundColor: tokens().surfaceCard,
+            }}
+          >
+            <Icon name="refresh-cw" size={11} color={tokens().textSecondary} />
+          </Button>
+        </View>
       </View>
 
       <If when={gitSupported() && gitStatusFiles().length > 0}>
@@ -186,11 +326,11 @@ export function DiffTab() {
           <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>
             {`${tr("rsb.diff.changedFiles")} (${gitStatusFiles().length})`}
           </Text>
-          <Scroll style={{ maxHeight: 74 }}>
-            <View style={{ gap: 3 }}>
+          <Scroll style={{ maxHeight: 84 }}>
+            <View style={{ gap: 4 }}>
               <Each of={gitStatusFiles()} key={(f) => f.path}>
-                {(file) => (
-                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                {(file, idx) => (
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5 }}>
                     <Text
                       style={{
                         flex: 1,
@@ -215,13 +355,156 @@ export function DiffTab() {
                               : tokens().warning,
                       }}
                     >
-                      {file().kind.toUpperCase()}
+                      {file().kind.slice(0, 1).toUpperCase()}
                     </Text>
+                    <Button
+                      testID={`rsb-diff-stage-file-${idx()}`}
+                      onPress={() => {
+                        void handleStageToggle(file().path, reviewDiffScope() === "staged");
+                      }}
+                      style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+                        {reviewDiffScope() === "staged" ? "-" : "+"}
+                      </Text>
+                    </Button>
+                    <Button
+                      testID={`rsb-diff-discard-file-${idx()}`}
+                      onPress={() => {
+                        void handleDiscardFile(file().path, file().kind === "untracked");
+                      }}
+                      style={{ paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
+                    >
+                      <Icon name="undo-2" size={10} color={tokens().destructive} />
+                    </Button>
                   </View>
                 )}
               </Each>
             </View>
           </Scroll>
+        </View>
+      </If>
+
+      <If when={gitSupported()}>
+        <View
+          testID="rsb-diff-commit-box"
+          style={{
+            padding: 8,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: tokens().borderSubtle,
+            backgroundColor: tokens().surfaceCard,
+            gap: 6,
+          }}
+        >
+          <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                testID="rsb-diff-commit-msg"
+                value={commitMsgDraft()}
+                placeholder={tr("rsb.diff.commitPlaceholder")}
+                onChange={({ value }) => commitMsgDraft.set(value)}
+                onSubmit={() => {
+                  void handleCommit(false);
+                }}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 5,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: tokens().chatInputBorder,
+                  backgroundColor: tokens().chatInputBg,
+                  fontSize: 11,
+                  color: tokens().textPrimary,
+                }}
+              />
+            </View>
+            <Button
+              testID="rsb-diff-commit-suggest"
+              onPress={() => {
+                void handleSuggestCommit();
+              }}
+              style={{
+                paddingHorizontal: 7,
+                paddingVertical: 5,
+                borderRadius: 6,
+                backgroundColor: tokens().surfaceElevated,
+              }}
+            >
+              <Icon name="sparkles" size={12} color={tokens().accentBg} />
+            </Button>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
+            <Button
+              testID="rsb-diff-include-unstaged"
+              onPress={() => includeUnstaged.set(!includeUnstaged())}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
+              <Icon
+                name={includeUnstaged() ? "check-square" : "square"}
+                size={12}
+                color={tokens().accentBg}
+              />
+              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                {tr("rsb.diff.includeUnstaged")}
+              </Text>
+            </Button>
+            <View style={{ flexDirection: "row", gap: 5 }}>
+              <Button
+                testID="rsb-diff-commit-btn"
+                disabled={gitBusy()}
+                onPress={() => {
+                  void handleCommit(false);
+                }}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 6,
+                  backgroundColor: tokens().accentBg,
+                }}
+              >
+                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                  {tr("rsb.diff.commit")}
+                </Text>
+              </Button>
+              <Button
+                testID="rsb-diff-commit-push-btn"
+                disabled={gitBusy()}
+                onPress={() => {
+                  void handleCommit(true);
+                }}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: tokens().accentBg,
+                  backgroundColor: tokens().surfaceElevated,
+                }}
+              >
+                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                  {tr("rsb.diff.commitPush")}
+                </Text>
+              </Button>
+              <Button
+                testID="rsb-diff-push-btn"
+                disabled={gitBusy()}
+                onPress={() => {
+                  void handlePushOnly();
+                }}
+                style={{
+                  paddingHorizontal: 7,
+                  paddingVertical: 4,
+                  borderRadius: 6,
+                  backgroundColor: tokens().surfaceElevated,
+                }}
+              >
+                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                  {tr("rsb.diff.push")}
+                </Text>
+              </Button>
+            </View>
+          </View>
         </View>
       </If>
 
@@ -260,7 +543,8 @@ export function DiffTab() {
           <DiffView
             testID="right-sidebar-diff"
             patch={activeDiffPatch()}
-            layout="unified"
+            layout={diffViewMode()}
+            ignoreWhitespace={diffIgnoreWhitespace()}
             style={{ flex: 1 }}
           />
         </View>

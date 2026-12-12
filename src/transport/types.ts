@@ -10,8 +10,9 @@ export type RightSidebarTab =
   | "webview"
   | "subagents"
   | "tasks"
-  | "sidechat";
-export type SoloViewMode = "chat" | "automations" | "plugins";
+  | "sidechat"
+  | "orca";
+export type SoloViewMode = "chat" | "automations" | "plugins" | "workdir-browse";
 export type TeamNavPage =
   | "inbox"
   | "my-issues"
@@ -341,11 +342,12 @@ export interface TeamIssueDetail {
   parent_issue_id?: string | null;
   label_ids?: string[];
   meta?: Record<string, string>;
+  revision?: number;
   updated_at: string;
   comments: TeamCommentEntry[];
 }
 
-export type TeamIssueViewMode = "board" | "list" | "table" | "swimlanes";
+export type TeamIssueViewMode = "board" | "list" | "table" | "swimlanes" | "gantt";
 
 export interface TeamIssueSummary {
   id: string;

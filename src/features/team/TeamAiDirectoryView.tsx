@@ -45,9 +45,11 @@ import {
   skillFilesById,
   skillVersionsById,
 } from "../../state/teamWaveCStore";
+import { loadEmployeeSkillsAction } from "../../state/teamP1Store";
 import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme } from "../../theme/themeStore";
 import type { AgentEngine } from "../../transport/types";
+import { EmployeeWorkspaceAndSkillsPanel } from "./EmployeeP1AndUsageErrorsPanels";
 
 /** Team Employees (create + lifecycle + /env + /ssh-hosts + /mcp-servers), Squads, and Skills. */
 export function TeamAiDirectoryView(props: {
@@ -107,6 +109,7 @@ export function TeamAiDirectoryView(props: {
     selectedEmployeeId.set(next);
     if (next) {
       void loadEmployeeDetailResources(connectionMode(), credentials(), next, refreshCurrentCredentials);
+      void loadEmployeeSkillsAction(connectionMode(), credentials(), next, refreshCurrentCredentials);
     }
   }
 
@@ -620,6 +623,8 @@ export function TeamAiDirectoryView(props: {
                       </Each>
                     </View>
                   </View>
+
+                  <EmployeeWorkspaceAndSkillsPanel employeeId={emp().id} />
                 </View>
               );
             }}

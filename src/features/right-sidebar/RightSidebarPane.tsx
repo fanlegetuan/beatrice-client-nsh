@@ -11,6 +11,7 @@ import { SavepointsTab } from "./SavepointsTab";
 import { BackgroundTasksTab, SideChatTab, SubagentsTab } from "./SubagentsTasksSideChatTabs";
 import { TerminalTab } from "./TerminalTab";
 import { WebViewTab } from "./WebViewTab";
+import { OrcaCollabPanel } from "../solo/OrcaCollabPanel";
 
 const RIGHT_TABS: ReadonlyArray<{
   id: RightSidebarTab;
@@ -25,9 +26,10 @@ const RIGHT_TABS: ReadonlyArray<{
   { id: "subagents", key: "rsb.tab.subagents", icon: "bot" },
   { id: "tasks", key: "rsb.tab.tasks", icon: "timer" },
   { id: "sidechat", key: "rsb.tab.sidechat", icon: "message-square" },
+  { id: "orca", key: "orca.title", icon: "network" },
 ];
 
-/** Right Sidebar workspace tab bar routing all 8 tabs with horizontal scrolling to fit 380px cleanly. */
+/** Right Sidebar workspace tab bar routing all 9 tabs with horizontal scrolling to fit 380px cleanly. */
 export function RightSidebarPane() {
   const tokens = () => activeTheme().tokens;
 
@@ -128,6 +130,9 @@ export function RightSidebarPane() {
         </If>
         <If when={rightSidebarTab() === "sidechat"}>
           <SideChatTab />
+        </If>
+        <If when={rightSidebarTab() === "orca"}>
+          <OrcaCollabPanel />
         </If>
       </View>
     </View>

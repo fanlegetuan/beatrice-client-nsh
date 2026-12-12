@@ -9,6 +9,11 @@ import {
   type RefreshTokenFn,
 } from "../transport/nodeClient";
 import type { AwbSessionCredentials, PermissionMode, SoloSessionItem } from "../transport/types";
+import {
+  buildClaudeCustomMcpWire,
+  buildCodexCustomMcpConfigOverrides,
+  type CustomMcpServerConfig,
+} from "../state/settingsP1Store";
 import { startClaudeRuntime } from "./claudeRuntime";
 import { startCodexRuntime } from "./codexRuntime";
 import type { AgentApprovalResolution, AgentEvent, AgentRuntimeHandle } from "./types";
@@ -51,6 +56,9 @@ export async function dispatchRealAgentTurn(params: {
   catalogIds: readonly string[];
   text: string;
   userSystemPrompt?: string;
+  customMcpServers?: readonly CustomMcpServerConfig[];
+  forkSession?: boolean;
+  resumeSessionAt?: string | null;
   refreshToken?: RefreshTokenFn;
   onConnectionState?: (state: "connected" | "reconnecting" | "offline") => void;
   onSessionBound: (patch: { serverSessionId: string; resumeId?: string | null }) => void;
@@ -91,22 +99,21 @@ export async function dispatchRealAgentTurn(params: {
       params.refreshToken,
     );
 
-    const startFn =
-      params.session.engine === "codex" ? startCodexRuntime : startClaudeRuntime;
-
-    handle = await startFn({
+    const common = {
       creds: params.creds,
       awbSessionId: serverSessionId,
       cwd,
       model: params.session.model,
       permissionMode: params.session.permissionMode,
       resumeId: params.session.resumeId,
+      forkSession: params.forkSession,
+      resumeSessionAt: params.resumeSessionAt,
       effort: params.session.effort,
       fastMode: params.session.fastMode,
       userSystemPrompt: params.userSystemPrompt,
       refreshToken: params.refreshToken,
       onConnectionState: params.onConnectionState,
-      onEvent: (ev) => {
+      onEvent: (ev: AgentEvent) => {
         if (ev.type === "session_ready" && ev.resumeId && serverSessionId) {
           params.onSessionBound({ serverSessionId, resumeId: ev.resumeId });
           void setNodeSessionResume(
@@ -122,11 +129,67 @@ export async function dispatchRealAgentTurn(params: {
         }
         params.onEvent(ev);
       },
-    });
+    };
+
+    handle =
+      params.session.engine === "codex"
+        ? await startCodexRuntime({
+            ...common,
+            configOverrides: params.customMcpServers?.length
+              ? buildCodexCustomMcpConfigOverrides(params.customMcpServers)
+              : undefined,
+          })
+        : await startClaudeRuntime({
+            ...common,
+            mcpServers: params.customMcpServers?.length
+              ? buildClaudeCustomMcpWire(params.customMcpServers)
+              : undefined,
+          });
     liveRuntimes.set(params.session.id, handle);
   }
 
   await handle.send(params.text);
+}
+
+export async function steerLiveAgent(sessionId: string, text: string): Promise<void> {
+  const handle = liveRuntimes.get(sessionId);
+  if (!handle) {
+    throw new Error("No active live turn to steer");
+  }
+  await handle.steer(text);
+}
+
+export async function rewindLiveAgentFiles(
+  sessionId: string,
+  userUuid: string,
+  dryRun: boolean,
+): Promise<{
+  canRewind: boolean;
+  error?: string;
+  filesChanged?: string[];
+  insertions?: number;
+  deletions?: number;
+}> {
+  const handle = liveRuntimes.get(sessionId);
+  if (!handle?.rewindFiles) {
+    return { canRewind: false, error: "Live runtime does not support query/rewindFiles" };
+  }
+  return handle.rewindFiles(userUuid, dryRun);
+}
+
+export async function stopLiveAgentTask(sessionId: string, taskId: string): Promise<void> {
+  const handle = liveRuntimes.get(sessionId);
+  if (handle?.stopTask) {
+    await handle.stopTask(taskId).catch(() => undefined);
+  }
+}
+
+export async function closeLiveAgent(sessionId: string): Promise<void> {
+  const handle = liveRuntimes.get(sessionId);
+  if (handle) {
+    liveRuntimes.delete(sessionId);
+    await handle.close().catch(() => undefined);
+  }
 }
 
 export async function interruptLiveAgent(sessionId: string): Promise<void> {

@@ -51,6 +51,7 @@ import {
 import { getSpaceCatalog, resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { TeamIssueSummary } from "../../transport/types";
+import { IssueTimelineDeliverablesBlockersPanel } from "./IssueP1Sections";
 
 const FALLBACK_STATUS_ITEMS: SelectItem[] = [
   { value: "Open", title: "Open" },
@@ -780,6 +781,11 @@ export function IssueDetailPane() {
                 selectable
               />
             </View>
+
+            <IssueTimelineDeliverablesBlockersPanel
+              issueId={issue().id}
+              revision={issue().revision}
+            />
 
             <View style={{ gap: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>

@@ -3,8 +3,23 @@ import { Button, Input, Select, type SelectItem } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { AppSwitch, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
-import { activeWorkspace, runAutomationInSolo, workspaces } from "../../state/appStore";
+import {
+  activeWorkspace,
+  connectionMode,
+  credentials,
+  refreshCurrentCredentials,
+  runAutomationInSolo,
+  workspaces,
+} from "../../state/appStore";
 import { createAutomationAction, soloAutomations } from "../../state/m3Store";
+import {
+  runScheduleInHost,
+  schedulerHostRunning,
+  schedulerPreRunHooks,
+  schedulerRuns,
+  setSchedulePreRunHook,
+  toggleSchedulerHostLoop,
+} from "../../state/schedulerHostStore";
 import { activeTheme } from "../../theme/themeStore";
 import type { AgentEngine } from "../../transport/types";
 
@@ -13,7 +28,38 @@ const ENGINE_OPTS: SelectItem[] = [
   { value: "codex", title: "Codex" },
 ];
 
-/** Dedicated Solo Automations view (obeys AWB-隐藏清单 & SSH script-mode gate). */
+const lastTriggeredMinuteBySchedule = new Map<string, string>();
+
+function matchesCronField(field: string, value: number): boolean {
+  const clean = field.trim();
+  if (clean === "*") return true;
+  for (const part of clean.split(",")) {
+    if (part.startsWith("*/")) {
+      const step = Number(part.slice(2));
+      if (Number.isFinite(step) && step > 0 && value % step === 0) return true;
+    } else if (part.includes("-")) {
+      const [lo, hi] = part.split("-").map(Number);
+      if (Number.isFinite(lo) && Number.isFinite(hi) && value >= lo && value <= hi) return true;
+    } else if (Number(part) === value) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isCronDueNow(cron: string, now: Date): boolean {
+  const parts = cron.trim().split(/\s+/);
+  if (parts.length !== 5) return false;
+  return (
+    matchesCronField(parts[0], now.getMinutes()) &&
+    matchesCronField(parts[1], now.getHours()) &&
+    matchesCronField(parts[2], now.getDate()) &&
+    matchesCronField(parts[3], now.getMonth() + 1) &&
+    matchesCronField(parts[4], now.getDay())
+  );
+}
+
+/** Dedicated Solo Automations & Persistent Scheduler Host view (obeys AWB-隐藏清单 & SSH script/pre-run gate). */
 export function AutomationsView() {
   const tokens = () => activeTheme().tokens;
   const formName = signal("");
@@ -22,6 +68,7 @@ export function AutomationsView() {
   const formMode = signal<"agent" | "script">("agent");
   const formCron = signal("0 9 * * *");
   const formPrompt = signal("");
+  const formPreHook = signal("");
   const formError = signal<string | null>(null);
 
   const wsOptions = (): SelectItem[] =>
@@ -43,6 +90,11 @@ export function AutomationsView() {
   function handleCreate(): void {
     formError.set(null);
     const createdName = formName().trim();
+    const preHook = formPreHook().trim();
+    if (preHook && formWsUri().startsWith("ssh://")) {
+      formError.set("pre-run hook is not supported for SSH projects yet");
+      return;
+    }
     const res = createAutomationAction({
       name: createdName,
       workspaceUri: formWsUri(),
@@ -55,8 +107,13 @@ export function AutomationsView() {
       formError.set(res.error);
       return;
     }
+    const created = soloAutomations()[0];
+    if (created && preHook) {
+      setSchedulePreRunHook(created.id, preHook);
+    }
     formName.set("");
     formPrompt.set("");
+    formPreHook.set("");
     showToast({ title: tr("toast.automationCreated"), description: createdName, tone: "success" });
   }
 
@@ -72,16 +129,73 @@ export function AutomationsView() {
     showToast({ title: tr("toast.automationRemoved"), description: name, tone: "info" });
   }
 
+  async function handleRunInHost(item: ReturnType<typeof soloAutomations>[number]): Promise<void> {
+    const record = await runScheduleInHost(item, {
+      mode: connectionMode(),
+      creds: credentials(),
+      refreshToken: refreshCurrentCredentials,
+      enqueueAgentPrompt: () => {
+        void runAutomationInSolo(item);
+      },
+    });
+    showToast({
+      title: `${item.name} — ${record.status}`,
+      description: record.output.slice(0, 80),
+      tone: record.status === "failed" ? "error" : "success",
+    });
+  }
+
+  function handleSchedulerTick(): void {
+    const now = new Date();
+    const minuteKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}`;
+    for (const item of soloAutomations()) {
+      if (!item.enabled) continue;
+      if (lastTriggeredMinuteBySchedule.get(item.id) === minuteKey) continue;
+      if (isCronDueNow(item.cron, now)) {
+        lastTriggeredMinuteBySchedule.set(item.id, minuteKey);
+        void handleRunInHost(item);
+      }
+    }
+  }
+
   return (
     <Scroll testID="solo-automations-view" style={{ flex: 1, minHeight: 0 }} contentStyle={{ padding: 28, alignItems: "center" }}>
       <View style={{ width: "100%", maxWidth: 900, gap: 18 }}>
-        <View style={{ gap: 4 }}>
-          <Text style={{ fontSize: 22, fontWeight: "600", color: tokens().textPrimary }}>
-            {tr("solo.nav.automations")}
-          </Text>
-          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-            {tr("auto.subtitle")}
-          </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <View style={{ gap: 4 }}>
+            <Text style={{ fontSize: 22, fontWeight: "600", color: tokens().textPrimary }}>
+              {tr("solo.nav.automations")}
+            </Text>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+              {tr("auto.subtitle")}
+            </Text>
+          </View>
+          <Button
+            testID="auto-scheduler-host-toggle"
+            onPress={() => {
+              const on = toggleSchedulerHostLoop(handleSchedulerTick);
+              showToast({
+                title: on ? tr("auto.hostStarted") : tr("auto.hostStopped"),
+                tone: "info",
+              });
+            }}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: schedulerHostRunning() ? tokens().success : tokens().borderDefault,
+              backgroundColor: schedulerHostRunning() ? tokens().accentSoft : tokens().surfaceCard,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <Icon name="cpu" size={13} color={schedulerHostRunning() ? tokens().success : tokens().textSecondary} />
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+              {schedulerHostRunning() ? tr("auto.hostActive") : tr("auto.hostStart")}
+            </Text>
+          </Button>
         </View>
 
         <View
@@ -211,7 +325,7 @@ export function AutomationsView() {
             </View>
           </View>
 
-          <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <Button
               testID="auto-new-mode-agent"
               onPress={() => formMode.set("agent")}
@@ -240,6 +354,15 @@ export function AutomationsView() {
             >
               <Text style={{ fontSize: 12, color: tokens().textPrimary }}>脚本模式 (Script)</Text>
             </Button>
+            <View style={{ flex: 1, minWidth: 220 }}>
+              <Input
+                testID="auto-new-prehook"
+                value={formPreHook()}
+                placeholder={tr("auto.preHookPlaceholder")}
+                onChange={({ value }) => formPreHook.set(value)}
+                style={inputStyle()}
+              />
+            </View>
           </View>
 
           <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
@@ -288,18 +411,23 @@ export function AutomationsView() {
                 }}
               >
                 <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <Icon name="timer" size={14} color={tokens().accentBg} />
                     <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {item().name}
                     </Text>
                     <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
-                      {`${item().cron}  |  ${item().workspaceUri}  |  ${item().engine}`}
+                      {`${item().cron}  |  ${item().workspaceUri}  |  ${item().engine}  |  ${item().mode}`}
                     </Text>
                   </View>
                   <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                     {item().prompt}
                   </Text>
+                  <If when={Boolean(schedulerPreRunHooks()[item().id])}>
+                    <Text style={{ fontSize: 10, color: tokens().info }}>
+                      {`Pre-run hook: ${schedulerPreRunHooks()[item().id]}`}
+                    </Text>
+                  </If>
                 </View>
 
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -316,8 +444,7 @@ export function AutomationsView() {
                   <Button
                     testID={`auto-run-${item().id}`}
                     onPress={() => {
-                      showToast({ title: tr("toast.automationStarted"), description: item().name, tone: "info" });
-                      void runAutomationInSolo(item());
+                      void handleRunInHost(item());
                     }}
                     style={{
                       paddingHorizontal: 10,
@@ -358,6 +485,60 @@ export function AutomationsView() {
             )}
           </Each>
         </View>
+
+        <If when={schedulerRuns().length > 0}>
+          <View
+            testID="auto-scheduler-runs-panel"
+            style={{
+              padding: 14,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: tokens().borderSubtle,
+              backgroundColor: tokens().surfaceCard,
+              gap: 8,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
+              {`${tr("auto.runHistory")} (${schedulerRuns().length})`}
+            </Text>
+            <View style={{ gap: 6 }}>
+              <Each of={schedulerRuns().slice(0, 10)} key={(r) => r.id}>
+                {(run) => (
+                  <View
+                    testID={`auto-run-row-${run().id}`}
+                    style={{
+                      padding: 8,
+                      borderRadius: 8,
+                      backgroundColor: tokens().surfaceElevated,
+                      gap: 3,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                        {`${run().scheduleName} (${run().mode})`}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          fontWeight: "700",
+                          color:
+                            run().status === "success"
+                              ? tokens().success
+                              : run().status === "failed" || run().status === "interrupted"
+                                ? tokens().destructive
+                                : tokens().warning,
+                        }}
+                      >
+                        {run().status.toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().output}</Text>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </View>
+        </If>
       </View>
     </Scroll>
   );

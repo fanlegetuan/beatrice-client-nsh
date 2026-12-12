@@ -46,23 +46,11 @@ import {
   updateSshHostInStore,
 } from "../../state/settingsWaveDStore";
 import { activeTheme } from "../../theme/themeStore";
-
-const SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; desc: string }> = [
-  { keys: "Ctrl/Cmd + K", desc: "打开全局命令面板与团队检索" },
-  { keys: "Ctrl/Cmd + B", desc: "折叠 / 展开左侧边栏" },
-  { keys: "Ctrl/Cmd + J", desc: "折叠 / 展开右侧工作区面板" },
-  { keys: "Ctrl/Cmd + ,", desc: "打开 / 关闭全局设置" },
-  { keys: "Ctrl/Cmd + F", desc: "页内查找当前会话消息" },
-  { keys: "C (非输入状态)", desc: "在 Solo 模式新建空白会话" },
-  { keys: "Escape", desc: "关闭当前设置视图或浮层" },
-];
-
-// Follows AWB-隐藏清单.md: excludes Feishu Bot, Personal WeChat, Slack.
-const AWB_BUILTIN_TOOLS: ReadonlyArray<{ id: string; title: string; desc: string }> = [
-  { id: "beatrice_ssh", title: "Beatrice SSH 工具 (beatrice_ssh)", desc: "在 Server 托管沙箱与远端主机之间执行命令与文件读写" },
-  { id: "beatrice_helper", title: "Beatrice 助手能力清单 (beatrice_helper)", desc: "实时检索工作区能力约束与双引擎特性说明" },
-  { id: "workspace_fs", title: "Server 工作区文件服务 (awb:// & ssh://)", desc: "安全浏览、Diff 审查、快照回退与附件上传" },
-];
+import {
+  BuiltinToolsAndCustomMcpPanel,
+  HelpAssistantAndChangelogPanel,
+  InteractiveKeybindingRecorderPanel,
+} from "./SettingsP1Panels";
 
 export function SettingsProvidersUsagePanels(props: {
   tab: "providers" | "usage";
@@ -592,30 +580,14 @@ export function SettingsRemoteAndToolsPanels(props: {
       </If>
 
       <If when={props.tab === "shortcuts"}>
-        <View testID="settings-shortcuts-panel" style={props.cardStyle()}>
-          <Each of={SHORTCUT_ITEMS} key={(item) => item.keys}>
-            {(item) => (
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 4 }}>
-                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{item().desc}</Text>
-                <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceElevated }}>
-                  <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>{item().keys}</Text>
-                </View>
-              </View>
-            )}
-          </Each>
+        <View testID="settings-shortcuts-panel" style={{ gap: 12 }}>
+          <InteractiveKeybindingRecorderPanel />
         </View>
       </If>
 
       <If when={props.tab === "builtin-tools"}>
-        <View testID="settings-builtin-tools-panel" style={{ gap: 10 }}>
-          <Each of={AWB_BUILTIN_TOOLS} key={(t) => t.id}>
-            {(tool) => (
-              <View style={props.cardStyle()}>
-                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>{tool().title}</Text>
-                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tool().desc}</Text>
-              </View>
-            )}
-          </Each>
+        <View testID="settings-builtin-tools-panel" style={{ gap: 12 }}>
+          <BuiltinToolsAndCustomMcpPanel />
         </View>
       </If>
 
@@ -698,6 +670,8 @@ export function SettingsRemoteAndToolsPanels(props: {
               基于 Native Shell (GPUI + TSX + Rust beatrice-native) 构建，完整兼容 AWB Control Plane 与 Execution Node。
             </Text>
           </View>
+
+          <HelpAssistantAndChangelogPanel />
 
           <View testID="settings-diagnostics-card" style={props.cardStyle()}>
             <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>

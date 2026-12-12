@@ -23,11 +23,13 @@ import {
   selectedAutopilotDetailId,
   stopAutopilotRunAction,
 } from "../../state/teamWaveCStore";
+import { loadSpaceUsageOverviewAction } from "../../state/teamP1Store";
 import { employeeRunCounts } from "../../state/settingsWaveDStore";
 import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme } from "../../theme/themeStore";
+import { TeamUsageErrorsPanel } from "./EmployeeP1AndUsageErrorsPanels";
 
-/** Team Autopilots (create, trigger, runs stop/replay, cron preview) and Team Space Usage Overview. */
+/** Team Autopilots (create, trigger, runs stop/replay, cron preview) and Team Space Usage & Errors Dashboard. */
 export function TeamAutopilotsUsageView(props: {
   cardStyle: () => Record<string, unknown>;
   inputStyle: () => Record<string, unknown>;
@@ -35,6 +37,7 @@ export function TeamAutopilotsUsageView(props: {
   const tokens = () => activeTheme().tokens;
   const newApName = signal("");
   const newApCron = signal("0 10 * * *");
+  const usageSubTab = signal<"usage" | "errors">("usage");
   const activeAutopilot = () =>
     spaceAutopilots().find((a) => a.id === selectedAutopilotDetailId()) ?? null;
 
@@ -276,8 +279,66 @@ export function TeamAutopilotsUsageView(props: {
 
       <If when={activeTeamNav() === "usage"}>
         <View testID="team-usage-panel" style={{ gap: 14 }}>
-          <If when={spaceUsageOverview()}>
-            {(ov) => (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Button
+              testID="team-usage-subtab-usage"
+              onPress={() => {
+                usageSubTab.set("usage");
+                void loadSpaceUsageOverviewAction(
+                  connectionMode(),
+                  credentials(),
+                  activeSpaceId() || "space-eng",
+                  30,
+                  refreshCurrentCredentials,
+                );
+              }}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: usageSubTab() === "usage" ? tokens().accentBg : tokens().borderSubtle,
+                backgroundColor: usageSubTab() === "usage" ? tokens().accentSoft : tokens().surfaceCard,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                {tr("team.p1.usageTab")}
+              </Text>
+            </Button>
+            <Button
+              testID="team-usage-subtab-errors"
+              onPress={() => {
+                usageSubTab.set("errors");
+                void loadSpaceUsageOverviewAction(
+                  connectionMode(),
+                  credentials(),
+                  activeSpaceId() || "space-eng",
+                  30,
+                  refreshCurrentCredentials,
+                );
+              }}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: usageSubTab() === "errors" ? tokens().destructive : tokens().borderSubtle,
+                backgroundColor: usageSubTab() === "errors" ? tokens().surfaceElevated : tokens().surfaceCard,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "600", color: usageSubTab() === "errors" ? tokens().destructive : tokens().textPrimary }}>
+                {tr("team.p1.errorsTab")}
+              </Text>
+            </Button>
+          </View>
+
+          <If when={usageSubTab() === "errors"}>
+            <TeamUsageErrorsPanel />
+          </If>
+
+          <If when={usageSubTab() === "usage"}>
+            <If when={spaceUsageOverview()}>
+              {(ov) => (
               <>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                   <View style={{ ...props.cardStyle(), minWidth: 160 }}>
@@ -360,6 +421,7 @@ export function TeamAutopilotsUsageView(props: {
                 </If>
               </>
             )}
+            </If>
           </If>
         </View>
       </If>

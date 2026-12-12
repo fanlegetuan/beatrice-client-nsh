@@ -38,21 +38,29 @@ import {
   spaceWorkflows,
   type TeamSpaceSettingsTab,
 } from "../../state/teamSpaceSettingsStore";
+import { loadSpaceSettingsP1Action } from "../../state/teamP1Store";
 import { activeTheme } from "../../theme/themeStore";
 import type { QuickActionTargetType, QuickActionVisibility } from "../../transport/types";
+import { ShareLinkOnboardingCard, TeamSpaceSettingsP1TabContent } from "./TeamSpaceSettingsP1Tabs";
 
 const SPACE_SETTINGS_TABS: ReadonlyArray<{ id: TeamSpaceSettingsTab; icon: IconName }> = [
   { id: "general", icon: "settings" },
   { id: "members", icon: "users" },
-  { id: "labels", icon: "tag" },
+  { id: "templates", icon: "file-text" },
   { id: "workflows", icon: "layers" },
+  { id: "wakeups", icon: "clock" },
+  { id: "labels", icon: "tag" },
+  { id: "properties", icon: "sliders" },
   { id: "quick-actions", icon: "zap" },
+  { id: "preferences", icon: "sliders" },
+  { id: "notifications", icon: "bell" },
+  { id: "code", icon: "git-branch" },
   { id: "mcp", icon: "database" },
 ];
 
 const LABEL_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#06b6d4"] as const;
 
-/** Team Space Settings full view with 6 sub-tabs (General, Members, Labels, Workflows, Quick Actions, MCP). */
+/** Team Space Settings full view with all 12 AWB-safe sub-tabs (strictly omits IM channels per AWB Hide List). */
 export function TeamSpaceSettingsView() {
   const tokens = () => activeTheme().tokens;
   const spId = () => activeSpaceId() || "space-eng";
@@ -234,14 +242,14 @@ export function TeamSpaceSettingsView() {
 
   return (
     <View testID="team-space-settings" style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" }}>
-      <View
+      <Scroll
         style={{
           width: 196,
+          minHeight: 0,
           borderRightWidth: 1,
           borderColor: tokens().borderSubtle,
-          padding: 12,
-          gap: 4,
         }}
+        contentStyle={{ padding: 12, gap: 4 }}
       >
         <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 8, paddingBottom: 4 }}>
           {tr("team.nav.settings")}
@@ -252,7 +260,22 @@ export function TeamSpaceSettingsView() {
             return (
               <Button
                 testID={`team-settings-tab-${tab().id}`}
-                onPress={() => spaceSettingsTab.set(tab().id)}
+                onPress={() => {
+                  spaceSettingsTab.set(tab().id);
+                  if (
+                    tab().id === "wakeups" ||
+                    tab().id === "properties" ||
+                    tab().id === "notifications" ||
+                    tab().id === "code"
+                  ) {
+                    void loadSpaceSettingsP1Action(
+                      connectionMode(),
+                      credentials(),
+                      spId(),
+                      refreshCurrentCredentials,
+                    );
+                  }
+                }}
                 hoverStyle={active() ? undefined : { backgroundColor: tokens().surfaceHover }}
                 style={{
                   height: 32,
@@ -286,7 +309,7 @@ export function TeamSpaceSettingsView() {
             );
           }}
         </Each>
-      </View>
+      </Scroll>
 
       <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ padding: 20, gap: 14, maxWidth: 820 }}>
         <If when={spaceSettingsTab() === "general"}>
@@ -501,6 +524,8 @@ export function TeamSpaceSettingsView() {
                 )}
               </Each>
             </View>
+
+            <ShareLinkOnboardingCard />
           </View>
         </If>
 
@@ -1008,6 +1033,25 @@ export function TeamSpaceSettingsView() {
               </Each>
             </View>
           </View>
+        </If>
+
+        <If when={spaceSettingsTab() === "templates"}>
+          <TeamSpaceSettingsP1TabContent tab="templates" />
+        </If>
+        <If when={spaceSettingsTab() === "wakeups"}>
+          <TeamSpaceSettingsP1TabContent tab="wakeups" />
+        </If>
+        <If when={spaceSettingsTab() === "properties"}>
+          <TeamSpaceSettingsP1TabContent tab="properties" />
+        </If>
+        <If when={spaceSettingsTab() === "preferences"}>
+          <TeamSpaceSettingsP1TabContent tab="preferences" />
+        </If>
+        <If when={spaceSettingsTab() === "notifications"}>
+          <TeamSpaceSettingsP1TabContent tab="notifications" />
+        </If>
+        <If when={spaceSettingsTab() === "code"}>
+          <TeamSpaceSettingsP1TabContent tab="code" />
         </If>
       </Scroll>
     </View>

@@ -572,6 +572,31 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
               </View>
             </If>
 
+            <If when={isStreaming() && composerDraft().trim().length > 0}>
+              <Button
+                testID="solo-queue-send-btn"
+                onPress={() => {
+                  composerSlashOpen.set(false);
+                  composerMentionOpen.set(false);
+                  void sendSoloMessage();
+                }}
+                style={{
+                  height: 30,
+                  paddingHorizontal: 10,
+                  borderRadius: 15,
+                  backgroundColor: tokens().accentBg,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                <Icon name="arrow-up" size={13} color={tokens().accentFg} />
+                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                  {tr("solo.queue.sendBtn")}
+                </Text>
+              </Button>
+            </If>
+
             <If
               when={isStreaming()}
               else={

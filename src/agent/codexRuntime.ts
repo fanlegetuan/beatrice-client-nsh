@@ -7,7 +7,11 @@ import {
   type AgentApprovalResolution,
   type AgentEvent,
   type AgentRuntimeHandle,
+  type AskUserQuestionItem,
+  type SoloTodoItem,
 } from "./types";
+
+const STEER_ACK_TIMEOUT_MS = 10_000;
 
 interface PendingRpc {
   resolve: (result: unknown) => void;
@@ -18,6 +22,7 @@ interface PendingCodexApproval {
   rpcId: number | string;
   method: string;
   requestedPermissions?: unknown;
+  questions?: AskUserQuestionItem[];
 }
 
 function mapCodexApprovalPolicy(mode: PermissionMode): string {
@@ -29,6 +34,75 @@ function mapCodexApprovalPolicy(mode: PermissionMode): string {
 function isTighteningMode(prev: PermissionMode, next: PermissionMode): boolean {
   const permissive = (m: PermissionMode) => m === "auto" || m === "bypassPermissions";
   return permissive(prev) && !permissive(next);
+}
+
+function parseCodexQuestions(raw: unknown): AskUserQuestionItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .map((item) => ({
+      id: String(item.id ?? item.question ?? ""),
+      header: item.header ? String(item.header) : undefined,
+      question: String(item.question ?? ""),
+      options: Array.isArray(item.options)
+        ? item.options
+            .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === "object"))
+            .map((o) => ({
+              label: String(o.label ?? ""),
+              description: o.description ? String(o.description) : undefined,
+            }))
+            .filter((o) => o.label.length > 0)
+        : [],
+      // Codex requestUserInput is always single-select in reference interaction-broker.ts.
+      multiSelect: false,
+      isSecret: Boolean(item.isSecret),
+    }))
+    .filter((q) => q.question.length > 0);
+}
+
+/** Build verified Codex `item/tool/requestUserInput` response (refuses isSecret questions with empty answers). */
+export function buildCodexUserInputResponse(
+  questions: readonly AskUserQuestionItem[],
+  answers: Record<string, string>,
+): { answers: Record<string, { answers: string[] }> } {
+  const mapped: Record<string, { answers: string[] }> = {};
+  for (const q of questions) {
+    if (q.isSecret) {
+      mapped[q.id] = { answers: [] };
+      continue;
+    }
+    const raw = (answers[q.id] ?? answers[q.question] ?? "").trim();
+    if (!raw) {
+      mapped[q.id] = { answers: [] };
+      continue;
+    }
+    if (raw.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          mapped[q.id] = { answers: parsed.map(String).filter(Boolean) };
+          continue;
+        }
+      } catch {
+        // Fallback to plain string below
+      }
+    }
+    mapped[q.id] = { answers: [raw] };
+  }
+  return { answers: mapped };
+}
+
+/** Build verified Codex `turn/steer` mid-turn steering params (omits jsonrpc, uses expectedTurnId). */
+export function buildCodexTurnSteerParams(
+  threadId: string,
+  expectedTurnId: string,
+  text: string,
+): Record<string, unknown> {
+  return {
+    threadId,
+    input: [{ type: "text", text }],
+    expectedTurnId,
+  };
 }
 
 /** Pure translator for Codex `/codex-app-server` NDJSON notifications (without `"jsonrpc": "2.0"`). */
@@ -47,6 +121,32 @@ export function translateCodexNotification(method: string, rawParams: unknown): 
     typeof params.delta === "string"
   ) {
     return [{ type: "thinking_delta", text: params.delta }];
+  }
+
+  if (method === "turn/plan/updated") {
+    const planArr = Array.isArray(params.plan) ? params.plan : [];
+    const items: SoloTodoItem[] = planArr
+      .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === "object"))
+      .map((entry, idx) => {
+        const st = String(entry.status ?? "pending").toLowerCase();
+        const status: SoloTodoItem["status"] =
+          st === "completed" || st === "done"
+            ? "completed"
+            : st === "in_progress" || st === "inprogress"
+              ? "in_progress"
+              : "pending";
+        return {
+          id: `codex-plan-${idx}`,
+          content: String(entry.step ?? entry.content ?? "").trim(),
+          status,
+        };
+      })
+      .filter((it) => it.content.length > 0);
+    return [{ type: "todo_update", items, source: "codex_plan", clear: items.length === 0 }];
+  }
+
+  if (method === "turn/diff/updated" && typeof params.diff === "string") {
+    return [{ type: "turn_diff_update", diff: params.diff }];
   }
 
   if (method === "item/started" && params.item && typeof params.item === "object") {
@@ -124,8 +224,10 @@ export function buildCodexThreadParams(input: {
   awbSessionId: string;
   fastMode?: boolean;
   userSystemPrompt?: string;
+  configOverrides?: Record<string, unknown>;
 }): Record<string, unknown> {
   const instructions = input.userSystemPrompt?.trim();
+  const hasConfig = Boolean(input.configOverrides && Object.keys(input.configOverrides).length > 0);
   return {
     ...(input.threadId ? { threadId: input.threadId } : {}),
     ...(input.model && input.model !== "gpt-5" ? { model: input.model } : {}),
@@ -134,10 +236,11 @@ export function buildCodexThreadParams(input: {
     awbSessionId: input.awbSessionId,
     ...(input.fastMode === true ? { serviceTier: "fast" } : {}),
     ...(instructions ? { developerInstructions: instructions } : {}),
+    ...(hasConfig ? { config: input.configOverrides } : {}),
   };
 }
 
-/** Build verified Codex `turn/start` params forwarding effort and serviceTier when enabled. */
+/** Build verified Codex `turn/start` params forwarding effort, serviceTier, and sticky collaborationMode. */
 export function buildCodexTurnStartParams(input: {
   threadId: string;
   text: string;
@@ -146,7 +249,11 @@ export function buildCodexTurnStartParams(input: {
   permissionMode: PermissionMode;
   effort?: string;
   fastMode?: boolean;
+  userSystemPrompt?: string;
+  hadPlanMode?: boolean;
 }): Record<string, unknown> {
+  const isPlan = input.permissionMode === "plan";
+  const includeCollaborationMode = isPlan || Boolean(input.hadPlanMode);
   return {
     threadId: input.threadId,
     input: [{ type: "text", text: input.text }],
@@ -156,6 +263,19 @@ export function buildCodexTurnStartParams(input: {
     approvalPolicy: mapCodexApprovalPolicy(input.permissionMode),
     ...(input.effort && input.effort.trim() ? { effort: input.effort.trim() } : {}),
     ...(input.fastMode === true ? { serviceTier: "fast" } : {}),
+    ...(includeCollaborationMode
+      ? {
+          collaborationMode: {
+            mode: isPlan ? "plan" : "default",
+            settings: {
+              model: input.model || "gpt-5.4",
+              reasoning_effort: input.effort && input.effort.trim() ? input.effort.trim() : null,
+              // null instructs Codex app-server to preserve built-in Plan/Default developer instructions.
+              developer_instructions: null,
+            },
+          },
+        }
+      : {}),
   };
 }
 
@@ -166,9 +286,12 @@ export async function startCodexRuntime(params: {
   model: string;
   permissionMode: PermissionMode;
   resumeId?: string | null;
+  forkSession?: boolean;
+  resumeSessionAt?: string | null;
   effort?: string;
   fastMode?: boolean;
   userSystemPrompt?: string;
+  configOverrides?: Record<string, unknown>;
   refreshToken?: RefreshTokenFn;
   onConnectionState?: (state: "connected" | "reconnecting" | "offline") => void;
   onEvent: (event: AgentEvent) => void;
@@ -181,8 +304,10 @@ export async function startCodexRuntime(params: {
   let closed = false;
   let reconnecting = false;
   let threadId = params.resumeId ?? "";
+  let pendingFork = Boolean(params.forkSession);
   let activeTurnId: string | null = null;
   let currentPermissionMode = params.permissionMode;
+  let hadPlanMode = params.permissionMode === "plan";
 
   const sendLine = async (payload: unknown): Promise<void> => {
     if (!socket || closed) throw new Error("Codex socket closed");
@@ -226,6 +351,33 @@ export async function startCodexRuntime(params: {
         string,
         unknown
       >;
+      if (obj.method === "item/tool/requestUserInput") {
+        const requestId = String(rp.itemId ?? obj.id);
+        const questions = parseCodexQuestions(rp.questions);
+        // Security guardrail: auto-refuse any requestUserInput containing isSecret without surfacing UI.
+        if (questions.some((q) => q.isSecret)) {
+          void sendLine({
+            id: obj.id,
+            result: buildCodexUserInputResponse(questions, {}),
+          }).catch(() => undefined);
+          return;
+        }
+        pendingApprovals.set(requestId, {
+          rpcId: obj.id as number | string,
+          method: obj.method,
+          questions,
+        });
+        params.onEvent({
+          type: "approval_request",
+          requestId,
+          kind: "ask_user_question",
+          toolName: "AskUserQuestion",
+          commandOrPath: questions[0]?.question ?? "User input requested",
+          reason: questions[0]?.header ?? "Codex requested user input",
+          questions,
+        });
+        return;
+      }
       if (
         obj.method === "item/commandExecution/requestApproval" ||
         obj.method === "item/fileChange/requestApproval" ||
@@ -307,7 +459,27 @@ export async function startCodexRuntime(params: {
       capabilities: { experimentalApi: true },
     });
 
-    if (threadId) {
+    if (threadId && pendingFork) {
+      pendingFork = false;
+      const baseParams = buildCodexThreadParams({
+        threadId,
+        model: params.model,
+        cwd: params.cwd,
+        permissionMode: currentPermissionMode,
+        awbSessionId: params.awbSessionId,
+        fastMode: params.fastMode,
+        userSystemPrompt: params.userSystemPrompt,
+        configOverrides: params.configOverrides,
+      });
+      const res = await rpcCall<{ thread?: { id?: string } }>("thread/fork", {
+        ...baseParams,
+        ...(params.resumeSessionAt
+          ? { lastTurnId: params.resumeSessionAt, excludeTurns: true }
+          : { persistExtendedHistory: true }),
+      });
+      threadId = String(res.thread?.id ?? threadId);
+      hadPlanMode = true;
+    } else if (threadId) {
       const res = await rpcCall<{ thread?: { id?: string } }>(
         "thread/resume",
         buildCodexThreadParams({
@@ -318,9 +490,12 @@ export async function startCodexRuntime(params: {
           awbSessionId: params.awbSessionId,
           fastMode: params.fastMode,
           userSystemPrompt: params.userSystemPrompt,
+          configOverrides: params.configOverrides,
         }),
       );
       threadId = String(res.thread?.id ?? threadId);
+      // Resumed thread may have ended in sticky Plan mode; ensure next turn resets collaborationMode cleanly.
+      hadPlanMode = true;
     } else {
       const res = await rpcCall<{ thread?: { id?: string } }>(
         "thread/start",
@@ -331,6 +506,7 @@ export async function startCodexRuntime(params: {
           awbSessionId: params.awbSessionId,
           fastMode: params.fastMode,
           userSystemPrompt: params.userSystemPrompt,
+          configOverrides: params.configOverrides,
         }),
       );
       threadId = String(res.thread?.id ?? "");
@@ -350,6 +526,7 @@ export async function startCodexRuntime(params: {
     engine: "codex",
     appliedModel: params.model,
     async send(text: string): Promise<void> {
+      if (currentPermissionMode === "plan") hadPlanMode = true;
       const res = await rpcCall<{ turn?: { id?: string } }>(
         "turn/start",
         buildCodexTurnStartParams({
@@ -360,9 +537,34 @@ export async function startCodexRuntime(params: {
           permissionMode: currentPermissionMode,
           effort: params.effort,
           fastMode: params.fastMode,
+          userSystemPrompt: params.userSystemPrompt,
+          hadPlanMode,
         }),
       );
       activeTurnId = res.turn?.id ? String(res.turn.id) : null;
+    },
+    async steer(text: string): Promise<void> {
+      if (closed || !socket || !activeTurnId) {
+        throw new Error("No active Codex turn to steer");
+      }
+      const expectedTurnId = activeTurnId;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        await Promise.race([
+          rpcCall("turn/steer", buildCodexTurnSteerParams(threadId, expectedTurnId, text)),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("STEER_UNCERTAIN: Codex turn/steer timed out")), STEER_ACK_TIMEOUT_MS);
+          }),
+        ]);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/expectedTurnId|no active turn|turn.*not.*active/i.test(msg)) {
+          throw new Error("No active Codex turn to steer");
+        }
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     },
     async interrupt(): Promise<void> {
       if (!activeTurnId) return;
@@ -371,6 +573,7 @@ export async function startCodexRuntime(params: {
     async setPermissionMode(mode: PermissionMode): Promise<void> {
       const tightening = isTighteningMode(currentPermissionMode, mode);
       currentPermissionMode = mode;
+      if (mode === "plan") hadPlanMode = true;
       if (tightening && activeTurnId) {
         await rpcCall("turn/interrupt", { threadId, turnId: activeTurnId }).catch(() => undefined);
       }
@@ -379,6 +582,14 @@ export async function startCodexRuntime(params: {
       const meta = pendingApprovals.get(requestId);
       if (!meta) return;
       pendingApprovals.delete(requestId);
+
+      if (meta.method === "item/tool/requestUserInput") {
+        await sendLine({
+          id: meta.rpcId,
+          result: buildCodexUserInputResponse(meta.questions ?? [], resolution.answers ?? {}),
+        });
+        return;
+      }
 
       if (meta.method === "item/permissions/requestApproval") {
         await sendLine({

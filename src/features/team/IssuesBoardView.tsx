@@ -34,12 +34,14 @@ import {
 import { resolveActorName } from "../../team/spaceCatalog";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { TeamIssueViewMode } from "../../transport/types";
+import { IssueGanttBoardView, TeamSavedViewsBar } from "./IssueP1Sections";
 
 const VIEW_MODES: readonly { id: TeamIssueViewMode; key: string }[] = [
   { id: "board", key: "team.viewBoard" },
   { id: "list", key: "team.viewList" },
   { id: "table", key: "team.viewTable" },
   { id: "swimlanes", key: "team.viewSwimlanes" },
+  { id: "gantt", key: "team.viewGantt" },
 ];
 
 const FALLBACK_BOARD_STATUSES = ["Open", "In Progress", "In Review", "Done"] as const;
@@ -209,6 +211,28 @@ export function IssuesBoardView() {
           </Each>
         </View>
       </View>
+
+      <TeamSavedViewsBar
+        currentMode={issueViewMode()}
+        onApplyView={(v) => {
+          const mode = v.config?.mode;
+          if (
+            mode === "board" ||
+            mode === "list" ||
+            mode === "table" ||
+            mode === "swimlanes" ||
+            mode === "gantt"
+          ) {
+            issueViewMode.set(mode);
+          }
+          const q = v.config?.search;
+          if (typeof q === "string") issueSearchQuery.set(q);
+          const prio = v.config?.priority;
+          if (prio === "all" || prio === "urgent" || prio === "high" || prio === "medium") {
+            issueFilterPriority.set(prio);
+          }
+        }}
+      />
 
       <If when={selectedIssueIds().length > 0}>
         <View
@@ -513,6 +537,14 @@ export function IssuesBoardView() {
               )}
             </Each>
           </View>
+        </If>
+        <If when={issueViewMode() === "gantt"}>
+          <IssueGanttBoardView
+            issues={filteredIssues()}
+            onOpenIssue={(id) => {
+              void openIssue(id);
+            }}
+          />
         </If>
       </Scroll>
     </View>

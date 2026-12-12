@@ -237,6 +237,7 @@ export async function fetchTeamIssueDetail(
     assignee_id: issue.assignee_id ? String(issue.assignee_id) : undefined,
     assignee_type: issue.assignee_type as TeamIssueDetail["assignee_type"],
     assignee_name: String(issue.assignee_name ?? issue.assignee_id ?? "Unassigned"),
+    revision: typeof issue.revision === "number" ? issue.revision : undefined,
     updated_at: String(issue.updated_at ?? ""),
     comments,
   };

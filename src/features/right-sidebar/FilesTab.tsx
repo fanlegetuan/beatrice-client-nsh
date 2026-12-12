@@ -1,5 +1,6 @@
-import { Clipboard, Picker, Scroll, Text, View, signal } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Clipboard, Image, Picker, Scroll, Text, View, effect, signal } from "nsh";
+import { Button, Editor, Input, TextView } from "nsh/base";
+import { Mermaid } from "beatrice-native";
 import { Icon } from "../../components/Icon";
 import { requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
@@ -15,8 +16,11 @@ import {
   selectedFileContent,
   selectedFilePath,
 } from "../../state/appStore";
+import { openImageLightbox, openMermaidLightbox } from "../../state/lightboxStore";
+import { soloView } from "../../state/m3Store";
 import { activeTheme } from "../../theme/themeStore";
 import { DEMO_FILE_CONTENTS } from "../../transport/mockScenario";
+import { writeWorkspaceFile } from "../../transport/nodeClient";
 import {
   createWorkspaceDir,
   deleteWorkspacePath,
@@ -28,7 +32,34 @@ import {
 } from "../../transport/nodeM3Client";
 import type { WorkspaceGrepMatch } from "../../transport/types";
 
-/** Right Sidebar workspace browser with grep search, rename, delete, download, upload, mkdir, and preview. */
+type FilePreviewKind = "code" | "markdown" | "svg" | "image" | "pdf" | "drawio";
+
+function classifyFileKind(path: string): FilePreviewKind {
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".mdx")) return "markdown";
+  if (lower.endsWith(".svg")) return "svg";
+  if (/\.(png|jpe?g|gif|webp|bmp|ico)$/.test(lower)) return "image";
+  if (lower.endsWith(".pdf")) return "pdf";
+  if (lower.endsWith(".drawio")) return "drawio";
+  return "code";
+}
+
+function drawioXmlToMermaid(xml: string): string {
+  const labels = [...xml.matchAll(/value="([^"]+)"/g)]
+    .map((m) => m[1].replace(/<[^>]+>/g, "").trim())
+    .filter((v) => v.length > 0 && v.length < 48)
+    .slice(0, 8);
+  if (labels.length === 0) return "flowchart LR\n  A[Drawio Diagram] --> B[XML Source]";
+  const lines = ["flowchart LR"];
+  labels.forEach((lbl, i) => {
+    const safe = lbl.replace(/["[\]]/g, "");
+    if (i === 0) lines.push(`  N${i}["${safe}"]`);
+    else lines.push(`  N${i - 1} --> N${i}["${safe}"]`);
+  });
+  return lines.join("\n");
+}
+
+/** Right Sidebar workspace browser with Code Editor, dirty-save, Markdown/SVG/PDF/Drawio previews, grep, rename, delete, download, upload, and mkdir. */
 export function FilesTab() {
   const tokens = () => activeTheme().tokens;
   const newDirDraft = signal("");
@@ -38,6 +69,58 @@ export function FilesTab() {
   const grepActive = signal(false);
   const renamingPath = signal<string | null>(null);
   const renameDraft = signal("");
+  const editorDraft = signal("");
+  const editorBaseline = signal("");
+  const renderPreviewMode = signal(false);
+  const savingFile = signal(false);
+
+  effect(() => {
+    const content = selectedFileContent();
+    const path = selectedFilePath();
+    editorDraft.set(content);
+    editorBaseline.set(content);
+    const kind = classifyFileKind(path);
+    renderPreviewMode.set(kind === "svg" || kind === "image" || kind === "pdf" || kind === "drawio");
+  });
+
+  const isDirty = () => Boolean(selectedFilePath()) && editorDraft() !== editorBaseline();
+  const fileKind = () => classifyFileKind(selectedFilePath());
+
+  async function safeOpenFile(relPath: string): Promise<void> {
+    if (isDirty() && selectedFilePath() !== relPath) {
+      const ok = await requestConfirm({
+        testID: "confirm-dialog",
+        title: tr("browse.unsavedTitle"),
+        description: `${selectedFilePath()} — ${tr("browse.unsavedDesc")}`,
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    await openWorkspaceFile(relPath);
+  }
+
+  async function handleSaveEditor(): Promise<void> {
+    const target = selectedFilePath();
+    if (!target || !isDirty()) return;
+    savingFile.set(true);
+    try {
+      const nextText = editorDraft();
+      if (connectionMode() === "real") {
+        const creds = credentials();
+        const ws = activeWorkspace();
+        if (creds && ws) {
+          await writeWorkspaceFile(creds, ws.rootUri, target, nextText, refreshCurrentCredentials);
+        }
+      }
+      selectedFileContent.set(nextText);
+      editorBaseline.set(nextText);
+      showToast({ title: `${tr("browse.saved")}: ${target}`, tone: "success" });
+    } catch (err) {
+      showToast({ title: err instanceof Error ? err.message : String(err), tone: "error" });
+    } finally {
+      savingFile.set(false);
+    }
+  }
 
   function navigateUp(): void {
     const cur = filesDirPath();
@@ -152,7 +235,7 @@ export function FilesTab() {
     const target = selectedFilePath();
     if (!target) return;
     if (connectionMode() === "demo") {
-      void Clipboard.writeText(selectedFileContent()).catch(() => undefined);
+      void Clipboard.writeText(editorDraft()).catch(() => undefined);
       showToast({ title: `${tr("rsb.files.downloaded")}: ${target}`, tone: "success" });
       return;
     }
@@ -240,13 +323,13 @@ export function FilesTab() {
   }
 
   const chipBtnStyle = () => ({
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 4,
     borderRadius: 6,
     backgroundColor: tokens().surfaceCard,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 5,
+    gap: 4,
   });
 
   return (
@@ -265,13 +348,19 @@ export function FilesTab() {
         >
           {filesDirPath() ? `/${filesDirPath()}` : "/"}
         </Text>
-        <View style={{ flexDirection: "row", gap: 5, flexShrink: 0 }}>
+        <View style={{ flexDirection: "row", gap: 4, flexShrink: 0 }}>
           <If when={Boolean(filesDirPath())}>
             <Button testID="rsb-files-up-btn" onPress={navigateUp} style={chipBtnStyle()}>
               <Icon name="folder-up" size={12} color={tokens().textPrimary} />
-              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.filesUp")}</Text>
             </Button>
           </If>
+          <Button
+            testID="rsb-files-open-browse"
+            onPress={() => soloView.set("workdir-browse")}
+            style={chipBtnStyle()}
+          >
+            <Icon name="maximize-2" size={11} color={tokens().accentBg} />
+          </Button>
           <Button
             testID="rsb-files-upload-btn"
             onPress={() => {
@@ -280,7 +369,7 @@ export function FilesTab() {
             style={chipBtnStyle()}
           >
             <Icon name="upload" size={12} color={tokens().textPrimary} />
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.upload")}</Text>
+            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("rsb.upload")}</Text>
           </Button>
           <Button
             testID="rsb-files-refresh-btn"
@@ -374,7 +463,7 @@ export function FilesTab() {
                   <Button
                     testID={`rsb-grep-result-${idx()}`}
                     onPress={() => {
-                      void openWorkspaceFile(m().path);
+                      void safeOpenFile(m().path);
                     }}
                     style={{
                       paddingHorizontal: 6,
@@ -426,12 +515,12 @@ export function FilesTab() {
                   if (entry().type === "dir") {
                     void navigateFilesDir(entry().path);
                   } else {
-                    void openWorkspaceFile(entry().path);
+                    void safeOpenFile(entry().path);
                   }
                 }}
                 style={{
                   paddingHorizontal: 10,
-                  paddingVertical: 8,
+                  paddingVertical: 7,
                   borderRadius: 7,
                   borderWidth: 1,
                   borderColor:
@@ -509,11 +598,11 @@ export function FilesTab() {
       <View
         testID="rsb-file-preview"
         style={{
-          height: 165,
-          padding: 10,
+          height: 220,
+          padding: 8,
           borderRadius: 8,
           borderWidth: 1,
-          borderColor: tokens().borderSubtle,
+          borderColor: isDirty() ? tokens().warning : tokens().borderSubtle,
           backgroundColor: tokens().surfaceCard,
           gap: 6,
         }}
@@ -530,10 +619,34 @@ export function FilesTab() {
               textOverflow: "ellipsis",
             }}
           >
-            {selectedFilePath() || "-"}
+            {`${selectedFilePath() || "-"}${isDirty() ? " •" : ""}`}
           </Text>
           <If when={Boolean(selectedFilePath())}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
+              <If when={isDirty()}>
+                <Button
+                  testID="rsb-file-save-btn"
+                  onPress={() => {
+                    void handleSaveEditor();
+                  }}
+                  style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().accentBg }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                    {savingFile() ? "…" : tr("team.settings.save")}
+                  </Text>
+                </Button>
+              </If>
+              <If when={fileKind() === "markdown" || fileKind() === "svg" || fileKind() === "drawio"}>
+                <Button
+                  testID="rsb-file-preview-toggle"
+                  onPress={() => renderPreviewMode.set(!renderPreviewMode())}
+                  style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+                >
+                  <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                    {renderPreviewMode() ? tr("solo.plan.mode.edit") : tr("browse.preview")}
+                  </Text>
+                </Button>
+              </If>
               <If when={selectedFilePath().toLowerCase().endsWith(".zip")}>
                 <Button
                   testID="rsb-files-extract-btn"
@@ -613,11 +726,98 @@ export function FilesTab() {
         <If when={archiveMsg()}>
           {(m) => <Text style={{ fontSize: 10, color: tokens().success }}>{m()}</Text>}
         </If>
-        <Scroll style={{ flex: 1, minHeight: 0 }}>
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
-            {selectedFileContent()}
-          </Text>
-        </Scroll>
+
+        <View style={{ flex: 1, minHeight: 0 }}>
+          <If
+            when={renderPreviewMode() && fileKind() === "pdf"}
+            else={
+              <If
+                when={renderPreviewMode() && (fileKind() === "svg" || fileKind() === "image")}
+                else={
+                  <If
+                    when={renderPreviewMode() && fileKind() === "drawio"}
+                    else={
+                      <If
+                        when={renderPreviewMode() && fileKind() === "markdown"}
+                        else={
+                          <Editor
+                            testID="rsb-file-code-editor"
+                            value={editorDraft()}
+                            language={selectedFilePath() || "plaintext"}
+                            lineNumbers
+                            onChange={({ value }) => editorDraft.set(value)}
+                            style={{ flex: 1 }}
+                          />
+                        }
+                      >
+                        <Scroll style={{ flex: 1 }}>
+                          <TextView markdown={editorDraft()} options={{ math: true, alerts: true }} selectable />
+                        </Scroll>
+                      </If>
+                    }
+                  >
+                    <View testID="rsb-drawio-preview" style={{ flex: 1, gap: 4 }}>
+                      <Button
+                        onPress={() => {
+                          const mmd = drawioXmlToMermaid(editorDraft());
+                          openMermaidLightbox(Mermaid.renderDataUri(mmd), mmd, selectedFilePath());
+                        }}
+                        style={{ flex: 1 }}
+                      >
+                        <Image
+                          src={Mermaid.renderDataUri(drawioXmlToMermaid(editorDraft()))}
+                          style={{ width: "100%", height: 150, objectFit: "contain" }}
+                        />
+                      </Button>
+                    </View>
+                  </If>
+                }
+              >
+                <Button
+                  testID="rsb-image-preview-btn"
+                  onPress={() => {
+                    const uri =
+                      fileKind() === "svg"
+                        ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(editorDraft())}`
+                        : editorDraft();
+                    openImageLightbox(uri, selectedFilePath());
+                  }}
+                  style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Image
+                    src={
+                      fileKind() === "svg"
+                        ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(editorDraft())}`
+                        : editorDraft()
+                    }
+                    style={{ width: "100%", height: 150, objectFit: "contain" }}
+                  />
+                </Button>
+              </If>
+            }
+          >
+            <View
+              testID="rsb-pdf-preview-card"
+              style={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                padding: 10,
+                borderRadius: 6,
+                backgroundColor: tokens().surfaceElevated,
+              }}
+            >
+              <Icon name="file-text" size={20} color={tokens().accentBg} />
+              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                {`PDF Document · ${selectedFilePath()}`}
+              </Text>
+              <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                {`${editorDraft().length} bytes loaded · Click download to inspect full PDF stream`}
+              </Text>
+            </View>
+          </If>
+        </View>
       </View>
     </View>
   );

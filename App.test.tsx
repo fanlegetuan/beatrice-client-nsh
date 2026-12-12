@@ -781,3 +781,172 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.waitFor("id:login-view");
   expect(app.shows("id:app-shell")).toBe(false);
 });
+
+test("exercises all P1 depth workflows across Solo, Right Sidebar, Team, and Settings", async () => {
+  const app = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. Solo P1: AskUserQuestion Wizard (/ask), Plan Viewer (/plan), Sticky Todo (/todos), Branch Tree, Workdir Browse, Orca
+  await app.type("id:solo-composer-input", "/ask");
+  await app.press("id:solo-send-btn");
+  await app.waitFor("id:solo-ask-wizard-card");
+  await app.press("id:solo-ask-opt-0");
+  await app.press("id:solo-ask-next-btn");
+  await app.press("id:solo-ask-opt-0");
+  await app.press("id:solo-ask-submit-btn");
+  expect(app.shows("id:solo-ask-wizard-card")).toBe(false);
+
+  await app.type("id:solo-composer-input", "/plan");
+  await app.press("id:solo-send-btn");
+  await app.waitFor("id:solo-plan-viewer-card");
+  await app.press("id:solo-plan-mode-edit");
+  expect(app.shows("id:solo-plan-editor")).toBe(true);
+  await app.press("id:solo-plan-mode-expanded");
+  await app.press("id:solo-plan-approve-btn");
+  expect(app.shows("id:solo-plan-viewer-card")).toBe(false);
+
+  await app.type("id:solo-composer-input", "/todos");
+  await app.press("id:solo-send-btn");
+  await app.waitFor("id:solo-sticky-todo-bar");
+  await app.press("id:solo-sticky-todo-toggle");
+  expect(app.shows("id:solo-sticky-todo-list")).toBe(true);
+
+  await app.press("id:solo-branch-tree-btn");
+  await app.waitFor("id:solo-branch-tree-modal");
+  await app.press("id:solo-branch-tree-close");
+  expect(app.shows("id:solo-branch-tree-modal")).toBe(false);
+
+  await app.press("id:solo-workdir-browse-btn");
+  await app.waitFor("id:solo-workdir-browse-view");
+  await app.press("id:browse-back-chat-btn");
+  await app.waitFor("id:solo-workspace");
+
+  await app.press("id:rsb-tab-orca");
+  await app.waitFor("id:orca-collab-panel");
+  await app.press("id:orca-seed-demo-btn");
+  await app.waitFor("id:orca-focused-worker-card");
+  await app.type("id:orca-worker-msg-input", "Run wire check");
+  await app.press("id:orca-worker-send-btn");
+  expect(app.texts().join("\n")).toContain("Run wire check");
+
+  // 2. Right Sidebar P1: Diff split + whitespace + commit box, Multi-tab Terminal, WebView Visual Commenting
+  await app.press("id:rsb-tab-diff");
+  await app.waitFor("id:right-sidebar-diff");
+  await app.press("id:rsb-diff-layout-split");
+  await app.press("id:rsb-diff-whitespace-btn");
+  expect(app.shows("id:rsb-diff-commit-box")).toBe(true);
+  await app.press("id:rsb-diff-commit-suggest");
+
+  await app.press("id:rsb-tab-terminal");
+  await app.waitFor("id:rsb-terminal-dock");
+  await app.press("id:rsb-term-add-tab");
+  expect(app.shows("id:rsb-term-tab-1")).toBe(true);
+  await app.press("id:rsb-term-dock-toggle");
+
+  await app.press("id:rsb-tab-webview");
+  await app.waitFor("id:right-sidebar-webview");
+  await app.press("id:rsb-webview-annotate-btn");
+  await app.waitFor("id:rsb-webview-comment-panel");
+  await app.type("id:rsb-webview-selector-input", ".hero-btn");
+  await app.type("id:rsb-webview-comment-input", "Increase contrast");
+  await app.press("id:rsb-webview-pin-comment-btn");
+  await app.waitFor("id:rsb-webview-comment-item-0");
+  await app.press("id:rsb-webview-send-comments-btn");
+
+  // 3. Team P1: Issue Timeline/Deliverables/Blockers, Gantt + Saved Views, Project Cloud Files, 12 Space Settings Tabs, Employee Workspace/Skills, Usage Errors
+  await app.press("id:mode-switch-team");
+  await app.waitFor("id:team-issue-detail");
+  await app.waitFor("id:team-issue-p1-panel");
+  await app.press("id:team-issue-p1-tab-deliverables");
+  expect(app.shows("id:team-issue-deliverables-section")).toBe(true);
+  await app.press("id:team-issue-p1-tab-blockers");
+  expect(app.shows("id:team-issue-blockers-section")).toBe(true);
+  await app.type("id:team-blocker-issues-input", "iss-102");
+  await app.press("id:team-blocker-save-btn");
+
+  await app.press("id:team-nav-issues");
+  await app.waitFor("id:team-saved-views-bar");
+  await app.press("id:team-saved-view-new-btn");
+  await app.type("id:team-saved-view-name-input", "P1 Sprint View");
+  await app.press("id:team-saved-view-save-submit");
+  expect(app.texts().join("\n")).toContain("P1 Sprint View");
+  await app.press("id:team-view-gantt");
+  await app.waitFor("id:team-issues-gantt-view");
+  await app.press("id:team-gantt-zoom-month");
+
+  await app.press("id:team-nav-projects");
+  await app.waitFor("id:team-projects-list");
+  await app.press("id:team-project-detail-btn-proj-nsh");
+  await app.waitFor("id:team-project-resources-proj-nsh");
+  expect(app.shows("id:team-proj-res-kind-svn")).toBe(false);
+  await app.type("id:team-proj-res-label-input", "Design Docs");
+  await app.press("id:team-proj-res-add-btn");
+  expect(app.texts().join("\n")).toContain("Design Docs");
+
+  await app.press("id:team-nav-employees");
+  await app.waitFor("id:team-employees-list");
+  await app.press("id:team-emp-manage-emp-amadeus");
+  await app.waitFor("id:team-emp-p1-panel-emp-amadeus");
+  await app.press("id:team-emp-tab-workspace");
+  await app.waitFor("id:team-emp-workspace-section");
+  await app.waitFor("id:team-emp-ws-file-README.md");
+  await app.press("id:team-emp-ws-file-README.md");
+
+  await app.press("id:team-nav-usage");
+  await app.waitFor("id:team-usage-subtab-errors");
+  await app.press("id:team-usage-subtab-errors");
+  await app.waitFor("id:team-usage-errors-panel");
+  await app.press("id:team-errors-sort-rate");
+
+  await app.press("id:team-nav-settings");
+  await app.waitFor("id:team-space-settings");
+  await app.press("id:team-settings-tab-members");
+  expect(app.shows("id:team-share-link-onboarding-card")).toBe(true);
+  await app.press("id:team-settings-tab-wakeups");
+  expect(app.shows("id:team-settings-wakeups-tab")).toBe(true);
+  await app.press("id:team-settings-tab-properties");
+  expect(app.shows("id:team-settings-properties-tab")).toBe(true);
+  await app.press("id:team-settings-tab-preferences");
+  expect(app.shows("id:team-settings-preferences-tab")).toBe(true);
+  await app.press("id:team-settings-tab-notifications");
+  expect(app.shows("id:team-settings-notifications-tab")).toBe(true);
+  await app.press("id:team-settings-tab-code");
+  expect(app.shows("id:team-settings-code-tab")).toBe(true);
+
+  // 4. Settings P1: Built-in Tools & Custom MCP, Interactive Keybinding Recorder, Help Assistant
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-builtin-tools");
+  await app.waitFor("id:settings-builtin-tools-p1");
+  await app.waitFor("id:settings-custom-mcp-panel");
+  await app.type("id:settings-mcp-name-input", "linear-mcp");
+  await app.type("id:settings-mcp-url-input", "https://mcp.linear.app/mcp");
+  await app.press("id:settings-mcp-add-btn");
+  expect(app.shows("id:settings-mcp-row-custom_linear-mcp")).toBe(true);
+
+  await app.press("id:settings-tab-shortcuts");
+  await app.waitFor("id:settings-keybinding-recorder");
+  await app.press("id:settings-shortcut-record-command-palette");
+  await app.clear("id:settings-shortcut-input-command-palette");
+  await app.type("id:settings-shortcut-input-command-palette", "Mod+Q");
+  await app.press("id:settings-shortcut-save-command-palette");
+  expect(app.shows("id:settings-shortcut-error")).toBe(true);
+  await app.clear("id:settings-shortcut-input-command-palette");
+  await app.type("id:settings-shortcut-input-command-palette", "Mod+Shift+K");
+  await app.press("id:settings-shortcut-save-command-palette");
+  expect(app.shows("id:settings-shortcut-error")).toBe(false);
+  await app.press("id:settings-shortcuts-reset-all");
+
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:settings-help-changelog-panel");
+  await app.type("id:settings-help-input", "如何使用快捷键？");
+  await app.press("id:settings-help-ask-btn");
+  await app.waitUntil(() => app.texts().join("\n").includes("帮助指引"), { timeout: 3000 });
+});
+

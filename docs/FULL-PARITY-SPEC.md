@@ -24,7 +24,11 @@
 | 任务标签（12 色板 / 会话点标 / 跨项目交集筛选） | `[DONE]` | `taskTagsStore.ts`, `TaskTagComponents.tsx` | - |
 | 页内查找（`Mod+F` / 大小写 / 上下步进 / 徽标清理） | `[DONE]` | `findInPageStore.ts`, `FindInPageBar.tsx` | - |
 | 工作区 `.zip` / 多文件导入（名规范化与重名分配） | `[DONE]` | `sanitizeWorkspaceName`, `allocateUniqueWorkspaceName`, `importFilesIntoNewWorkspace` | - |
-| 浮动输入框（`/` 与 `@` 面板、附件上传、worktree 分支） | `[DONE]` | `BeatriceComposer.tsx`, `SoloWorkspace.tsx`（含运行中 Token/速率胶囊、中断恢复提示、`team_solo` 协同开关） | Wave A / D |
+| 浮动输入框（`/` 与 `@` 面板、附件上传、worktree 分支） | `[DONE]` | `BeatriceComposer.tsx`, `SoloWorkspace.tsx`, `PendingQueueBar.tsx`（含运行中 Token/速率胶囊、中断恢复提示、`team_solo` 协同开关、运行中 Queue/Steer 队列与中途引导） | Wave A / D / P1 |
+| 问答向导、4 态计划审查、Todo 进度条与 Rewind 预览 | `[DONE]` | `SoloInteractiveCards.tsx`, `soloInteractionStore.ts`, `claudeRuntime.ts`, `codexRuntime.ts`（AskUserQuestion 向导、Codex `isSecret` 拒绝、`expanded/half/minimized/edit` 计划审查、Sticky Todo 条、`query/rewindFiles` dryRun 预览） | P1 Wave 1 |
+| 消息操作栏、会话分支树与单轮变更卡片 | `[DONE]` | `SoloMessageStream.tsx`, `SessionBranchTreeModal.tsx`（Copy/Fork/Retry/Rewind、树状分支切换、TurnChangesCard） | P1 Wave 1 |
+| Orca 多工协作与全页工作区浏览/媒体灯箱 | `[DONE]` | `OrcaCollabPanel.tsx`, `orcaStore.ts`, `WorkdirBrowseView.tsx`, `MediaLightboxModal.tsx`, `lightboxStore.ts`（第 9 页签、`ssh://` Worktree 门禁、Real 模式多 Worker 调度/打断） | P1 Wave 2 |
+| 持久化定时调度宿主与实时子代理/后台任务流 | `[DONE]` | `schedulerHostStore.ts`, `AutomationsView.tsx`, `rightSidebarExtrasStore.ts`（冷启动 `running->interrupted` 恢复、5 字段 Cron 轮询、`pre-run hook`、实时 `task_started`/`task_updated` & `workflow_progress_get`） | P1 Wave 2 |
 | 工作区删除确认 | `[DONE]` | `SoloSidebarContent.tsx` 接入 `deleteNodeWorkspace` (`workspace_delete`) 与 `ConfirmDialog` | Wave A |
 | 中断任务恢复提示（Interrupted Tasks Resume） | `[DONE]` | `nodeM3Client.ts` (`session_interrupted_resume_candidates`) + `SoloWorkspace.tsx` 恢复/忽略提示条 | Wave A |
 | 全局命令面板与跨模式检索（`Mod+K`） | `[DONE]` | `commandPaletteStore.ts`, `CommandPalette.tsx`, `shortcuts.ts`（`mod+k` 与分级 `escape`）、`TeamSidebarContent.tsx` | Wave A |
@@ -35,39 +39,40 @@
 ### 2. 右侧栏（Right Sidebar）
 | 页签 / 能力 | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
-| Terminal (`terminal`) | `[DONE]` | Real `/term` & `/ssh-term` + Demo PTY + UTF-8 分帧重组 | - |
-| Review Diff (`diff`) | `[DONE]` | `DiffTab.tsx` 完整支持 `review_evidence` staged/unstaged Diff、`git_status` 文件树与 `git_exec` 分支切换弹窗（`awb://` 限定） | Wave A |
-| Workspace Files (`files`) | `[DONE]` | `FilesTab.tsx` 完整支持目录树、预览/上传/mkdir/解压、`fs_grep` 内容检索、`fs_rename`、`fs_delete` + `ConfirmDialog` 与 `/fs/download` 下载 | Wave A |
+| Terminal (`terminal`) | `[DONE]` | `TerminalTab.tsx`, `terminalDockStore.ts`（多标签工作区隔离终端坞、Real `/term` & `/ssh-term` + Demo PTY + UTF-8 分帧重组） | P1 Wave 3 |
+| Review Diff (`diff`) | `[DONE]` | `DiffTab.tsx`, `gitReviewActions.ts`（`review_evidence` staged/unstaged、Split/Unified `<DiffView>`、`-w` 忽略空白、Stage/Unstage/Discard/Commit/Commit&Push/Push、`git_status` 与 `awb://` 分支切换） | Wave A / P1 |
+| Workspace Files (`files`) | `[DONE]` | `FilesTab.tsx`（目录树、`<Editor>` 脏保存、`fs_grep`/`fs_rename`/`fs_delete` + `/fs/download`、Markdown/SVG/Image/PDF/Drawio 预览） | Wave A / P1 |
 | Savepoints (`savepoints`) | `[DONE]` | `SavepointsTab.tsx` 完整支持捕获/恢复、变更清单预览（`savepoint_changed_paths`）与删除快照（`savepoint_delete`） | Wave A |
-| WebView (`webview`) | `[DONE]` | URL 导航 + `hasOpenModal()` 隐藏保护 | - |
-| Subagents (`subagents`) | `[DONE]` | `rightSidebarExtrasStore.ts` + `SubagentsTasksSideChatTabs.tsx` 展示子代理状态与 `subagent_settings_*` 同步 | Wave A |
-| Background Tasks (`tasks`) | `[DONE]` | `SubagentsTasksSideChatTabs.tsx` + `visibleBackgroundTasks`（严格过滤 `kind === "agent"`） | Wave A |
+| WebView (`webview`) | `[DONE]` | `WebViewTab.tsx`, `browserCommentStore.ts`（URL 导航、`hasOpenModal()` 隐藏保护、元素批注队列与发送至对话） | P1 Wave 3 |
+| Subagents (`subagents`) | `[DONE]` | `rightSidebarExtrasStore.ts` + `SubagentsTasksSideChatTabs.tsx` 展示实时子代理流与 `subagent_settings_*` 同步 | Wave A / P1 |
+| Background Tasks (`tasks`) | `[DONE]` | `SubagentsTasksSideChatTabs.tsx` + `visibleBackgroundTasks`（严格过滤 `kind === "agent"`，`task_output_get` / `workflow_progress_get`） | Wave A / P1 |
 | Side Chat (`sidechat`) | `[DONE]` | `SubagentsTasksSideChatTabs.tsx` 接入 `model_oneshot` RPC（不污染主会话） | Wave A |
-| 多页签栏自适应（8 页签不溢出） | `[DONE]` | `RightSidebarPane.tsx` 横向 `<Scroll horizontal>` Tab 条适配 380px 窄宽 | Wave A |
+| Orca Collab (`orca`) | `[DONE]` | `OrcaCollabPanel.tsx`, `orcaStore.ts`（多 Worker 协同、Queue/Steer、软/硬上限、禁止嵌套、`ssh://` 门禁） | P1 Wave 2 |
+| 多页签栏自适应（9 页签不溢出） | `[DONE]` | `RightSidebarPane.tsx` 横向 `<Scroll horizontal>` Tab 条适配窄宽布局 | Wave A / P1 |
 
 ### 3. Team 多人协作模式
 | 能力域 | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
-| ModeSwitcher + 多空间切换 + SSE `display:changed` | `[DONE]` | `ModeSwitcher.tsx` 补齐置顶空间（`PUT /team/v1/spaces/{id}/pin`）与新建团队空间弹窗（`POST /team/v1/spaces`） | Wave B |
+| ModeSwitcher + 多空间切换 + SSE `display:changed` | `[DONE]` | `ModeSwitcher.tsx` 补齐置顶空间（`PUT /team/v1/spaces/{id}/pin`）与新建团队空间弹窗（`POST /team/v1/spaces`），`appStore.ts` 接入 `project_files:changed` SSE | Wave B / P1 |
 | Inbox（收件箱：全部 / 未读 / 归档 / 已读） | `[DONE]` | `TeamWorkspace.tsx`, `markTeamInboxRead`, `archiveTeamInboxItem` | - |
-| My Issues（我的任务）& Issues 多视图（看板/列表/表格/泳道） | `[DONE]` | `IssuesBoardView.tsx`, `teamWaveCStore.ts`（含 `swimlanes` 泳道视图、多选批量修改/删除、Issue 标签增删、Meta、Quick Action 执行） | Wave C |
-| Issue Detail（属性、子任务、交接、评论 `@`/`/`、时间线、Runs） | `[DONE]` | `IssueDetailPane.tsx` 补齐子任务创建（`parent_issue_id`）、Wakeups 定时唤醒 CRUD、PR 关联（零 SVN）与 Custom Meta 键值编辑 | Wave C |
-| Goals / Projects / Autopilots 列表与创建 | `[DONE]` | `TeamGoalsProjectsView.tsx`, `TeamAutopilotsUsageView.tsx`（含 Goal 详情/runs/reopen/cancel/评论、Project 进度/成员/动态零 SVN、Autopilot 详情/runs/stop/replay/cron-preview/webhook） | Wave C |
-| Digital Employees / Squads / Skills 目录 | `[DONE]` | `TeamAiDirectoryView.tsx`（新建数字员工表单、详情 `/env` `/ssh-hosts` `/mcp-servers` 与归档/恢复/复制；Squad 成员增删与复制；Skill 文件与版本回滚） | Wave B / C |
-| Team 空间设置（`settings` 路由） | `[DONE]` | `TeamSpaceSettingsView.tsx`, `teamSpaceSettingsStore.ts`, `TeamSidebarContent.tsx` `FOOTER_NAV`（`general` / `members` / `labels` / `workflows` / `quick-actions` / `mcp` 6 子页签） | Wave B |
+| My Issues（我的任务）& Issues 多视图（看板/列表/表格/泳道/甘特） | `[DONE]` | `IssuesBoardView.tsx`, `IssueP1Sections.tsx`, `teamWaveCStore.ts`, `teamP1Store.ts`（含第 5 视图 `gantt` 时间轴、`TeamSavedViewsBar` 视图 CRUD、批量修改/删除） | Wave C / P1 |
+| Issue Detail（属性、时间线、交付物、阻塞、查重、子任务、交接、评论、Runs） | `[DONE]` | `IssueDetailPane.tsx`, `IssueP1Sections.tsx`（含混合 Activity/Comment 时间线、评论 Resolve/Reactions、Deliverables、Blocked-On、Duplicates、子任务、Wakeups CRUD、PR 关联、Custom Meta） | Wave C / P1 |
+| Goals / Projects / Autopilots 列表与项目云资源 | `[DONE]` | `TeamGoalsProjectsView.tsx`, `ProjectCloudFilesPanel.tsx`, `TeamAutopilotsUsageView.tsx`（含 Shared/Git/SSH 云资源与共享文件目录/历史/删除恢复，严格零 SVN） | Wave C / P1 |
+| Digital Employees / Squads / Skills 目录 | `[DONE]` | `TeamAiDirectoryView.tsx`, `EmployeeP1AndUsageErrorsPanels.tsx`（含数字员工只读工作区 ticket 重签浏览、云端/本地技能绑定与开关、`/env` `/ssh-hosts` `/mcp-servers`） | Wave B / C / P1 |
+| Team 空间设置（`settings` 12 个 AWB 安全子页签与访客引导） | `[DONE]` | `TeamSpaceSettingsView.tsx`, `TeamSpaceSettingsP1Tabs.tsx`（完整覆盖 12 页签含 `templates`/`wakeups`/`properties`/`preferences`/`notifications`/`code` 与 `ShareLinkOnboardingCard`/访客项目授权） | Wave B / P1 |
 | Team 模板市场与预览安装（`templates`） | `[DONE]` | `TeamTemplatesView.tsx`, `teamWaveCStore.ts`（`GET /team/v1/templates`, `/preview`, `/install`, `/undo`） | Wave C |
-| Team 用量总览（`usage`） | `[DONE]` | `TeamAutopilotsUsageView.tsx` 接入 `usage/employee-run-counts` 30 天执行趋势柱条与汇总列表 | Wave D |
+| Team 用量总览与失败追踪（`usage`） | `[DONE]` | `TeamAutopilotsUsageView.tsx`, `EmployeeP1AndUsageErrorsPanels.tsx`（`[Usage | Errors]` 子页签、30 天执行趋势与失败明细分析） | Wave D / P1 |
 
 ### 4. 全局设置与本地工具（11 个 AWB Tab）
 | 设置 Tab | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
-| `general` / `appearance` / `language` / `account` / `builtin-tools` / `shortcuts` | `[DONE]` | `SettingsGeneralPanels.tsx`, `SettingsAdvancedPanels.tsx`（已含 `Mod+K` 快捷键、`team_solo` 开关；零排除项） | Wave A / D |
+| `general` / `appearance` / `language` / `account` / `builtin-tools` / `shortcuts` | `[DONE]` | `SettingsGeneralPanels.tsx`, `SettingsAdvancedPanels.tsx`, `SettingsP1Panels.tsx`（含个人 Custom MCP CRUD 与 Claude/Codex 透传、Computer Use 状态、快捷键录制器与冲突检测、文档/故障排查帮助卡；零排除项） | Wave A / D / P1 |
 | 个人设置搜索（`SettingsView.tsx`） | `[DONE]` | `settingsWaveDStore.ts` (`SETTINGS_SEARCH_SECTIONS`, `searchSettingsSections`) 覆盖 11 个可见 Tab 跨分区关键词深搜与跳转高亮（严格排除 AWB 隐藏项） | Wave D |
 | `personalization`（个性化：Prompt、Memory、流式过渡） | `[DONE]` | `SettingsGeneralPanels.tsx`, `SoloMessageStream.tsx` 接入 `memory` RPC 读取/编辑/清除与持久化对话密度切换（`comfortable`/`compact`） | Wave D |
 | `providers`（模型目录 + Subagent 模型） | `[DONE]` | 只读 Server Catalog 与 `subagent_settings_*` | - |
 | `usage`（额度与订阅时间窗） | `[DONE]` | `SettingsAdvancedPanels.tsx` 接入 `operator_usage` 引擎筛选与分组模型分布柱条 | Wave D |
 | `remote-control`（Server SSH 主机管理） | `[DONE]` | `SettingsAdvancedPanels.tsx` 补齐 `ssh_host_update` 内联编辑与 Server 托管密钥配置指引（严格不读本机 `~/.ssh`） | Wave D |
-| `about`（版本、存储统计、转录检查与诊断上报） | `[DONE]` | `diagnosticsStore.ts`, `SettingsAdvancedPanels.tsx`（含 200 条脱敏日志上报、`personal_stat` 存储统计与只读 `transcript_list`/`transcript_read` 检查器） | Wave D |
+| `about`（版本、存储统计、转录检查与诊断上报） | `[DONE]` | `diagnosticsStore.ts`, `SettingsAdvancedPanels.tsx`, `SettingsP1Panels.tsx`（含 200 条脱敏日志上报、`personal_stat` 存储统计、只读 `transcript_list`/`transcript_read` 检查器与帮助/排查卡） | Wave D / P1 |
 
 ### 5. 明确排除与延后清单（红线）
 - `[EXCLUDED]`（来自 `AWB-隐藏清单.md` & `ADR-0039`，**严禁迁移**）：

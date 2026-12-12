@@ -31,6 +31,11 @@ function serveStaticFile(staticDir, pathname, res) {
   }
   fs.stat(fileAbs, (err, st) => {
     if (err || !st.isFile()) {
+      if (cleanRel === 'favicon.ico') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
       res.writeHead(404, { 'content-type': 'text/plain' });
       res.end('Not Found');
       return;

@@ -661,13 +661,20 @@ export async function execWorkspaceGit(
   workdir: string,
   argv: ReadonlyArray<string>,
   refreshToken?: RefreshTokenFn,
+  options?: { stdin?: string; timeoutSec?: number },
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   const workspace = assertAwbWorkspaceName(workdir, isWorktreeSupportedForWorkdir);
   const { rel } = parseAwbWorkdir(workdir);
   const res = await nodeRpc<{ exitCode?: number; stdoutBase64?: string; stderr?: string }>(
     creds,
     "git_exec",
-    { workspace, ...(rel ? { cwd: rel } : {}), argv: [...argv] },
+    {
+      workspace,
+      ...(rel ? { cwd: rel } : {}),
+      argv: [...argv],
+      ...(options?.stdin !== undefined ? { stdin: options.stdin } : {}),
+      ...(options?.timeoutSec ? { timeout_sec: options.timeoutSec } : {}),
+    },
     refreshToken,
   );
   let stdout = "";
@@ -683,6 +690,77 @@ export async function execWorkspaceGit(
     stdout,
     stderr: String(res.stderr ?? ""),
   };
+}
+
+/** Runs batched `git` commands on the Execution Node (`git_exec` RPC `commands[]`, gated on `awb://`). */
+export async function execWorkspaceGitBatch(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  commands: ReadonlyArray<{ argv: ReadonlyArray<string>; stdin?: string; timeout_sec?: number }>,
+  refreshToken?: RefreshTokenFn,
+): Promise<Array<{ exitCode: number; stdout: string; stderr: string }>> {
+  const workspace = assertAwbWorkspaceName(workdir, isWorktreeSupportedForWorkdir);
+  const { rel } = parseAwbWorkdir(workdir);
+  const res = await nodeRpc<{
+    results?: Array<{ exitCode?: number; stdoutBase64?: string; stderr?: string }>;
+  }>(
+    creds,
+    "git_exec",
+    {
+      workspace,
+      commands: commands.map((cmd) => ({
+        ...(rel ? { cwd: rel } : {}),
+        argv: [...cmd.argv],
+        ...(cmd.stdin !== undefined ? { stdin: cmd.stdin } : {}),
+        ...(cmd.timeout_sec ? { timeout_sec: cmd.timeout_sec } : {}),
+      })),
+    },
+    refreshToken,
+  );
+  return (res.results ?? []).map((item) => {
+    let stdout = "";
+    if (typeof item.stdoutBase64 === "string" && item.stdoutBase64.trim()) {
+      try {
+        const bin = atob(item.stdoutBase64.trim());
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+        stdout = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+      } catch {
+        stdout = item.stdoutBase64;
+      }
+    }
+    return {
+      exitCode: typeof item.exitCode === "number" ? item.exitCode : 0,
+      stdout,
+      stderr: String(item.stderr ?? ""),
+    };
+  });
+}
+
+/** Records a savepoint marker (`rollback` / `rollback-undo`) in the session chain (`savepoint_marker` RPC, gated on `awb://`). */
+export async function savepointMarker(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  sessionId: string,
+  kind: "rollback" | "rollback-undo" | "manual",
+  label?: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<string> {
+  const workspace = assertAwbWorkspaceName(workdir, isSavepointSupportedForWorkdir);
+  const { rel } = parseAwbWorkdir(workdir);
+  const res = await nodeRpc<{ commit?: string }>(
+    creds,
+    "savepoint_marker",
+    {
+      workspace,
+      ...(rel ? { cwd: rel } : {}),
+      session_id: sessionId,
+      kind,
+      ...(label ? { label } : {}),
+    },
+    refreshToken,
+  );
+  return String(res.commit ?? "");
 }
 
 /** Deletes a savepoint entry from the session chain (`savepoint_delete` RPC, gated on `awb://`). */
@@ -912,3 +990,247 @@ export async function detachNodeTeamSolo(
 ): Promise<void> {
   await nodeRpc(creds, "team_solo_detach", { session_id: sessionId }, refreshToken);
 }
+
+// --- P1-Wave 2 & 3 Node RPCs (Scheduler Host, Task Output, Workflow Progress, FS Tree/Stat) ---
+
+/** Checks shell syntax (`shell -n`) on an `awb://` workspace (`workspace_exec_syntax` RPC; strictly rejects `ssh://`). */
+export async function execWorkspaceShellSyntax(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  cmd: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ exitCode: number; stderr: string; timedOut: boolean }> {
+  if (parseSshProjectWorkingDir(workdir)) {
+    throw new Error("pre-run hook is not supported for SSH projects yet");
+  }
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const res = await nodeRpc<{ exitCode?: number; stderr?: string; timedOut?: boolean }>(
+    creds,
+    "workspace_exec_syntax",
+    { workspace, cmd, ...(rel ? { cwd: rel } : {}) },
+    refreshToken,
+  );
+  return {
+    exitCode: typeof res.exitCode === "number" ? res.exitCode : 0,
+    stderr: String(res.stderr ?? ""),
+    timedOut: Boolean(res.timedOut),
+  };
+}
+
+/** Runs a single-shot shell script or pre-run hook on an `awb://` workspace (`workspace_exec` RPC; strictly rejects `ssh://`). */
+export async function execWorkspaceShell(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  cmd: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ exitCode: number; stdout: string; stderr: string; stderrTail: string; timedOut: boolean; error?: string }> {
+  if (parseSshProjectWorkingDir(workdir)) {
+    throw new Error("script execution is not supported for SSH projects yet");
+  }
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const res = await nodeRpc<Record<string, unknown>>(
+    creds,
+    "workspace_exec",
+    { workspace, cmd, ...(rel ? { cwd: rel } : {}), stderr_tail_bytes: 4096 },
+    refreshToken,
+  );
+  const spawnError = res.spawnError ? String(res.spawnError) : undefined;
+  return {
+    exitCode: typeof res.exitCode === "number" ? res.exitCode : spawnError ? 1 : 0,
+    stdout: String(res.stdout ?? ""),
+    stderr: String(res.stderr ?? ""),
+    stderrTail: String(res.stderrTail ?? res.stderr ?? spawnError ?? ""),
+    timedOut: Boolean(res.timedOut),
+    error: spawnError ?? (res.error ? String(res.error) : undefined),
+  };
+}
+
+/** Fetches live background bash output tail (`task_output_get` RPC, default 64 KiB). */
+export async function fetchTaskOutput(
+  creds: AwbSessionCredentials,
+  taskId: string,
+  path: string,
+  tailBytes = 65536,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ path: string; size: number; truncated: boolean; content: string } | null> {
+  const res = await nodeRpc<{
+    output?: { path?: string; size?: number; truncated?: boolean; content?: string } | null;
+  }>(
+    creds,
+    "task_output_get",
+    { task_id: taskId, path, tail_bytes: tailBytes },
+    refreshToken,
+  );
+  if (!res.output) return null;
+  return {
+    path: String(res.output.path ?? path),
+    size: typeof res.output.size === "number" ? res.output.size : 0,
+    truncated: Boolean(res.output.truncated),
+    content: String(res.output.content ?? ""),
+  };
+}
+
+/** Fetches structured workflow progress (`workflow_progress_get` RPC matching `shared/workflow-progress.ts`). */
+interface WorkflowProgressRpcResponse {
+  progress?:
+    | {
+        phases?: Array<{ id?: string; title?: string; status?: string }>;
+        agents?: Array<{
+          id?: string;
+          label?: string;
+          phaseTitle?: string;
+          lastToolName?: string;
+          state?: string;
+          status?: string;
+        }>;
+        steps?: Array<{ step?: string; name?: string; status?: string }>;
+      }
+    | Array<{ step?: string; name?: string; status?: string }>
+    | null;
+}
+
+export async function fetchWorkflowProgress(
+  creds: AwbSessionCredentials,
+  sessionId: string,
+  taskId: string,
+  sdkSessionId?: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<Array<{ step: string; status: string }>> {
+  const res = await nodeRpc<WorkflowProgressRpcResponse>(
+    creds,
+    "workflow_progress_get",
+    {
+      session_id: sessionId,
+      task_id: taskId,
+      ...(sdkSessionId ? { sdk_session_id: sdkSessionId } : {}),
+    },
+    refreshToken,
+  );
+  if (!res.progress) return [];
+  if (Array.isArray(res.progress)) {
+    return res.progress.map((s) => ({
+      step: String(s.step ?? s.name ?? ""),
+      status: String(s.status ?? "pending"),
+    }));
+  }
+  if (Array.isArray(res.progress.agents) && res.progress.agents.length > 0) {
+    return res.progress.agents.map((a) => ({
+      step: [a.phaseTitle, a.label, a.lastToolName].filter(Boolean).join(" · ") || String(a.id ?? "agent"),
+      status: String(a.state ?? a.status ?? "running"),
+    }));
+  }
+  if (Array.isArray(res.progress.phases) && res.progress.phases.length > 0) {
+    return res.progress.phases.map((p) => ({
+      step: String(p.title ?? p.id ?? "phase"),
+      status: String(p.status ?? "pending"),
+    }));
+  }
+  if (Array.isArray(res.progress.steps)) {
+    return res.progress.steps.map((s) => ({
+      step: String(s.step ?? s.name ?? ""),
+      status: String(s.status ?? "pending"),
+    }));
+  }
+  return [];
+}
+
+export interface WorkspaceTreeItem {
+  type: "dir" | "file";
+  name: string;
+  relPath: string;
+}
+
+/** Walks workspace file tree via `fs_tree` (`awb://`) or `ssh_fs_tree` (`ssh://`). */
+export async function fetchWorkspaceTree(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  relPath = "",
+  cap = 400,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ items: WorkspaceTreeItem[]; truncated: boolean }> {
+  const ssh = parseSshProjectWorkingDir(workdir);
+  if (ssh) {
+    const cleanRel = relPath.replace(/^\/+|\/+$/g, "");
+    const targetPath = cleanRel ? `${ssh.dir.replace(/\/+$/, "")}/${cleanRel}` : ssh.dir;
+    const res = await nodeRpc<{
+      items?: Array<{ type?: string; name?: string; relPath?: string }>;
+      truncated?: boolean;
+    }>(
+      creds,
+      "ssh_fs_tree",
+      { host: ssh.host, path: targetPath, cap },
+      refreshToken,
+    );
+    return {
+      items: (res.items ?? []).map((it) => ({
+        type: it.type === "dir" || it.type === "directory" ? "dir" : "file",
+        name: String(it.name ?? ""),
+        relPath: String(it.relPath ?? it.name ?? ""),
+      })),
+      truncated: Boolean(res.truncated),
+    };
+  }
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const cleanRel = relPath.replace(/^\/+|\/+$/g, "");
+  const scopedPath = [rel, cleanRel].filter(Boolean).join("/");
+  const res = await nodeRpc<{
+    items?: Array<{ type?: string; name?: string; relPath?: string }>;
+    truncated?: boolean;
+  }>(
+    creds,
+    "fs_tree",
+    { workspace, path: scopedPath, cap, max_depth: 12, max_bytes: 16711680 },
+    refreshToken,
+  );
+  return {
+    items: (res.items ?? []).map((it) => ({
+      type: it.type === "dir" || it.type === "directory" ? "dir" : "file",
+      name: String(it.name ?? ""),
+      relPath: String(it.relPath ?? it.name ?? ""),
+    })),
+    truncated: Boolean(res.truncated),
+  };
+}
+
+/** Fetches remote entry stat (`ssh_fs_stat` for `ssh://`; `fs_list` parent lookup for `awb://`). */
+export async function fetchWorkspaceStat(
+  creds: AwbSessionCredentials,
+  workdir: string,
+  relPath: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ type: "dir" | "file"; size: number; mtime: number } | null> {
+  const ssh = parseSshProjectWorkingDir(workdir);
+  const cleanRel = relPath.replace(/^\/+|\/+$/g, "");
+  if (ssh) {
+    const absPath = cleanRel ? `${ssh.dir.replace(/\/+$/, "")}/${cleanRel}` : ssh.dir;
+    const res = await nodeRpc<{ type?: string; size?: number; mtime?: number }>(
+      creds,
+      "ssh_fs_stat",
+      { host: ssh.host, path: absPath },
+      refreshToken,
+    );
+    return {
+      type: res.type === "dir" || res.type === "directory" ? "dir" : "file",
+      size: typeof res.size === "number" ? res.size : 0,
+      mtime: typeof res.mtime === "number" ? res.mtime : 0,
+    };
+  }
+  const { workspace, rel } = parseAwbWorkdir(workdir);
+  const parts = cleanRel.split("/").filter(Boolean);
+  const targetName = parts.pop() ?? "";
+  const parentRel = [rel, parts.join("/")].filter(Boolean).join("/");
+  const res = await nodeRpc<{ entries?: Array<{ name?: string; type?: string; size?: number; mtime?: number }> }>(
+    creds,
+    "fs_list",
+    { workspace, path: parentRel },
+    refreshToken,
+  );
+  const hit = (res.entries ?? []).find((e) => e.name === targetName);
+  if (!hit) return null;
+  return {
+    type: hit.type === "dir" || hit.type === "directory" ? "dir" : "file",
+    size: typeof hit.size === "number" ? hit.size : 0,
+    mtime: typeof hit.mtime === "number" ? hit.mtime : 0,
+  };
+}
+

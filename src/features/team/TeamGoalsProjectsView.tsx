@@ -27,7 +27,9 @@ import {
   selectedGoalDetailId,
   selectedProjectDetailId,
 } from "../../state/teamWaveCStore";
+import { loadProjectResourcesAction } from "../../state/teamP1Store";
 import { activeTheme } from "../../theme/themeStore";
+import { ProjectCloudFilesPanel } from "./ProjectCloudFilesPanel";
 
 /** Team Goals & Projects views with inline creation & detail drawers (strictly no SVN per ADR-0039). */
 export function TeamGoalsProjectsView(props: {
@@ -304,6 +306,12 @@ export function TeamGoalsProjectsView(props: {
                         p().id,
                         refreshCurrentCredentials,
                       );
+                      void loadProjectResourcesAction(
+                        connectionMode(),
+                        credentials(),
+                        p().id,
+                        refreshCurrentCredentials,
+                      );
                     }}
                     style={{
                       paddingHorizontal: 8,
@@ -408,6 +416,8 @@ export function TeamGoalsProjectsView(props: {
                     </Each>
                   </View>
                 </View>
+
+                <ProjectCloudFilesPanel projectId={proj().id} />
 
                 <View style={{ gap: 4 }}>
                   <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>

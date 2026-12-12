@@ -7,6 +7,9 @@ import {
   type AgentApprovalResolution,
   type AgentEvent,
   type AgentRuntimeHandle,
+  type AskUserQuestionItem,
+  type RewindFilesResult,
+  type SoloTodoItem,
 } from "./types";
 
 const PROTOCOL_VERSION = 6;
@@ -31,11 +34,196 @@ function summarizeInput(input: unknown): string {
   return JSON.stringify(obj).slice(0, 120);
 }
 
+function normalizeTodoStatus(raw: unknown): SoloTodoItem["status"] {
+  const s = String(raw ?? "pending").toLowerCase();
+  if (s === "completed" || s === "done") return "completed";
+  if (s === "in_progress" || s === "inprogress" || s === "running") return "in_progress";
+  return "pending";
+}
+
+export function normalizeAskQuestions(raw: unknown): AskUserQuestionItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AskUserQuestionItem[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const question = String(obj.question ?? "").trim();
+    if (!question) continue;
+    const opts = Array.isArray(obj.options)
+      ? obj.options
+          .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === "object"))
+          .map((o) => ({
+            label: String(o.label ?? ""),
+            description: o.description ? String(o.description) : undefined,
+          }))
+          .filter((o) => o.label.length > 0)
+      : [];
+    out.push({
+      id: String(obj.id ?? question),
+      header: obj.header ? String(obj.header) : undefined,
+      question,
+      options: opts,
+      multiSelect: Boolean(obj.multiSelect),
+      isSecret: Boolean(obj.isSecret),
+    });
+  }
+  return out;
+}
+
+function extractTodosFromToolUse(name: string, input: unknown): AgentEvent | null {
+  if (!input || typeof input !== "object") return null;
+  const obj = input as Record<string, unknown>;
+  if (name === "TodoWrite" && Array.isArray(obj.todos)) {
+    const items: SoloTodoItem[] = obj.todos
+      .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === "object"))
+      .map((t, idx) => ({
+        id: String(t.id ?? `todo-${idx}`),
+        content: String(t.content ?? t.subject ?? "").trim(),
+        status: normalizeTodoStatus(t.status),
+        activeForm: t.activeForm ? String(t.activeForm) : undefined,
+      }))
+      .filter((t) => t.content.length > 0);
+    return { type: "todo_update", items, source: "todo_write", clear: obj.todos.length === 0 };
+  }
+  if (name === "TaskCreate" || name === "TaskUpdate") {
+    const id = String(obj.taskId ?? obj.task_id ?? obj.id ?? `task-${Date.now()}`);
+    const statusRaw = String(obj.status ?? "pending").toLowerCase();
+    const label = String(
+      obj.subject ?? obj.content ?? obj.description ?? obj.activeForm ?? obj.title ?? obj.text ?? "",
+    ).trim();
+    if (!label && statusRaw !== "deleted") return null;
+    return {
+      type: "todo_update",
+      source: "task_tools",
+      items:
+        statusRaw === "deleted"
+          ? []
+          : [
+              {
+                id,
+                content: label,
+                status: normalizeTodoStatus(statusRaw),
+                activeForm: obj.activeForm ? String(obj.activeForm) : undefined,
+              },
+            ],
+      clear: statusRaw === "deleted",
+    };
+  }
+  return null;
+}
+
 /** Pure translator for Claude Code `/cc-mgr` `query/event.message` wire frames. */
 export function translateClaudeEvent(rawMsg: unknown): AgentEvent[] {
   if (!rawMsg || typeof rawMsg !== "object") return [];
   const msg = rawMsg as Record<string, unknown>;
   const type = msg.type;
+
+  if (type === "x-beatrice-file-preimage" && typeof msg.path === "string") {
+    return [
+      {
+        type: "turn_diff_update",
+        diff: "",
+        files: [{ path: msg.path, insertions: 0, deletions: 0 }],
+      },
+    ];
+  }
+
+  if (type === "system" && typeof msg.subtype === "string") {
+    const sub = msg.subtype;
+    if (
+      sub === "task_started" ||
+      sub === "task_progress" ||
+      sub === "task_notification" ||
+      sub === "task_updated"
+    ) {
+      const taskId = String(msg.task_id ?? msg.taskId ?? "");
+      if (!taskId) return [];
+      const patch =
+        sub === "task_updated" && msg.patch && typeof msg.patch === "object"
+          ? (msg.patch as Record<string, unknown>)
+          : undefined;
+      if (sub === "task_updated" && patch && patch.status === undefined && patch.error === undefined) {
+        return [];
+      }
+      const rawStatus = String(
+        patch?.status ??
+          (patch?.error ? "failed" : undefined) ??
+          msg.status ??
+          (sub === "task_started" || sub === "task_progress" ? "running" : "completed"),
+      ).toLowerCase();
+      const status: "running" | "completed" | "failed" | "stopped" =
+        rawStatus === "failed" || rawStatus === "error"
+          ? "failed"
+          : rawStatus === "stopped" || rawStatus === "cancelled" || rawStatus === "aborted" || rawStatus === "killed"
+            ? "stopped"
+            : rawStatus === "completed" || rawStatus === "done" || rawStatus === "success"
+              ? "completed"
+              : "running";
+      const usageObj =
+        msg.usage && typeof msg.usage === "object"
+          ? (msg.usage as Record<string, unknown>)
+          : undefined;
+      const desc = patch?.description ?? patch?.error ?? msg.description;
+      return [
+        {
+          type: "agent_task_update",
+          update: {
+            provider: "claude-code",
+            taskId,
+            parentToolUseId:
+              msg.tool_use_id || msg.parent_tool_use_id
+                ? String(msg.tool_use_id ?? msg.parent_tool_use_id)
+                : undefined,
+            status,
+            // Only task_started.description establishes title; task_progress.description is live activity.
+            ...(sub === "task_started" && desc ? { title: String(desc) } : {}),
+            ...(desc ? { description: String(desc) } : {}),
+            ...(msg.summary ? { summary: String(msg.summary) } : {}),
+            ...(msg.output_file || msg.outputFile
+              ? { outputFile: String(msg.output_file ?? msg.outputFile) }
+              : {}),
+            ...(msg.last_tool_name || msg.lastToolName
+              ? { lastToolName: String(msg.last_tool_name ?? msg.lastToolName) }
+              : {}),
+            ...(msg.task_type || msg.taskType
+              ? {
+                  taskType: String(msg.task_type ?? msg.taskType) as
+                    | "local_agent"
+                    | "remote_agent"
+                    | "local_bash"
+                    | "local_workflow",
+                }
+              : {}),
+            ...(usageObj
+              ? {
+                  usage: {
+                    totalTokens:
+                      typeof usageObj.total_tokens === "number"
+                        ? usageObj.total_tokens
+                        : typeof usageObj.totalTokens === "number"
+                          ? usageObj.totalTokens
+                          : undefined,
+                    toolUses:
+                      typeof usageObj.tool_uses === "number"
+                        ? usageObj.tool_uses
+                        : typeof usageObj.toolUses === "number"
+                          ? usageObj.toolUses
+                          : undefined,
+                    durationMs:
+                      typeof usageObj.duration_ms === "number"
+                        ? usageObj.duration_ms
+                        : typeof usageObj.durationMs === "number"
+                          ? usageObj.durationMs
+                          : undefined,
+                  },
+                }
+              : {}),
+          },
+        },
+      ];
+    }
+  }
 
   if (type === "stream_event" && msg.event && typeof msg.event === "object") {
     const ev = msg.event as Record<string, unknown>;
@@ -51,14 +239,18 @@ export function translateClaudeEvent(rawMsg: unknown): AgentEvent[] {
     if (ev.type === "content_block_start" && ev.content_block && typeof ev.content_block === "object") {
       const block = ev.content_block as Record<string, unknown>;
       if (block.type === "tool_use") {
-        return [
+        const name = String(block.name ?? "Tool");
+        const out: AgentEvent[] = [
           {
             type: "tool_start",
             id: String(block.id ?? `tc-${Date.now()}`),
-            name: String(block.name ?? "Tool"),
+            name,
             summary: summarizeInput(block.input),
           },
         ];
+        const todoEv = extractTodosFromToolUse(name, block.input);
+        if (todoEv) out.push(todoEv);
+        return out;
       }
     }
     return [];
@@ -84,12 +276,15 @@ export function translateClaudeEvent(rawMsg: unknown): AgentEvent[] {
       if (!item || typeof item !== "object") continue;
       const b = item as Record<string, unknown>;
       if (b.type === "tool_use") {
+        const name = String(b.name ?? "Tool");
         out.push({
           type: "tool_start",
           id: String(b.id ?? `tc-${Date.now()}`),
-          name: String(b.name ?? "Tool"),
+          name,
           summary: summarizeInput(b.input),
         });
+        const todoEv = extractTodosFromToolUse(name, b.input);
+        if (todoEv) out.push(todoEv);
       }
     }
     return out;
@@ -99,6 +294,9 @@ export function translateClaudeEvent(rawMsg: unknown): AgentEvent[] {
     const inner = msg.message as Record<string, unknown>;
     const blocks = Array.isArray(inner.content) ? inner.content : [];
     const out: AgentEvent[] = [];
+    if (typeof msg.uuid === "string" && msg.uuid) {
+      out.push({ type: "user_uuid", uuid: msg.uuid });
+    }
     for (const item of blocks) {
       if (!item || typeof item !== "object") continue;
       const b = item as Record<string, unknown>;
@@ -171,35 +369,97 @@ export interface ClaudeQueryStartInput {
   model: string;
   permissionMode: PermissionMode;
   resumeId?: string | null;
+  forkSession?: boolean;
+  resumeSessionAt?: string | null;
   effort?: string;
   fastMode?: boolean;
   userSystemPrompt?: string;
+  mcpServers?: Record<string, Record<string, unknown>>;
 }
 
 /** Build verified `/cc-mgr` `query/start` payload matching maker-cc-manager QueryStartParams & flag-settings.ts. */
 export function buildClaudeQueryStartParams(input: ClaudeQueryStartInput): Record<string, unknown> {
   const promptAppend = input.userSystemPrompt?.trim();
-  const extraOptions: Record<string, unknown> = {};
+  const extraOptions: Record<string, unknown> = {
+    includePartialMessages: true,
+  };
   if (input.effort && input.effort.trim()) {
     extraOptions.effort = input.effort.trim();
   }
   if (input.fastMode === true) {
     extraOptions.settings = { fastMode: true };
   }
+  const hasMcp = Boolean(input.mcpServers && Object.keys(input.mcpServers).length > 0);
   return {
     sessionId: input.awbSessionId,
     awbSessionId: input.awbSessionId,
     ...(input.resumeId ? { resumeSdkSessionId: input.resumeId } : {}),
+    ...(input.forkSession ? { forkSession: true } : {}),
+    ...(input.resumeSessionAt ? { resumeSessionAt: input.resumeSessionAt } : {}),
     cwd: input.cwd,
+    env: {},
     model: input.model,
     permissionMode: mapSdkPermissionMode(input.permissionMode),
     hostPermissionMode: input.permissionMode,
     interactive: true,
+    enableFileCheckpointing: true,
+    captureFileChanges: true,
+    ...(hasMcp ? { mcpServers: input.mcpServers } : {}),
     ...(promptAppend
       ? { systemPrompt: { type: "preset", preset: "claude_code", append: promptAppend } }
       : {}),
-    ...(Object.keys(extraOptions).length > 0 ? { extraOptions } : {}),
+    extraOptions,
   };
+}
+
+/** Build verified `/cc-mgr` mid-turn steering `query/send` payload (no interrupt, parent_tool_use_id: null). */
+export function buildClaudeSteerParams(sessionId: string, text: string, uuid?: string): Record<string, unknown> {
+  return {
+    sessionId,
+    message: {
+      type: "user",
+      message: { role: "user", content: text },
+      parent_tool_use_id: null,
+      uuid: uuid ?? `u-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+    },
+  };
+}
+
+/** Build verified `/cc-mgr` `approval/request` response matching maker-cc-manager ApprovalRequestResult. */
+export function buildClaudeApprovalResponse(
+  kind: "permission" | "ask_user_question" | "plan_review",
+  resolution: AgentApprovalResolution,
+): Record<string, unknown> {
+  if (kind === "ask_user_question") {
+    return {
+      kind: "ask_user_question",
+      answers: resolution.answers ?? {},
+    };
+  }
+  const allow = resolution.behavior === "allow" || resolution.behavior === "allow_session";
+  if (kind === "plan_review") {
+    return {
+      kind: "plan_review",
+      behavior: allow ? "allow" : "deny",
+      ...(resolution.editedPlan !== undefined ? { editedPlan: resolution.editedPlan } : {}),
+      ...(resolution.reason ? { reason: resolution.reason } : {}),
+      ...(resolution.dismissed ? { dismissed: true } : {}),
+    };
+  }
+  return {
+    kind: "permission",
+    behavior: allow ? "allow" : "deny",
+    ...(resolution.reason ? { reason: resolution.reason } : {}),
+  };
+}
+
+/** Build verified `/cc-mgr` `query/rewindFiles` params. */
+export function buildClaudeRewindParams(
+  sessionId: string,
+  userUuid: string,
+  dryRun: boolean,
+): Record<string, unknown> {
+  return { sessionId, userUuid, dryRun };
 }
 
 export async function startClaudeRuntime(params: {
@@ -209,9 +469,12 @@ export async function startClaudeRuntime(params: {
   model: string;
   permissionMode: PermissionMode;
   resumeId?: string | null;
+  forkSession?: boolean;
+  resumeSessionAt?: string | null;
   effort?: string;
   fastMode?: boolean;
   userSystemPrompt?: string;
+  mcpServers?: Record<string, Record<string, unknown>>;
   refreshToken?: RefreshTokenFn;
   onConnectionState?: (state: "connected" | "reconnecting" | "offline") => void;
   onEvent: (event: AgentEvent) => void;
@@ -223,6 +486,7 @@ export async function startClaudeRuntime(params: {
   let socket: BeatriceSocketHandle | null = null;
   let closed = false;
   let latestResumeId: string | null = params.resumeId ?? null;
+  let pendingFork = Boolean(params.forkSession);
   let currentPermissionMode = params.permissionMode;
   let reconnecting = false;
 
@@ -298,6 +562,15 @@ export async function startClaudeRuntime(params: {
           toolName: String(rp.toolName ?? rp.title ?? "Tool"),
           commandOrPath: summarizeInput(rp.input) || String(rp.description ?? ""),
           reason: String(rp.description ?? rp.title ?? "Tool confirmation required"),
+          ...(kind === "ask_user_question"
+            ? { questions: normalizeAskQuestions(rp.questions ?? (rp.input as Record<string, unknown> | undefined)?.questions) }
+            : {}),
+          ...(kind === "plan_review"
+            ? {
+                plan: String(rp.plan ?? (rp.input as Record<string, unknown> | undefined)?.plan ?? ""),
+                planFilePath: rp.planFilePath ? String(rp.planFilePath) : undefined,
+              }
+            : {}),
         });
       }
     }
@@ -360,12 +633,16 @@ export async function startClaudeRuntime(params: {
         model: params.model,
         permissionMode: currentPermissionMode,
         resumeId: latestResumeId,
+        forkSession: pendingFork,
+        resumeSessionAt: pendingFork ? params.resumeSessionAt : null,
         effort: params.effort,
         fastMode: params.fastMode,
         userSystemPrompt: params.userSystemPrompt,
+        mcpServers: params.mcpServers,
       }),
     );
 
+    pendingFork = false;
     latestResumeId = started.sdkSessionId ?? latestResumeId;
     params.onConnectionState?.("connected");
     params.onEvent({
@@ -381,14 +658,15 @@ export async function startClaudeRuntime(params: {
     engine: "claude-code",
     appliedModel: params.model,
     async send(text: string): Promise<void> {
-      await rpcCall("query/send", {
-        sessionId: params.awbSessionId,
-        message: {
-          type: "user",
-          uuid: `u-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
-          message: { role: "user", content: text },
-        },
-      });
+      const uuid = `u-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+      params.onEvent({ type: "user_uuid", uuid });
+      await rpcCall("query/send", buildClaudeSteerParams(params.awbSessionId, text, uuid));
+    },
+    async steer(text: string): Promise<void> {
+      if (closed || !socket) throw new Error("No active Claude turn to steer");
+      const uuid = `u-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+      params.onEvent({ type: "user_uuid", uuid });
+      await rpcCall("query/send", buildClaudeSteerParams(params.awbSessionId, text, uuid));
     },
     async interrupt(): Promise<void> {
       await rpcCall("query/interrupt", { sessionId: params.awbSessionId });
@@ -405,16 +683,48 @@ export async function startClaudeRuntime(params: {
       const meta = pendingApprovals.get(requestId);
       if (!meta) return;
       pendingApprovals.delete(requestId);
-      const allow = resolution.behavior === "allow" || resolution.behavior === "allow_session";
+      let effectiveResolution = resolution;
+      // Critical safety ordering from Beatrice reference: restore permission mode BEFORE allowing ExitPlanMode.
+      if (
+        meta.kind === "plan_review" &&
+        (resolution.behavior === "allow" || resolution.behavior === "allow_session") &&
+        resolution.restorePermissionMode
+      ) {
+        try {
+          currentPermissionMode = resolution.restorePermissionMode;
+          await rpcCall("query/setPermissionMode", {
+            sessionId: params.awbSessionId,
+            mode: mapSdkPermissionMode(resolution.restorePermissionMode),
+            hostPermissionMode: resolution.restorePermissionMode,
+          });
+        } catch (err) {
+          effectiveResolution = {
+            behavior: "deny",
+            reason: `Failed to restore permission mode before approving plan: ${err instanceof Error ? err.message : String(err)}`,
+          };
+        }
+      }
       await sendLine({
         type: "response",
         id: meta.rpcId,
-        result: {
-          kind: meta.kind,
-          behavior: allow ? "allow" : "deny",
-          ...(resolution.reason ? { reason: resolution.reason } : {}),
-        },
+        result: buildClaudeApprovalResponse(meta.kind, effectiveResolution),
       });
+    },
+    async rewindFiles(userUuid: string, dryRun: boolean): Promise<RewindFilesResult> {
+      const res = await rpcCall<Record<string, unknown>>(
+        "query/rewindFiles",
+        buildClaudeRewindParams(params.awbSessionId, userUuid, dryRun),
+      );
+      return {
+        canRewind: Boolean(res?.canRewind),
+        error: res?.error ? String(res.error) : undefined,
+        filesChanged: Array.isArray(res?.filesChanged) ? res.filesChanged.map(String) : undefined,
+        insertions: typeof res?.insertions === "number" ? res.insertions : undefined,
+        deletions: typeof res?.deletions === "number" ? res.deletions : undefined,
+      };
+    },
+    async stopTask(taskId: string): Promise<void> {
+      await rpcCall("query/stopTask", { sessionId: params.awbSessionId, taskId });
     },
     async close(): Promise<void> {
       if (closed) return;

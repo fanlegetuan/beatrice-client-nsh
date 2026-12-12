@@ -1,7 +1,13 @@
 import { signal } from "nsh";
+import { stopLiveAgentTask } from "../agent/agentManager";
+import type { AgentTaskUpdatePayload } from "../agent/types";
 import { tr } from "../i18n";
 import type { RefreshTokenFn } from "../transport/nodeClient";
-import { runModelOneshot } from "../transport/nodeM3Client";
+import {
+  fetchTaskOutput,
+  fetchWorkflowProgress,
+  runModelOneshot,
+} from "../transport/nodeM3Client";
 import type { AgentEngine, AwbSessionCredentials, ConnectionMode } from "../transport/types";
 
 export interface SubagentRunItem {
@@ -23,6 +29,8 @@ export interface BackgroundTaskItem {
   status: "running" | "completed" | "stopped";
   command?: string;
   output?: string;
+  outputFile?: string;
+  workflowSteps?: Array<{ step: string; status: string }>;
   startedAt: string;
 }
 
@@ -68,6 +76,7 @@ const DEFAULT_BACKGROUND_TASKS: BackgroundTaskItem[] = [
     status: "running",
     command: "nsh check",
     output: "Checking TSX bindings and native module exports…",
+    outputFile: "/tmp/bg-cmd-check.output",
     startedAt: "1 分钟前",
   },
   {
@@ -77,6 +86,10 @@ const DEFAULT_BACKGROUND_TASKS: BackgroundTaskItem[] = [
     status: "completed",
     command: "workflow:protocol-parity",
     output: "All protocol gate checks passed (0 warnings).",
+    workflowSteps: [
+      { step: "Validate wire contracts", status: "completed" },
+      { step: "Run cargo & nsh test", status: "completed" },
+    ],
     startedAt: "8 分钟前",
   },
   {
@@ -107,17 +120,197 @@ export function visibleBackgroundTasks(
   return items.filter((item) => item.kind !== "agent");
 }
 
+/** Routes live Claude/Codex `agent_task_update` events into Subagents or Background Tasks cleanly. */
+export function applyLiveAgentTaskUpdate(update: AgentTaskUpdatePayload): void {
+  const existingSubagent = subagentRuns().some((r) => r.id === update.taskId);
+  const isSubagent =
+    existingSubagent ||
+    update.taskType === "local_agent" ||
+    update.taskType === "remote_agent";
+  if (isSubagent) {
+    const mappedStatus: SubagentRunItem["status"] =
+      update.status === "failed"
+        ? "failed"
+        : update.status === "completed" || update.status === "stopped"
+          ? "completed"
+          : "running";
+    subagentRuns.update((list) => {
+      const idx = list.findIndex((r) => r.id === update.taskId);
+      const nextSummary = update.summary ?? update.description ?? update.lastToolName ?? "Running…";
+      if (idx >= 0) {
+        const cur = list[idx];
+        const updated: SubagentRunItem = {
+          ...cur,
+          name: update.title || cur.name,
+          status: mappedStatus,
+          summary: nextSummary,
+          output: update.description
+            ? `${cur.output}\n${update.description}`.trim()
+            : cur.output,
+        };
+        return list.map((r, i) => (i === idx ? updated : r));
+      }
+      return [
+        {
+          id: update.taskId,
+          name: update.title || `Subagent ${update.taskId.slice(0, 6)}`,
+          engine: update.provider,
+          model: update.provider === "codex" ? "codex" : "claude-code",
+          status: mappedStatus,
+          summary: nextSummary,
+          output: update.description ?? "",
+          startedAt: "刚刚",
+          expanded: false,
+        },
+        ...list,
+      ];
+    });
+    return;
+  }
+
+  const kind: BackgroundTaskItem["kind"] =
+    update.taskType === "local_workflow" ? "workflow" : "command";
+  const mappedStatus: BackgroundTaskItem["status"] =
+    update.status === "stopped" || update.status === "failed"
+      ? "stopped"
+      : update.status === "completed"
+        ? "completed"
+        : "running";
+  backgroundTasks.update((list) => {
+    const idx = list.findIndex((t) => t.id === update.taskId);
+    if (idx >= 0) {
+      const cur = list[idx];
+      const updated: BackgroundTaskItem = {
+        ...cur,
+        title: update.title || cur.title,
+        status: mappedStatus,
+        outputFile: update.outputFile || cur.outputFile,
+        output: update.summary ?? update.description ?? cur.output,
+      };
+      return list.map((t, i) => (i === idx ? updated : t));
+    }
+    return [
+      {
+        id: update.taskId,
+        title: update.title || `Task ${update.taskId.slice(0, 6)}`,
+        kind,
+        status: mappedStatus,
+        command: update.lastToolName ?? update.taskType,
+        outputFile: update.outputFile,
+        output: update.description ?? update.summary ?? "",
+        startedAt: "刚刚",
+      },
+      ...list,
+    ];
+  });
+}
+
 export function toggleSubagentRunExpanded(id: string): void {
   subagentRuns.update((list) =>
     list.map((item) => (item.id === id ? { ...item, expanded: !item.expanded } : item)),
   );
 }
 
-export function stopBackgroundTask(id: string): void {
+export async function stopSubagentRunAction(sessionId: string | undefined, taskId: string): Promise<void> {
+  if (sessionId) {
+    await stopLiveAgentTask(sessionId, taskId);
+  }
+  subagentRuns.update((list) =>
+    list.map((item) =>
+      item.id === taskId && item.status === "running"
+        ? { ...item, status: "completed", output: `${item.output}\n[Stopped by operator]`.trim() }
+        : item,
+    ),
+  );
+}
+
+export function stopBackgroundTask(id: string, sessionId?: string): void {
+  if (sessionId) {
+    void stopLiveAgentTask(sessionId, id);
+  }
   backgroundTasks.update((list) =>
     list.map((item) =>
       item.id === id && item.status === "running"
         ? { ...item, status: "stopped", output: `${item.output ?? ""}\n[Stopped by operator]`.trim() }
+        : item,
+    ),
+  );
+}
+
+export async function refreshBackgroundTaskOutputAction(
+  task: BackgroundTaskItem,
+  opts: { mode: ConnectionMode; creds: AwbSessionCredentials | null; refreshToken?: RefreshTokenFn },
+): Promise<void> {
+  if (opts.mode === "real") {
+    if (!opts.creds || !task.outputFile) return;
+    try {
+      const res = await fetchTaskOutput(opts.creds, task.id, task.outputFile, 65536, opts.refreshToken);
+      if (res) {
+        backgroundTasks.update((list) =>
+          list.map((item) =>
+            item.id === task.id
+              ? {
+                  ...item,
+                  output: `${res.content}${res.truncated ? "\n…(truncated to 64 KiB tail)" : ""}`,
+                }
+              : item,
+          ),
+        );
+      }
+    } catch {
+      // keep existing output on transient error
+    }
+    return;
+  }
+  backgroundTasks.update((list) =>
+    list.map((item) =>
+      item.id === task.id
+        ? {
+            ...item,
+            output: `${item.output ?? ""}\n[Tail refreshed @ ${new Date().toLocaleTimeString()}]`.trim(),
+          }
+        : item,
+    ),
+  );
+}
+
+export async function refreshWorkflowProgressAction(
+  task: BackgroundTaskItem,
+  opts: {
+    mode: ConnectionMode;
+    creds: AwbSessionCredentials | null;
+    serverSessionId?: string | null;
+    refreshToken?: RefreshTokenFn;
+  },
+): Promise<void> {
+  if (opts.mode === "real") {
+    if (!opts.creds || !opts.serverSessionId) return;
+    try {
+      const steps = await fetchWorkflowProgress(
+        opts.creds,
+        opts.serverSessionId,
+        task.id,
+        undefined,
+        opts.refreshToken,
+      );
+      backgroundTasks.update((list) =>
+        list.map((item) => (item.id === task.id ? { ...item, workflowSteps: steps } : item)),
+      );
+    } catch {
+      // keep existing steps on transient error
+    }
+    return;
+  }
+  backgroundTasks.update((list) =>
+    list.map((item) =>
+      item.id === task.id
+        ? {
+            ...item,
+            workflowSteps: item.workflowSteps ?? [
+              { step: "Setup workspace context", status: "completed" },
+              { step: "Execute workflow checks", status: item.status === "running" ? "in_progress" : "completed" },
+            ],
+          }
         : item,
     ),
   );
@@ -132,6 +325,7 @@ export function spawnDemoBackgroundTask(title?: string): BackgroundTaskItem {
     status: "running",
     command: "cargo test --manifest-path ext/beatrice-native/Cargo.toml",
     output: "Queued background verification command…",
+    outputFile: "/tmp/demo-bg-task.output",
     startedAt: "刚刚",
   };
   backgroundTasks.update((list) => [item, ...list]);

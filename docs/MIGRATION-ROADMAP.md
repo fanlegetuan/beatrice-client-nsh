@@ -93,4 +93,25 @@ The Beatrice backend (`control-plane`, `execution-node`, `awb_common`) remains u
   - 补齐 Solo 双引擎线缆参数与健壮性：`claudeRuntime.ts` 与 `codexRuntime.ts` 透传 `effort`、`fastMode`（`settings.fastMode` / `serviceTier: "fast"`）与 `userSystemPrompt` / `developerInstructions`，支持非预期断线指数退避重连及 `AppShell` 离线横幅重试；`BeatriceComposer` 支持 `composerSendKey === "enter"` 与 `/clear`、`/plan`、`/savepoint`、`/goal`、`/compact` 斜杠命令；`SettingsAdvancedPanels` 补齐 SSH Host 端口/认证方式/密钥与目录表单。
   - 补齐 3 组线缆契约与 SQLite 冷重启隔离单测（`src/protocol/protocol.test.ts`）及 `App.test.tsx` 端到端断言，全套 7 项门禁（含 `parity-audit.mjs --strict-guards`、`nsh test` 31/31 与 `package-web.sh`）全部通过。
 
+---
 
+## P1 Depth Parity Backlog（全部 14 项深度功能 + Maker-Checker 审计闭环 — *Completed*）
+
+对照只读参考仓 `/home/antigravity/beatrice/client`（`Beatrice` 分支 `c836554b`）逐波次完成 `docs/parity-manifest.json` 全部 14 项 P1 深度功能移植，并通过独立只读 Maker-Checker 审计子代理核查与 10 项高危线缆修复：
+
+- **P1 Wave 1（Solo 深度交互与双引擎运行时对齐）**:
+  - `claudeRuntime.ts` / `codexRuntime.ts` / `agentManager.ts`：`env: {}` + `extraOptions.includePartialMessages: true`、一次性 `pendingFork`、`task_started`/`task_updated`（`msg.patch`）、`query/send` & `turn/steer` 中途引导、`query/rewindFiles`、`approval/request`（`ask_user_question` & `plan_review`）、Codex `item/tool/requestUserInput` 遇 `isSecret` 立即拒绝与 `collaborationMode.settings`（`developer_instructions: null`, `model`, `reasoning_effort`）。
+  - `SoloInteractiveCards.tsx` / `PendingQueueBar.tsx` / `SessionBranchTreeModal.tsx` / `SoloMessageStream.tsx` / `BeatriceComposer.tsx`：AskUserQuestion 多步向导、4 态 Plan Viewer（批准先 `await resolveLiveApproval` 再恢复权限模式）、Sticky Todo 条、Rewind 干跑预览、运行中 Queue/Steer、MessageActionBar（Copy/Fork/Retry/Rewind）、TurnChangesCard 与会话分支树。
+- **P1 Wave 2（Solo 编排、工作区浏览、媒体灯箱与实时流）**:
+  - `orcaStore.ts` / `OrcaCollabPanel.tsx`（右侧栏第 9 页签，Real 模式接入 `worktreeCreate` / `dispatchRealAgentTurn` / `steerLiveAgent` / `interruptLiveAgent`，`ssh://` 强制门禁 Worktree）。
+  - `WorkdirBrowseView.tsx` / `MediaLightboxModal.tsx` / `lightboxStore.ts` / `schedulerHostStore.ts` / `AutomationsView.tsx`（冷重启恢复 `running -> interrupted`、5 字段 Cron 轮询、`pre-run hook`）及 `rightSidebarExtrasStore.ts`（`subagentRuns` 与 `backgroundTasks` 隔离、`workflow_progress_get` agents/phases 映射）。
+- **P1 Wave 3（右侧栏 4 大核心页签深度化）**:
+  - `DiffTab.tsx` + `gitReviewActions.ts`（Split/Unified `<DiffView>`、`-w` 忽略空白、Stage/Unstage/Discard/Commit/Commit&Push/Push、`untracked` 识别、UTF-8 `TextDecoder` 解码）；`FilesTab.tsx`（`<Editor>` 脏保存与 Markdown/SVG/Image/PDF/Drawio 预览）；`TerminalTab.tsx` + `terminalDockStore.ts`（多标签终端坞）；`WebViewTab.tsx` + `browserCommentStore.ts`（元素批注与发送至对话）。
+- **P1 Wave 4（Team 深度协同与全局设置补齐）**:
+  - `teamP1Client.ts` / `teamP1Store.ts` / `IssueP1Sections.tsx`（Issue 混合时间线、评论 Resolve/Reactions、Deliverables、Blocked-On、Duplicates、5 视图 Gantt 时间轴、`TeamSavedViewsBar`）。
+  - `ProjectCloudFilesPanel.tsx`（Shared/Git/SSH 云资源含 `source_host_id` 与手动 SSH 凭证表单、共享文件目录/历史/删除恢复、SSE `project_files:changed`，严格零 SVN）。
+  - `TeamSpaceSettingsP1Tabs.tsx`（12 个 AWB 安全子页签全覆盖：`templates`/`wakeups`（数字 `customized` 计数）/`properties`（`archived_at` 归一化与 `options[].name`）/`preferences`/`notifications`/`code` + `ShareLinkOnboardingCard`/访客项目授权）。
+  - `EmployeeP1AndUsageErrorsPanels.tsx`（数字员工工作区只读 ticket 重签浏览、云端/本地技能绑定、Team Usage `[Usage | Errors]` 子页签）；`SettingsP1Panels.tsx` + `settingsP1Store.ts`（个人 Custom MCP CRUD 并透传 Claude/Codex、Computer Use 状态、快捷键录制器与冲突检测、帮助/排查卡）。
+- **最终验收数据**:
+  - `parity-audit.mjs --strict-guards`：**124** Team REST 路由（83/192 精确匹配）、**71** Node RPC 方法（63/86 精确匹配）、**7** SSE 令牌、**0** AWB 红线违规、**0** 死代码 transport 导出。
+  - 测试与构建：`cargo test` **8/8**、`cargo check --target wasm32-unknown-unknown` 通过、`tools/dev-proxy/proxy.test.mjs` **2/2**、`nsh check` 通过、`nsh test` **35/35**、`./scripts/package-web.sh` 通过（`.nsh/out/Beatrice`）、浏览器 1440×900 实机走查确认 **0 `pageerror`**、Solo/9 页签右侧栏/Team/11 页签设置零重叠零溢出。

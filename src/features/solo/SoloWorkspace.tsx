@@ -30,14 +30,25 @@ import {
 import { soloView } from "../../state/m3Store";
 import { closeFindBar, findBarOpen, openFindBar } from "../../state/findInPageStore";
 import { openLearnSkillModal } from "../../state/rightSidebarExtrasStore";
+import { branchTreeModalOpen } from "../../state/soloInteractionStore";
 import { activeTheme } from "../../theme/themeStore";
 import { AutomationsView } from "./AutomationsView";
 import { BeatriceComposer } from "./BeatriceComposer";
 import { FindInPageBar } from "./FindInPageBar";
+import { MediaLightboxModal } from "./MediaLightboxModal";
 import { NewChatHomeView } from "./NewChatHomeView";
+import { PendingQueueBar } from "./PendingQueueBar";
 import { PluginsSkillsView } from "./PluginsSkillsView";
+import { SessionBranchTreeModal } from "./SessionBranchTreeModal";
+import {
+  AskUserQuestionWizardCard,
+  PlanViewerAndActionCard,
+  RewindPreviewModal,
+  StickyTodoProgressBar,
+} from "./SoloInteractiveCards";
 import { SoloMessageStream } from "./SoloMessageStream";
 import { TaskTagAssignPopover } from "./TaskTagComponents";
+import { WorkdirBrowseView } from "./WorkdirBrowseView";
 
 /** Solo workspace main area routing Chat, Automations, and Plugins/Skills with Session Goal & Rename header controls. */
 export function SoloWorkspace() {
@@ -288,6 +299,50 @@ export function SoloWorkspace() {
                 name="search"
                 size={14}
                 color={findBarOpen() ? tokens().accentBg : tokens().textSecondary}
+              />
+            </Button>
+
+            <Button
+              testID="solo-branch-tree-btn"
+              tooltip={beatriceTooltip(tr("solo.branchTree.title"))}
+              onPress={() => branchTreeModalOpen.set(true)}
+              hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 7,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="git-branch" size={14} color={tokens().textSecondary} />
+            </Button>
+
+            <Button
+              testID="solo-workdir-browse-btn"
+              tooltip={beatriceTooltip(tr("browse.title"))}
+              onPress={() =>
+                soloView.set(soloView() === "workdir-browse" ? "chat" : "workdir-browse")
+              }
+              hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 7,
+                borderWidth: 1,
+                borderColor: soloView() === "workdir-browse" ? tokens().accentBg : "transparent",
+                backgroundColor:
+                  soloView() === "workdir-browse" ? tokens().sidebarItemActive : "transparent",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon
+                name="folder-open"
+                size={14}
+                color={
+                  soloView() === "workdir-browse" ? tokens().accentBg : tokens().textSecondary
+                }
               />
             </Button>
 
@@ -619,17 +674,29 @@ export function SoloWorkspace() {
         <PluginsSkillsView />
       </If>
 
+      <If when={soloView() === "workdir-browse"}>
+        <WorkdirBrowseView />
+      </If>
+
       <If when={soloView() === "chat"}>
         <If when={hasMessages()} else={<NewChatHomeView />}>
           <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
             <FindInPageBar />
             <SoloMessageStream />
-            <View style={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: 18 }}>
+            <View style={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: 18, gap: 8 }}>
+              <AskUserQuestionWizardCard />
+              <PlanViewerAndActionCard />
+              <StickyTodoProgressBar />
+              <PendingQueueBar />
               <BeatriceComposer variant="chat" />
             </View>
           </View>
         </If>
       </If>
+
+      <SessionBranchTreeModal />
+      <RewindPreviewModal />
+      <MediaLightboxModal />
     </View>
   );
 }

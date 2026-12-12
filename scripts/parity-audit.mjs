@@ -78,7 +78,7 @@ function normalizeTeamPath(raw) {
 
 function extractTeamPaths(files) {
   const found = new Set();
-  const re = /\/team\/v1\/[A-Za-z0-9_${}.:/-]+/g;
+  const re = /\/team\/v1\/(?:\$\{[^}]+\}|[A-Za-z0-9_.:/-])+/g;
   for (const f of files) {
     if (f.includes('.test.') || f.includes('__tests__')) continue;
     const text = fs.readFileSync(f, 'utf8');
@@ -93,7 +93,7 @@ function extractTeamPaths(files) {
 function extractNodeRpcMethods(files, mode) {
   const found = new Set();
   const reTarget = /nodeRpc(?:<[\s\S]{0,400}?>)?\(\s*[A-Za-z0-9_.]+\s*,\s*['"]([a-z][a-z0-9_]+)['"]/g;
-  const reTargetInline = /['"](ssh_fs_list|ssh_fs_read|ssh_fs_write|ssh_fs_mkdir|ssh_fs_rename|ssh_fs_delete|fs_list|fs_read|fs_write|fs_mkdir|fs_rename|fs_delete)['"]/g;
+  const reTargetInline = /['"](ssh_fs_list|ssh_fs_read|ssh_fs_write|ssh_fs_mkdir|ssh_fs_rename|ssh_fs_delete|fs_list|fs_read|fs_write|fs_mkdir|fs_rename|fs_delete|fs_tree|ssh_fs_tree|ssh_fs_stat)['"]/g;
   const reRefRpc = /\.rpc(?:<[\s\S]{0,300}?>)?\(\s*['"]([a-z0-9_]+)['"]/g;
   const reRefAllowlist = /^\s*'([a-z0-9_]+)',\s*$/gm;
   for (const f of files) {
@@ -151,6 +151,7 @@ function loadManifest() {
 function checkUnusedTransportExports(srcFiles, allowedSet) {
   const transportFiles = [
     path.join(ROOT, 'src', 'transport', 'teamClient.ts'),
+    path.join(ROOT, 'src', 'transport', 'teamP1Client.ts'),
     path.join(ROOT, 'src', 'transport', 'nodeClient.ts'),
     path.join(ROOT, 'src', 'transport', 'nodeM3Client.ts'),
   ].filter((f) => fs.existsSync(f));
@@ -203,12 +204,14 @@ function checkAwbRedLines() {
     }
   }
 
-  const projectsFile = path.join(ROOT, 'src', 'features', 'team', 'TeamGoalsProjectsView.tsx');
-  if (fs.existsSync(projectsFile)) {
-    const text = fs.readFileSync(projectsFile, 'utf8');
-    const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    if (/\bsvn\b/i.test(stripped)) {
-      violations.push('TeamGoalsProjectsView.tsx references SVN outside comments (violates ADR-0039)');
+  for (const rel of ['src/features/team/TeamGoalsProjectsView.tsx', 'src/features/team/ProjectCloudFilesPanel.tsx']) {
+    const full = path.join(ROOT, rel);
+    if (fs.existsSync(full)) {
+      const text = fs.readFileSync(full, 'utf8');
+      const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      if (/\bsvn\b/i.test(stripped)) {
+        violations.push(`${rel} references SVN outside comments (violates ADR-0039)`);
+      }
     }
   }
 

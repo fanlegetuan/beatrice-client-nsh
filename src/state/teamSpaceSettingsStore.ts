@@ -48,9 +48,15 @@ import type {
 export type TeamSpaceSettingsTab =
   | "general"
   | "members"
-  | "labels"
+  | "templates"
   | "workflows"
+  | "wakeups"
+  | "labels"
+  | "properties"
   | "quick-actions"
+  | "preferences"
+  | "notifications"
+  | "code"
   | "mcp";
 
 export const SPACE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

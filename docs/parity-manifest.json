@@ -1,7 +1,20 @@
 {
   "schemaVersion": 1,
   "updatedAt": "2026-12-12",
+  "verifiedAt": "2026-12-12T04:04:00Z",
   "upstreamCommit": "c836554b8602db6b13b506c0b188a4639be040cc",
+  "targetCounts": {
+    "teamRestRoutes": 124,
+    "teamRestExactMatch": 83,
+    "nodeRpcMethods": 71,
+    "nodeRpcExactMatch": 63,
+    "sseEventTokens": 7,
+    "awbViolations": 0,
+    "unusedTransportExports": 0,
+    "nshTestsPassed": 35,
+    "cargoTestsPassed": 8,
+    "devProxyTestsPassed": 2
+  },
   "allowedUnusedTransportExports": [
     "parseSseChunk",
     "toTeamEmployeeWireEngine",
@@ -65,8 +78,9 @@
         "savepoints-auto-load-on-awb-workspace"
       ]
     },
-    "p1UnmigratedDepthBacklog": {
-      "status": "partial",
+    "p1DepthParity": {
+      "status": "implemented",
+      "makerCheckerAudit": "passed-after-10-critical-fixes",
       "items": [
         "solo:ask-user-question-wizard-and-plan-viewer-todo-card",
         "solo:message-action-bar-fork-branch-tree-turn-changes-rewind",
@@ -83,6 +97,10 @@
         "team:employee-workspace-tab-skills-binding-and-usage-errors-tab",
         "settings:personal-custom-mcp-computer-use-help-and-keybinding-recorder"
       ]
+    },
+    "p1UnmigratedDepthBacklog": {
+      "status": "completed",
+      "items": []
     }
   }
 }

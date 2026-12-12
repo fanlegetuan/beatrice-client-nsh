@@ -1,14 +1,21 @@
-import { Image, Scroll, Text, View } from "nsh";
-import { Button, TextView } from "nsh/base";
+import { Clipboard, Image, Scroll, Text, View } from "nsh";
+import { Button, Input, TextView } from "nsh/base";
 import { Mermaid } from "beatrice-native";
 import { BRAND_ASSETS } from "../../components/BrandLockup";
 import { Icon } from "../../components/Icon";
+import { showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeMessages,
+  activeSession,
+  editLastUserMessageAndResend,
+  forkSessionAtMessage,
+  openRewindPreview,
   resolveApproval,
+  retryLastFailedTurn,
   toggleThinking,
   toggleToolCall,
+  undoOrReapplyTurnChanges,
 } from "../../state/appStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import {
@@ -19,12 +26,27 @@ import {
   findSessionMatches,
 } from "../../state/findInPageStore";
 import { chatDensity } from "../../state/settingsWaveDStore";
+import {
+  editingMessageDraft,
+  editingMessageId,
+  errorRetryTextBySession,
+  turnChangesByMessageId,
+} from "../../state/soloInteractionStore";
+import { openMermaidLightbox } from "../../state/lightboxStore";
 
-/** Renders the centered Solo conversation stream with right-aligned user bubbles and clean assistant prose. */
+/** Renders the centered Solo conversation stream with MessageActionBar, Edit & Resend, Fork, Rewind, and TurnChangesCard. */
 export function SoloMessageStream() {
   const tokens = () => activeTheme().tokens;
   const dark = () => activeTheme().type === "dark";
   const compact = () => chatDensity() === "compact";
+  const sessionId = () => activeSession()?.id ?? "";
+  const lastUserMsgId = () => {
+    const msgs = activeMessages();
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      if (msgs[i].role === "user") return msgs[i].id;
+    }
+    return null;
+  };
   const activeMatches = () =>
     findBarOpen()
       ? findSessionMatches(
@@ -52,9 +74,19 @@ export function SoloMessageStream() {
             gap: 8,
           }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
-            {tr("solo.mermaidTitle")}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+              {tr("solo.mermaidTitle")}
+            </Text>
+            <Button
+              testID="mermaid-open-lightbox-btn"
+              onPress={() => openMermaidLightbox(uri, code, tr("solo.mermaidTitle"))}
+              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceElevated, flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
+              <Icon name="maximize-2" size={11} color={tokens().textSecondary} />
+              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("lightbox.expand")}</Text>
+            </Button>
+          </View>
           <Image src={uri} style={{ width: "100%", height: 200, objectFit: "contain" }} />
         </View>
       );
@@ -64,6 +96,20 @@ export function SoloMessageStream() {
           <Text style={{ fontSize: 12, color: tokens().textTertiary }}>Mermaid diagram…</Text>
         </View>
       );
+    }
+  }
+
+  function handleCopyMessage(content: string): void {
+    void Clipboard.writeText(content).catch(() => undefined);
+    showToast({ title: tr("solo.msg.copied"), tone: "success" });
+  }
+
+  function handleFork(msgId: string): void {
+    const sid = sessionId();
+    if (!sid) return;
+    const created = forkSessionAtMessage(sid, msgId);
+    if (created) {
+      showToast({ title: `${tr("solo.msg.forked")}: ${created.title}`, tone: "success" });
     }
   }
 
@@ -90,50 +136,398 @@ export function SoloMessageStream() {
           {(msg) => {
             const msgMatches = () => matchCountFor(msg().id);
             const isCurrentTarget = () => currentMatchMsgId() === msg().id && msgMatches() > 0;
+            const turnChanges = () => turnChangesByMessageId()[msg().id];
+            const isLastUser = () => msg().role === "user" && msg().id === lastUserMsgId();
+            const isEditing = () => editingMessageId() === msg().id;
+
             return (
-            <If
-              when={msg().role === "user"}
-              else={
-                <View
-                  testID="solo-msg-assistant"
-                  style={{
-                    width: "100%",
-                    minWidth: 0,
-                    gap: 10,
-                    ...(msgMatches() > 0
-                      ? {
-                          padding: 10,
-                          borderRadius: 12,
+              <If
+                when={msg().role === "user"}
+                else={
+                  <View
+                    testID="solo-msg-assistant"
+                    style={{
+                      width: "100%",
+                      minWidth: 0,
+                      gap: 10,
+                      ...(msgMatches() > 0
+                        ? {
+                            padding: 10,
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: isCurrentTarget() ? tokens().accentBg : tokens().borderDefault,
+                            backgroundColor: tokens().surfaceCard,
+                          }
+                        : {}),
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <View
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 10,
+                          overflow: "hidden",
                           borderWidth: 1,
-                          borderColor: isCurrentTarget() ? tokens().accentBg : tokens().borderDefault,
-                          backgroundColor: tokens().surfaceCard,
-                        }
-                      : {}),
-                  }}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <View
-                      style={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: 10,
-                        overflow: "hidden",
-                        borderWidth: 1,
-                        borderColor: tokens().borderSubtle,
-                      }}
-                    >
-                      <Image
-                        src={dark() ? BRAND_ASSETS.headDark : BRAND_ASSETS.headLight}
-                        style={{ width: 20, height: 20, objectFit: "cover" }}
-                      />
+                          borderColor: tokens().borderSubtle,
+                        }}
+                      >
+                        <Image
+                          src={dark() ? BRAND_ASSETS.headDark : BRAND_ASSETS.headLight}
+                          style={{ width: 20, height: 20, objectFit: "cover" }}
+                        />
+                      </View>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
+                        {tr("app.title")}
+                      </Text>
+                      <If when={msgMatches() > 0}>
+                        <View
+                          testID={`find-match-badge-${msg().id}`}
+                          style={{
+                            paddingHorizontal: 6,
+                            paddingVertical: 1,
+                            borderRadius: 6,
+                            backgroundColor: isCurrentTarget() ? tokens().accentBg : tokens().accentSoft,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              fontWeight: "600",
+                              color: isCurrentTarget() ? tokens().accentFg : tokens().textPrimary,
+                            }}
+                          >
+                            {`${msgMatches()} ${tr("find.matchBadge")}`}
+                          </Text>
+                        </View>
+                      </If>
+                      <If when={Boolean(msg().streaming)}>
+                        <Text style={{ fontSize: 11, color: tokens().info }}>
+                          {tr("solo.streaming")}
+                        </Text>
+                      </If>
                     </View>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
-                      {tr("app.title")}
-                    </Text>
+
+                    <If when={msg().thinking}>
+                      {(think) => (
+                        <View
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 8,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: tokens().borderSubtle,
+                            backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "d8"),
+                            gap: 6,
+                          }}
+                        >
+                          <Button
+                            testID={`thinking-toggle-${msg().id}`}
+                            onPress={() => toggleThinking(msg().id)}
+                            style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+                          >
+                            <Icon name="brain" size={13} color={tokens().textSecondary} />
+                            <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textSecondary }}>
+                              {tr("solo.thinking")}
+                            </Text>
+                            <Icon
+                              name={msg().thinkingExpanded ? "chevron-down" : "chevron-right"}
+                              size={13}
+                              color={tokens().textTertiary}
+                            />
+                          </Button>
+                          <If when={Boolean(msg().thinkingExpanded)}>
+                            <Text
+                              testID={`thinking-body-${msg().id}`}
+                              style={{ fontSize: 12, color: tokens().textTertiary, lineHeight: 18 }}
+                            >
+                              {think()}
+                            </Text>
+                          </If>
+                        </View>
+                      )}
+                    </If>
+
+                    <TextView
+                      testID={`solo-textview-${msg().id}`}
+                      markdown={msg().content}
+                      options={{ streaming: Boolean(msg().streaming), math: true, alerts: true }}
+                      extensions={[{ name: "mermaid", language: "mermaid" }]}
+                      renderCustom={(node) => renderMermaidCustom(node.text ?? "")}
+                      selectable
+                      codeBlockScrollbar
+                      codeBlockActions={[{ id: "copy" }]}
+                      style={{ width: "100%", minWidth: 0 }}
+                    />
+
+                    <If when={Boolean(msg().toolCalls?.length)}>
+                      <View style={{ gap: 6 }}>
+                        <Each of={msg().toolCalls ?? []} key={(tc) => tc.id}>
+                          {(tc) => (
+                            <View
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 8,
+                                borderRadius: 10,
+                                borderWidth: 1,
+                                borderColor: tokens().borderSubtle,
+                                backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "d8"),
+                                gap: 6,
+                              }}
+                            >
+                              <Button
+                                testID={`tool-toggle-${tc().id}`}
+                                onPress={() => toggleToolCall(msg().id, tc().id)}
+                                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+                              >
+                                <Icon name="wrench" size={13} color={tokens().textSecondary} />
+                                <Text
+                                  style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: "500", color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}
+                                >
+                                  {`${tc().name}: ${tc().summary}`}
+                                </Text>
+                                <Icon
+                                  name={tc().expanded ? "chevron-down" : "chevron-right"}
+                                  size={13}
+                                  color={tokens().textTertiary}
+                                />
+                              </Button>
+                              <If when={tc().expanded}>
+                                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                                  {tc().output}
+                                </Text>
+                              </If>
+                            </View>
+                          )}
+                        </Each>
+                      </View>
+                    </If>
+
+                    <If when={turnChanges() && turnChanges()!.files.length > 0}>
+                      <View
+                        testID={`solo-turn-changes-${msg().id}`}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 8,
+                          borderRadius: 9,
+                          borderWidth: 1,
+                          borderColor: tokens().borderSubtle,
+                          backgroundColor: tokens().surfaceCard,
+                          gap: 6,
+                        }}
+                      >
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <Icon name="file-diff" size={12} color={tokens().accentBg} />
+                            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                              {`${tr("solo.turnChanges.title")} (${turnChanges()!.files.length})`}
+                            </Text>
+                          </View>
+                          <Button
+                            testID={`solo-turn-changes-undo-${msg().id}`}
+                            onPress={() => {
+                              void undoOrReapplyTurnChanges(sessionId(), msg().id, !turnChanges()!.undone).then((res) => {
+                                showToast({ title: res.message, tone: res.ok ? "success" : "error" });
+                              });
+                            }}
+                            style={{
+                              paddingHorizontal: 8,
+                              paddingVertical: 2,
+                              borderRadius: 5,
+                              backgroundColor: tokens().surfaceElevated,
+                            }}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                              {turnChanges()!.undone ? tr("solo.turnChanges.reapply") : tr("solo.turnChanges.undo")}
+                            </Text>
+                          </Button>
+                        </View>
+                        <View style={{ gap: 2 }}>
+                          <Each of={turnChanges()!.files} key={(f) => f.path}>
+                            {(f) => (
+                              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                                <Text
+                                  style={{
+                                    flex: 1,
+                                    minWidth: 0,
+                                    fontSize: 11,
+                                    color: tokens().textSecondary,
+                                    numberOfLines: 1,
+                                    textOverflow: "ellipsis",
+                                  }}
+                                >
+                                  {f().path}
+                                </Text>
+                                <Text style={{ fontSize: 10, color: tokens().success }}>{`+${f().insertions}`}</Text>
+                                <Text style={{ fontSize: 10, color: tokens().destructive }}>{`-${f().deletions}`}</Text>
+                              </View>
+                            )}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
+
+                    <If when={msg().approval}>
+                      {(apr) => (
+                        <View
+                          testID="solo-approval-card"
+                          style={{
+                            padding: 12,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: tokens().warning,
+                            backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "eb"),
+                            gap: 8,
+                          }}
+                        >
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <Icon name="shield" size={14} color={tokens().warning} />
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().warning }}>
+                              {tr("solo.approvalTitle")}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                            {apr().commandOrPath}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                            {apr().reason}
+                          </Text>
+                          <If
+                            when={apr().status === "pending"}
+                            else={
+                              <Text
+                                testID="solo-approval-status"
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: "600",
+                                  color:
+                                    apr().status === "denied"
+                                      ? tokens().destructive
+                                      : tokens().success,
+                                }}
+                              >
+                                {apr().status === "approved_session"
+                                  ? tr("solo.approvedSession")
+                                  : apr().status === "approved"
+                                    ? tr("solo.approved")
+                                    : tr("solo.denied")}
+                              </Text>
+                            }
+                          >
+                            <View style={{ flexDirection: "row", gap: 8 }}>
+                              <Button
+                                testID="solo-approve-btn"
+                                onPress={() => {
+                                  void resolveApproval(msg().id, "approved");
+                                }}
+                                style={{
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 6,
+                                  borderRadius: 7,
+                                  backgroundColor: tokens().success,
+                                }}
+                              >
+                                <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>
+                                  {tr("solo.approve")}
+                                </Text>
+                              </Button>
+                              <Button
+                                testID="solo-approve-session-btn"
+                                onPress={() => {
+                                  void resolveApproval(msg().id, "approved_session");
+                                }}
+                                style={{
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 6,
+                                  borderRadius: 7,
+                                  borderWidth: 1,
+                                  borderColor: tokens().success,
+                                  backgroundColor: tokens().surfaceElevated,
+                                }}
+                              >
+                                <Text style={{ fontSize: 12, color: tokens().success }}>
+                                  {tr("solo.approveSession")}
+                                </Text>
+                              </Button>
+                              <Button
+                                testID="solo-deny-btn"
+                                onPress={() => {
+                                  void resolveApproval(msg().id, "denied");
+                                }}
+                                style={{
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 6,
+                                  borderRadius: 7,
+                                  borderWidth: 1,
+                                  borderColor: tokens().destructive,
+                                }}
+                              >
+                                <Text style={{ fontSize: 12, color: tokens().destructive }}>
+                                  {tr("solo.deny")}
+                                </Text>
+                              </Button>
+                            </View>
+                          </If>
+                        </View>
+                      )}
+                    </If>
+
+                    <If when={!msg().streaming}>
+                      <View
+                        testID={`solo-msg-actions-${msg().id}`}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}
+                      >
+                        <Button
+                          testID={`solo-msg-copy-${msg().id}`}
+                          onPress={() => handleCopyMessage(msg().content)}
+                          hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                          style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, flexDirection: "row", alignItems: "center", gap: 4 }}
+                        >
+                          <Icon name="copy" size={11} color={tokens().textTertiary} />
+                          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("solo.msg.copy")}</Text>
+                        </Button>
+                        <Button
+                          testID={`solo-msg-fork-${msg().id}`}
+                          onPress={() => handleFork(msg().id)}
+                          hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                          style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, flexDirection: "row", alignItems: "center", gap: 4 }}
+                        >
+                          <Icon name="git-branch" size={11} color={tokens().textTertiary} />
+                          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("solo.msg.fork")}</Text>
+                        </Button>
+                        <If when={Boolean(msg().usage?.outputTokens)}>
+                          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                            {`${msg().usage?.inputTokens ?? 0} in · ${msg().usage?.outputTokens ?? 0} out`}
+                          </Text>
+                        </If>
+                      </View>
+                    </If>
+                  </View>
+                }
+              >
+                <View style={{ alignSelf: "flex-end", maxWidth: "82%", gap: 4 }}>
+                  <View
+                    testID="solo-msg-user"
+                    style={{
+                      paddingHorizontal: 15,
+                      paddingVertical: 10,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor:
+                        msgMatches() > 0
+                          ? isCurrentTarget()
+                            ? tokens().accentBg
+                            : tokens().borderDefault
+                          : tokens().borderSubtle,
+                      backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "f0"),
+                      gap: 6,
+                    }}
+                  >
                     <If when={msgMatches() > 0}>
                       <View
                         testID={`find-match-badge-${msg().id}`}
                         style={{
+                          alignSelf: "flex-end",
                           paddingHorizontal: 6,
                           paddingVertical: 1,
                           borderRadius: 6,
@@ -151,267 +545,154 @@ export function SoloMessageStream() {
                         </Text>
                       </View>
                     </If>
-                    <If when={Boolean(msg().streaming)}>
-                      <Text style={{ fontSize: 11, color: tokens().info }}>
-                        {tr("solo.streaming")}
-                      </Text>
+                    <If
+                      when={isEditing()}
+                      else={
+                        <TextView
+                          testID={`solo-textview-${msg().id}`}
+                          markdown={msg().content}
+                          options={{ math: true, alerts: true }}
+                          selectable
+                        />
+                      }
+                    >
+                      <View style={{ gap: 6, minWidth: 260 }}>
+                        <Input
+                          testID="solo-edit-msg-input"
+                          value={editingMessageDraft()}
+                          onChange={({ value }) => editingMessageDraft.set(value)}
+                          onSubmit={() => {
+                            void editLastUserMessageAndResend(sessionId(), msg().id, editingMessageDraft(), false);
+                          }}
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 6,
+                            borderRadius: 7,
+                            borderWidth: 1,
+                            borderColor: tokens().accentBg,
+                            backgroundColor: tokens().chatInputBg,
+                            fontSize: 12,
+                            color: tokens().textPrimary,
+                          }}
+                        />
+                        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 6 }}>
+                          <Button
+                            testID="solo-edit-msg-cancel"
+                            onPress={() => {
+                              editingMessageId.set(null);
+                              editingMessageDraft.set("");
+                            }}
+                            style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderDefault }}
+                          >
+                            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("dialog.cancel")}</Text>
+                          </Button>
+                          <Button
+                            testID="solo-edit-msg-submit"
+                            onPress={() => {
+                              void editLastUserMessageAndResend(sessionId(), msg().id, editingMessageDraft(), false);
+                            }}
+                            style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                              {tr("solo.msg.resend")}
+                            </Text>
+                          </Button>
+                        </View>
+                      </View>
                     </If>
                   </View>
 
-                  <If when={msg().thinking}>
-                    {(think) => (
-                      <View
-                        style={{
-                          paddingHorizontal: 12,
-                          paddingVertical: 8,
-                          borderRadius: 10,
-                          borderWidth: 1,
-                          borderColor: tokens().borderSubtle,
-                          backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "d8"),
-                          gap: 6,
-                        }}
-                      >
-                        <Button
-                          testID={`thinking-toggle-${msg().id}`}
-                          onPress={() => toggleThinking(msg().id)}
-                          style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-                        >
-                          <Icon name="brain" size={13} color={tokens().textSecondary} />
-                          <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textSecondary }}>
-                            {tr("solo.thinking")}
-                          </Text>
-                          <Icon
-                            name={msg().thinkingExpanded ? "chevron-down" : "chevron-right"}
-                            size={13}
-                            color={tokens().textTertiary}
-                          />
-                        </Button>
-                        <If when={Boolean(msg().thinkingExpanded)}>
-                          <Text
-                            testID={`thinking-body-${msg().id}`}
-                            style={{ fontSize: 12, color: tokens().textTertiary, lineHeight: 18 }}
-                          >
-                            {think()}
-                          </Text>
-                        </If>
-                      </View>
-                    )}
-                  </If>
-
-                  <TextView
-                    testID={`solo-textview-${msg().id}`}
-                    markdown={msg().content}
-                    options={{ streaming: Boolean(msg().streaming), math: true, alerts: true }}
-                    extensions={[{ name: "mermaid", language: "mermaid" }]}
-                    renderCustom={(node) => renderMermaidCustom(node.text ?? "")}
-                    selectable
-                    codeBlockScrollbar
-                    codeBlockActions={[{ id: "copy" }]}
-                    style={{ width: "100%", minWidth: 0 }}
-                  />
-
-                  <If when={Boolean(msg().toolCalls?.length)}>
-                    <View style={{ gap: 6 }}>
-                      <Each of={msg().toolCalls ?? []} key={(tc) => tc.id}>
-                        {(tc) => (
-                          <View
-                            style={{
-                              paddingHorizontal: 12,
-                              paddingVertical: 8,
-                              borderRadius: 10,
-                              borderWidth: 1,
-                              borderColor: tokens().borderSubtle,
-                              backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "d8"),
-                              gap: 6,
-                            }}
-                          >
-                            <Button
-                              testID={`tool-toggle-${tc().id}`}
-                              onPress={() => toggleToolCall(msg().id, tc().id)}
-                              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-                            >
-                              <Icon name="wrench" size={13} color={tokens().textSecondary} />
-                              <Text
-                                style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: "500", color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}
-                              >
-                                {`${tc().name}: ${tc().summary}`}
-                              </Text>
-                              <Icon
-                                name={tc().expanded ? "chevron-down" : "chevron-right"}
-                                size={13}
-                                color={tokens().textTertiary}
-                              />
-                            </Button>
-                            <If when={tc().expanded}>
-                              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                                {tc().output}
-                              </Text>
-                            </If>
-                          </View>
-                        )}
-                      </Each>
-                    </View>
-                  </If>
-
-                  <If when={msg().approval}>
-                    {(apr) => (
-                      <View
-                        testID="solo-approval-card"
-                        style={{
-                          padding: 12,
-                          borderRadius: 10,
-                          borderWidth: 1,
-                          borderColor: tokens().warning,
-                          backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "eb"),
-                          gap: 8,
-                        }}
-                      >
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <Icon name="shield" size={14} color={tokens().warning} />
-                          <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().warning }}>
-                            {tr("solo.approvalTitle")}
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
-                          {apr().commandOrPath}
-                        </Text>
-                        <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-                          {apr().reason}
-                        </Text>
-                        <If
-                          when={apr().status === "pending"}
-                          else={
-                            <Text
-                              testID="solo-approval-status"
-                              style={{
-                                fontSize: 12,
-                                fontWeight: "600",
-                                color:
-                                  apr().status === "denied"
-                                    ? tokens().destructive
-                                    : tokens().success,
-                              }}
-                            >
-                              {apr().status === "approved_session"
-                                ? tr("solo.approvedSession")
-                                : apr().status === "approved"
-                                  ? tr("solo.approved")
-                                  : tr("solo.denied")}
-                            </Text>
-                          }
-                        >
-                          <View style={{ flexDirection: "row", gap: 8 }}>
-                            <Button
-                              testID="solo-approve-btn"
-                              onPress={() => {
-                                void resolveApproval(msg().id, "approved");
-                              }}
-                              style={{
-                                paddingHorizontal: 12,
-                                paddingVertical: 6,
-                                borderRadius: 7,
-                                backgroundColor: tokens().success,
-                              }}
-                            >
-                              <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>
-                                {tr("solo.approve")}
-                              </Text>
-                            </Button>
-                            <Button
-                              testID="solo-approve-session-btn"
-                              onPress={() => {
-                                void resolveApproval(msg().id, "approved_session");
-                              }}
-                              style={{
-                                paddingHorizontal: 12,
-                                paddingVertical: 6,
-                                borderRadius: 7,
-                                borderWidth: 1,
-                                borderColor: tokens().success,
-                                backgroundColor: tokens().surfaceElevated,
-                              }}
-                            >
-                              <Text style={{ fontSize: 12, color: tokens().success }}>
-                                {tr("solo.approveSession")}
-                              </Text>
-                            </Button>
-                            <Button
-                              testID="solo-deny-btn"
-                              onPress={() => {
-                                void resolveApproval(msg().id, "denied");
-                              }}
-                              style={{
-                                paddingHorizontal: 12,
-                                paddingVertical: 6,
-                                borderRadius: 7,
-                                borderWidth: 1,
-                                borderColor: tokens().destructive,
-                              }}
-                            >
-                              <Text style={{ fontSize: 12, color: tokens().destructive }}>
-                                {tr("solo.deny")}
-                              </Text>
-                            </Button>
-                          </View>
-                        </If>
-                      </View>
-                    )}
-                  </If>
-                </View>
-              }
-            >
-              <View
-                testID="solo-msg-user"
-                style={{
-                  alignSelf: "flex-end",
-                  maxWidth: "82%",
-                  paddingHorizontal: 15,
-                  paddingVertical: 10,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor:
-                    msgMatches() > 0
-                      ? isCurrentTarget()
-                        ? tokens().accentBg
-                        : tokens().borderDefault
-                      : tokens().borderSubtle,
-                  backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "f0"),
-                  gap: 6,
-                }}
-              >
-                <If when={msgMatches() > 0}>
                   <View
-                    testID={`find-match-badge-${msg().id}`}
-                    style={{
-                      alignSelf: "flex-end",
-                      paddingHorizontal: 6,
-                      paddingVertical: 1,
-                      borderRadius: 6,
-                      backgroundColor: isCurrentTarget() ? tokens().accentBg : tokens().accentSoft,
-                    }}
+                    testID={`solo-user-actions-${msg().id}`}
+                    style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 5 }}
                   >
-                    <Text
-                      style={{
-                        fontSize: 10,
-                        fontWeight: "600",
-                        color: isCurrentTarget() ? tokens().accentFg : tokens().textPrimary,
-                      }}
+                    <Button
+                      testID={`solo-msg-copy-${msg().id}`}
+                      onPress={() => handleCopyMessage(msg().content)}
+                      hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                      style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5, flexDirection: "row", alignItems: "center", gap: 3 }}
                     >
-                      {`${msgMatches()} ${tr("find.matchBadge")}`}
-                    </Text>
+                      <Icon name="copy" size={10} color={tokens().textTertiary} />
+                      <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("solo.msg.copy")}</Text>
+                    </Button>
+                    <Button
+                      testID={`solo-msg-fork-${msg().id}`}
+                      onPress={() => handleFork(msg().id)}
+                      hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                      style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5, flexDirection: "row", alignItems: "center", gap: 3 }}
+                    >
+                      <Icon name="git-branch" size={10} color={tokens().textTertiary} />
+                      <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("solo.msg.fork")}</Text>
+                    </Button>
+                    <If when={isLastUser()}>
+                      <Button
+                        testID={`solo-msg-edit-${msg().id}`}
+                        onPress={() => {
+                          editingMessageId.set(msg().id);
+                          editingMessageDraft.set(msg().content);
+                        }}
+                        hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                        style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5, flexDirection: "row", alignItems: "center", gap: 3 }}
+                      >
+                        <Icon name="pencil" size={10} color={tokens().textTertiary} />
+                        <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("solo.msg.edit")}</Text>
+                      </Button>
+                    </If>
+                    <Button
+                      testID={`solo-msg-rewind-${msg().id}`}
+                      onPress={() => {
+                        void openRewindPreview(sessionId(), msg().id);
+                      }}
+                      hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                      style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5, flexDirection: "row", alignItems: "center", gap: 3 }}
+                    >
+                      <Icon name="rotate-ccw" size={10} color={tokens().textTertiary} />
+                      <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("solo.msg.rewind")}</Text>
+                    </Button>
                   </View>
-                </If>
-                <TextView
-                  testID={`solo-textview-${msg().id}`}
-                  markdown={msg().content}
-                  options={{ math: true, alerts: true }}
-                  selectable
-                />
-              </View>
-            </If>
+                </View>
+              </If>
             );
           }}
         </Each>
+
+        <If when={Boolean(sessionId() && errorRetryTextBySession()[sessionId()])}>
+          <View
+            testID="solo-error-retry-banner"
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 9,
+              borderWidth: 1,
+              borderColor: tokens().destructive,
+              backgroundColor: tokens().surfaceCard,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
+          >
+            <Text style={{ flex: 1, fontSize: 12, color: tokens().destructive }}>
+              {tr("solo.msg.retryPrompt")}
+            </Text>
+            <Button
+              testID="solo-error-retry-btn"
+              onPress={() => {
+                void retryLastFailedTurn(sessionId());
+              }}
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 6,
+                backgroundColor: tokens().accentBg,
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                {tr("solo.msg.retry")}
+              </Text>
+            </Button>
+          </View>
+        </If>
       </View>
     </Scroll>
   );

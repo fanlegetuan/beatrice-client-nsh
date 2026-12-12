@@ -12,11 +12,14 @@ import {
 import { subagentModel, updateSubagentModelAction } from "../../state/m3Store";
 import {
   clearSideChat,
+  refreshBackgroundTaskOutputAction,
+  refreshWorkflowProgressAction,
   sendSideChatQuestion,
   sideChatBusy,
   sideChatByWorkspace,
   spawnDemoBackgroundTask,
   stopBackgroundTask,
+  stopSubagentRunAction,
   subagentRuns,
   toggleSubagentRunExpanded,
   visibleBackgroundTasks,
@@ -25,7 +28,7 @@ import { activeTheme } from "../../theme/themeStore";
 
 const SUBAGENT_MODELS = ["claude-sonnet-4-6", "claude-haiku-4-5", "gpt-5.4"] as const;
 
-/** Right Sidebar Subagents tab showing Claude/Codex subagent runs and default model picker. */
+/** Right Sidebar Subagents tab showing Claude/Codex subagent runs, stop action, and default model picker. */
 export function SubagentsTab() {
   const tokens = () => activeTheme().tokens;
 
@@ -136,6 +139,27 @@ export function SubagentsTab() {
                     {`${run().engine} · ${run().model} · ${run().startedAt}`}
                   </Text>
                   <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().summary}</Text>
+                  <If when={run().status === "running"}>
+                    <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+                      <Button
+                        testID={`rsb-subagent-stop-${run().id}`}
+                        onPress={() => {
+                          void stopSubagentRunAction(activeSession()?.id, run().id);
+                        }}
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 2,
+                          borderRadius: 5,
+                          borderWidth: 1,
+                          borderColor: tokens().destructive,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().destructive }}>
+                          {tr("solo.stop")}
+                        </Text>
+                      </Button>
+                    </View>
+                  </If>
                   <If when={Boolean(run().expanded)}>
                     <View
                       style={{
@@ -255,11 +279,66 @@ export function BackgroundTasksTab() {
                     </Text>
                   </If>
 
-                  <If when={task().status === "running"}>
-                    <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+                  <If when={Boolean(task().workflowSteps?.length)}>
+                    <View style={{ gap: 2, paddingLeft: 4 }}>
+                      <Each of={task().workflowSteps ?? []} key={(s) => s.step}>
+                        {(st) => (
+                          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                            {`[${st().status}] ${st().step}`}
+                          </Text>
+                        )}
+                      </Each>
+                    </View>
+                  </If>
+
+                  <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
+                    <Button
+                      testID={`rsb-task-tail-${task().id}`}
+                      onPress={() => {
+                        void refreshBackgroundTaskOutputAction(task(), {
+                          mode: connectionMode(),
+                          creds: credentials(),
+                          refreshToken: refreshCurrentCredentials,
+                        });
+                      }}
+                      style={{
+                        paddingHorizontal: 7,
+                        paddingVertical: 3,
+                        borderRadius: 6,
+                        backgroundColor: tokens().surfaceElevated,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                        {tr("rsb.tasks.refreshTail")}
+                      </Text>
+                    </Button>
+                    <If when={task().kind === "workflow"}>
+                      <Button
+                        testID={`rsb-task-wf-${task().id}`}
+                        onPress={() => {
+                          void refreshWorkflowProgressAction(task(), {
+                            mode: connectionMode(),
+                            creds: credentials(),
+                            serverSessionId: activeSession()?.serverSessionId,
+                            refreshToken: refreshCurrentCredentials,
+                          });
+                        }}
+                        style={{
+                          paddingHorizontal: 7,
+                          paddingVertical: 3,
+                          borderRadius: 6,
+                          backgroundColor: tokens().surfaceElevated,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                          {tr("rsb.tasks.workflowProgress")}
+                        </Text>
+                      </Button>
+                    </If>
+                    <If when={task().status === "running"}>
                       <Button
                         testID={`rsb-task-stop-${task().id}`}
-                        onPress={() => stopBackgroundTask(task().id)}
+                        onPress={() => stopBackgroundTask(task().id, activeSession()?.id)}
                         style={{
                           paddingHorizontal: 8,
                           paddingVertical: 3,
@@ -276,8 +355,8 @@ export function BackgroundTasksTab() {
                           {tr("solo.stop")}
                         </Text>
                       </Button>
-                    </View>
-                  </If>
+                    </If>
+                  </View>
                 </View>
               );
             }}
