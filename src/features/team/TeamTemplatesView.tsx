@@ -27,7 +27,7 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
 
   return (
     <View testID="team-templates-view" style={{ gap: 14 }}>
-      <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+      <Text style={{ fontSize: 14, color: tokens().textSecondary }}>
         {tr("team.templates.subtitle")}
       </Text>
 
@@ -42,7 +42,7 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
                     <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
                       {tpl().name}
                     </Text>
-                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 13, color: tokens().textTertiary }}>
                       {`${tpl().category} · ${tpl().employees_count} employees · ${tpl().skills_count} skills`}
                     </Text>
                   </View>
@@ -61,13 +61,13 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
                       style={{
                         paddingHorizontal: 10,
                         paddingVertical: 5,
-                        borderRadius: 7,
+                        borderRadius: 8,
                         borderWidth: 1,
                         borderColor: tokens().borderSubtle,
                         backgroundColor: tokens().surfaceElevated,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                         {tr("team.templates.preview")}
                       </Text>
                     </Button>
@@ -91,17 +91,17 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
                       style={{
                         paddingHorizontal: 12,
                         paddingVertical: 5,
-                        borderRadius: 7,
+                        borderRadius: 8,
                         backgroundColor: tokens().accentBg,
                       }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("team.templates.install")}
                       </Text>
                     </Button>
                   </View>
                 </View>
-                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tpl().description}</Text>
+                <Text style={{ fontSize: 14, color: tokens().textSecondary }}>{tpl().description}</Text>
 
                 <If when={preview()}>
                   {(pv) => (
@@ -116,12 +116,12 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
                         gap: 4,
                       }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().info }}>
+                      <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().info }}>
                         {tr("team.templates.previewHeading")}
                       </Text>
                       <Each of={pv().items} key={(it) => `${it.kind}-${it.name}`}>
                         {(it) => (
-                          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                          <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                             {`• [${it().kind}] ${it().name}${it().conflict ? " (conflict)" : ""}`}
                           </Text>
                         )}
@@ -137,7 +137,7 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
 
       <If when={templateInstalls().length > 0}>
         <View testID="team-tpl-installs-list" style={props.cardStyle()}>
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {tr("team.templates.installHistory")}
           </Text>
           <Each of={templateInstalls()} key={(rec) => rec.id}>
@@ -151,7 +151,7 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
                   paddingVertical: 4,
                 }}
               >
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 14, color: tokens().textPrimary }}>
                   {`${rec().template_name} · ${rec().undone ? tr("team.templates.undone") : rec().installed_at}`}
                 </Text>
                 <If when={!rec().undone}>
@@ -177,7 +177,7 @@ export function TeamTemplatesView(props: { cardStyle: () => Record<string, unkno
                     }}
                   >
                     <Icon name="rotate-ccw" size={11} color={tokens().warning} />
-                    <Text style={{ fontSize: 11, color: tokens().warning }}>
+                    <Text style={{ fontSize: 13, color: tokens().warning }}>
                       {tr("team.templates.undo")}
                     </Text>
                   </Button>

@@ -1,6 +1,7 @@
 import type { JSX, StyleProp, ViewStyle } from "nsh";
 import { Popover, type Align, type OpenChangeReason, type Placement } from "nsh/base";
 import { activeTheme } from "../../theme/themeStore";
+import { themeShadow } from "../../theme/elevation";
 
 export interface AppPopoverProps {
   testID?: string;
@@ -34,7 +35,7 @@ export function AppPopover(props: AppPopoverProps) {
         borderWidth: 1,
         borderColor: tokens().borderDefault,
         backgroundColor: tokens().surfaceElevated,
-        boxShadow: [{ x: 0, y: 10, blur: 24, color: "#0000004d" }],
+        boxShadow: themeShadow("menu"),
         ...(typeof props.popupStyle === "object" && props.popupStyle && !Array.isArray(props.popupStyle)
           ? (props.popupStyle as Record<string, unknown>)
           : {}),

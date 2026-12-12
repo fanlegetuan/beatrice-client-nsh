@@ -23,7 +23,7 @@ export function SettingsPanels() {
     borderWidth: 1,
     borderColor: tokens().chatInputBorder,
     backgroundColor: tokens().chatInputBg,
-    fontSize: 12,
+    fontSize: 13,
     color: tokens().textPrimary,
     placeholderColor: tokens().textTertiary,
     caretColor: tokens().accentBg,
@@ -44,7 +44,7 @@ export function SettingsPanels() {
         <Text style={{ fontSize: 20, fontWeight: "600", color: tokens().textPrimary }}>
           {tr(`settings.tab.${settingsTab()}`)}
         </Text>
-        <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+        <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
           {tr(`settings.subtitle.${settingsTab()}`)}
         </Text>
       </View>

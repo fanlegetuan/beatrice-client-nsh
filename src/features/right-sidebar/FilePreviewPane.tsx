@@ -76,7 +76,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: "700",
             color: tokens().textSecondary,
             numberOfLines: 1,
@@ -91,9 +91,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
               <Button
                 testID="rsb-file-save-btn"
                 onPress={() => props.onSave()}
-                style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().accentBg }}
+                style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
                   {props.savingFile() ? "…" : tr("team.settings.save")}
                 </Text>
               </Button>
@@ -102,9 +102,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
               <Button
                 testID="rsb-file-preview-toggle"
                 onPress={() => props.onTogglePreviewMode()}
-                style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+                style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
               >
-                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
                   {props.renderPreviewMode() ? tr("solo.plan.mode.edit") : tr("browse.preview")}
                 </Text>
               </Button>
@@ -113,9 +113,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
               <Button
                 testID="rsb-files-extract-btn"
                 onPress={() => props.onExtract()}
-                style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+                style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().accentSoft }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
                   {tr("rsb.extractZip")}
                 </Text>
               </Button>
@@ -123,21 +123,21 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
             <Button
               testID="rsb-file-rename-btn"
               onPress={() => props.onStartRename()}
-              style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: tokens().surfaceElevated, alignItems: "center", justifyContent: "center" }}
+              style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: tokens().surfaceElevated, alignItems: "center", justifyContent: "center" }}
             >
               <Icon name="pencil" size={11} color={tokens().textSecondary} />
             </Button>
             <Button
               testID="rsb-file-download-btn"
               onPress={() => props.onDownload()}
-              style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: tokens().surfaceElevated, alignItems: "center", justifyContent: "center" }}
+              style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: tokens().surfaceElevated, alignItems: "center", justifyContent: "center" }}
             >
               <Icon name="download" size={11} color={tokens().textSecondary} />
             </Button>
             <Button
               testID="rsb-file-delete-btn"
               onPress={() => props.onDelete()}
-              style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: tokens().surfaceElevated, alignItems: "center", justifyContent: "center" }}
+              style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: tokens().surfaceElevated, alignItems: "center", justifyContent: "center" }}
             >
               <Icon name="trash-2" size={11} color={tokens().destructive} />
             </Button>
@@ -156,11 +156,11 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
               style={{
                 paddingHorizontal: 7,
                 paddingVertical: 3,
-                borderRadius: 5,
+                borderRadius: 6,
                 borderWidth: 1,
                 borderColor: tokens().accentBg,
                 backgroundColor: tokens().chatInputBg,
-                fontSize: 11,
+                fontSize: 12,
                 color: tokens().textPrimary,
               }}
             />
@@ -168,7 +168,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           <Button
             testID="rsb-file-rename-submit"
             onPress={() => props.onCommitRename()}
-            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentBg }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentBg }}
           >
             <Icon name="check" size={11} color={tokens().accentFg} />
           </Button>
@@ -176,7 +176,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
       </If>
 
       <If when={props.archiveMsg()}>
-        {(m) => <Text style={{ fontSize: 10, color: tokens().success }}>{m()}</Text>}
+        {(m) => <Text style={{ fontSize: 11, color: tokens().success }}>{m()}</Text>}
       </If>
 
       <View style={{ flex: 1, minHeight: 0 }}>
@@ -261,10 +261,10 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
             }}
           >
             <Icon name="file-text" size={20} color={tokens().accentBg} />
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
               {`PDF Document · ${props.selectedFilePath()}`}
             </Text>
-            <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+            <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
               {`${props.editorDraft().length} bytes loaded · Click download to inspect full PDF stream`}
             </Text>
           </View>

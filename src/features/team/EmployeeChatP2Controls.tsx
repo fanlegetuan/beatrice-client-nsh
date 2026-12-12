@@ -78,11 +78,11 @@ export function EmployeeChatP2Controls(props: {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               backgroundColor: isEmpPinned() ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
               {isEmpPinned() ? tr("team.p2.unpinEmployee") : tr("team.p2.pinEmployee")}
             </Text>
           </Button>
@@ -94,9 +94,9 @@ export function EmployeeChatP2Controls(props: {
               await markAllSpaceChatsReadAction(connectionMode(), credentials(), sp, refreshCurrentCredentials);
               showToast({ title: tr("team.p2.markedAllChatsRead"), tone: "info" });
             }}
-            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
               {`${tr("team.p2.readAll")} (${unreadTotal()})`}
             </Text>
           </Button>
@@ -132,9 +132,9 @@ export function EmployeeChatP2Controls(props: {
               }
               showToast({ title: `${tr("team.p2.forkChat")}: ${res.status}`, tone: "success" });
             }}
-            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.forkChat")}</Text>
+            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.forkChat")}</Text>
           </Button>
           <Button
             testID="chat-p2-regen-qa-btn"
@@ -152,9 +152,9 @@ export function EmployeeChatP2Controls(props: {
               );
               showToast({ title: tr("team.p2.quickActionsRefreshed"), tone: "info" });
             }}
-            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.regenActions")}</Text>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.regenActions")}</Text>
           </Button>
         </View>
 
@@ -172,16 +172,16 @@ export function EmployeeChatP2Controls(props: {
                 refreshCurrentCredentials,
               );
             }}
-            style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+            style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
           >
             <Icon name="refresh-cw" size={11} color={tokens().textSecondary} />
           </Button>
           <Button
             testID="chat-p2-expand-btn"
             onPress={() => expanded.set(!expanded())}
-            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
           >
-            <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+            <Text style={{ fontSize: 12, color: tokens().accentBg }}>
               {expanded()
                 ? tr("team.p2.hideControls")
                 : `${tr("team.p2.wakeupsAndQueue")} (${activeChatWakeups().length})`}
@@ -195,7 +195,7 @@ export function EmployeeChatP2Controls(props: {
           <If when={(activeChatPending()?.queued.length ?? 0) > 0}>
             <View style={{ gap: 4 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
                   {`${tr("team.p2.queuedTurns")} (${activeChatPending()!.queued.length})`}
                 </Text>
                 <Button
@@ -210,13 +210,13 @@ export function EmployeeChatP2Controls(props: {
                   }
                   style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                 >
-                  <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("team.p2.clearQueue")}</Text>
+                  <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("team.p2.clearQueue")}</Text>
                 </Button>
               </View>
               <Each of={activeChatPending()!.queued} key={(q) => q.run_id}>
                 {(q) => (
-                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, padding: 5, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}>
-                    <Text style={{ fontSize: 10, color: tokens().textPrimary, flex: 1, numberOfLines: 1, textOverflow: "ellipsis" }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, padding: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
+                    <Text style={{ fontSize: 12, color: tokens().textPrimary, flex: 1, numberOfLines: 1, textOverflow: "ellipsis" }}>
                       {q().content}
                     </Text>
                     <Button
@@ -231,7 +231,7 @@ export function EmployeeChatP2Controls(props: {
                       }
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.prioritize")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.prioritize")}</Text>
                     </Button>
                     <Button
                       testID={`chat-queue-cancel-${q().run_id}`}
@@ -246,7 +246,7 @@ export function EmployeeChatP2Controls(props: {
                       }
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("common.cancel")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("common.cancel")}</Text>
                     </Button>
                   </View>
                 )}
@@ -256,13 +256,13 @@ export function EmployeeChatP2Controls(props: {
 
           <If when={activeChatWakeups().length > 0}>
             <View style={{ gap: 4 }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
                 {tr("team.p2.chatWakeups")}
               </Text>
               <Each of={activeChatWakeups()} key={(w) => w.id}>
                 {(w) => (
-                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, padding: 5, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}>
-                    <Text style={{ fontSize: 10, color: tokens().textPrimary, flex: 1 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, padding: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
+                    <Text style={{ fontSize: 12, color: tokens().textPrimary, flex: 1 }}>
                       {`${w().title} [${w().status}]`}
                     </Text>
                     <Button
@@ -279,7 +279,7 @@ export function EmployeeChatP2Controls(props: {
                       }
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.retry")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.retry")}</Text>
                     </Button>
                     <Button
                       testID={`chat-wakeup-cancel-${w().id}`}
@@ -295,7 +295,7 @@ export function EmployeeChatP2Controls(props: {
                       }
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("common.cancel")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("common.cancel")}</Text>
                     </Button>
                   </View>
                 )}
@@ -307,8 +307,8 @@ export function EmployeeChatP2Controls(props: {
             <View style={{ gap: 4 }}>
               <Each of={activeChatDraftRestores()} key={(r) => r.id}>
                 {(r) => (
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 5, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}>
-                    <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
+                    <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                       {`${tr("team.p2.restoredDraft")}: ${r().content.slice(0, 48)}`}
                     </Text>
                     <Button
@@ -341,11 +341,11 @@ export function EmployeeChatP2Controls(props: {
                 style={{
                   paddingHorizontal: 7,
                   paddingVertical: 4,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 10,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -363,9 +363,9 @@ export function EmployeeChatP2Controls(props: {
                 );
                 showToast({ title: `${tr("team.p2.fileTicketReady")}: ${t.path}`, tone: "success" });
               }}
-              style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.downloadTicket")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.downloadTicket")}</Text>
             </Button>
             <Button
               testID="chat-p2-dismiss-fail-btn"
@@ -383,9 +383,9 @@ export function EmployeeChatP2Controls(props: {
                   refreshCurrentCredentials,
                 );
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.dismissError")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.dismissError")}</Text>
             </Button>
           </View>
         </View>

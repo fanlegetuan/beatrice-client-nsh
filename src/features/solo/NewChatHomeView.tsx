@@ -38,7 +38,7 @@ export function NewChatHomeView() {
     >
       <View style={{ alignItems: "center", gap: 10 }}>
         <BrandLockup testID="home-brand-lockup" />
-        <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
+        <Text style={{ fontSize: 14, color: tokens().textSecondary }}>
           {activeWorkspace()
             ? `${tr("solo.homeSubtitle")} (${activeWorkspace()!.rootUri})`
             : tr("solo.homeSubtitle")}
@@ -71,7 +71,7 @@ export function NewChatHomeView() {
               }}
             >
               <Icon name={item().icon} size={15} color={tokens().textSecondary} />
-              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 14, color: tokens().textSecondary }}>
                 {tr(item().labelKey)}
               </Text>
             </Button>

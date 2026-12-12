@@ -47,7 +47,7 @@ function GuestSpaceView() {
             <Text style={{ fontSize: 16, fontWeight: "700", color: tokens().textPrimary }}>
               {`${activeSpace()?.name ?? ""} · ${tr("team.guest.portalTitle")}`}
             </Text>
-            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {tr("team.guest.portalSubtitle")}
             </Text>
           </View>
@@ -63,9 +63,9 @@ function GuestSpaceView() {
                 refreshCurrentCredentials,
               );
             }}
-            style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentSoft }}
+            style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: tokens().accentSoft }}
           >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentBg }}>
               {tr("common.refresh")}
             </Text>
           </Button>
@@ -81,17 +81,17 @@ function GuestSpaceView() {
             gap: 8,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {`${tr("team.guest.projects")} (${data()?.projects.length ?? 0})`}
           </Text>
           <Each of={data()?.projects ?? []} key={(p) => p.id}>
             {(proj) => (
-              <View style={{ padding: 8, borderRadius: 7, backgroundColor: tokens().surfaceElevated, gap: 2 }}>
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+              <View style={{ padding: 8, borderRadius: 8, backgroundColor: tokens().surfaceElevated, gap: 2 }}>
+                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                   {proj().title}
                 </Text>
                 <If when={Boolean(proj().description)}>
-                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{proj().description}</Text>
+                  <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{proj().description}</Text>
                 </If>
               </View>
             )}
@@ -108,16 +108,16 @@ function GuestSpaceView() {
             gap: 8,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {`${tr("team.guest.issues")} (${data()?.issues.length ?? 0})`}
           </Text>
           <Each of={data()?.issues ?? []} key={(iss) => iss.id}>
             {(iss) => (
-              <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 8, borderRadius: 7, backgroundColor: tokens().surfaceElevated }}>
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 8, borderRadius: 8, backgroundColor: tokens().surfaceElevated }}>
+                <Text style={{ fontSize: 14, color: tokens().textPrimary }}>
                   {`${iss().identifier} · ${iss().title}`}
                 </Text>
-                <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{iss().status}</Text>
+                <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{iss().status}</Text>
               </View>
             )}
           </Each>
@@ -133,14 +133,14 @@ function GuestSpaceView() {
             gap: 8,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {`${tr("team.guest.notices")} (${data()?.notices.length ?? 0})`}
           </Text>
           <Each of={data()?.notices ?? []} key={(n) => n.id}>
             {(notice) => (
-              <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 8, borderRadius: 7, backgroundColor: tokens().surfaceElevated }}>
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{notice().title}</Text>
-                <Text style={{ fontSize: 10, color: notice().read ? tokens().textTertiary : tokens().accentBg }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 8, borderRadius: 8, backgroundColor: tokens().surfaceElevated }}>
+                <Text style={{ fontSize: 14, color: tokens().textPrimary }}>{notice().title}</Text>
+                <Text style={{ fontSize: 12, color: notice().read ? tokens().textTertiary : tokens().accentBg }}>
                   {notice().read ? tr("team.guest.read") : tr("team.p2.unread")}
                 </Text>
               </View>
@@ -184,7 +184,7 @@ export function TeamWorkspace() {
               style={{
                 width: 28,
                 height: 28,
-                borderRadius: 7,
+                borderRadius: 8,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -197,7 +197,7 @@ export function TeamWorkspace() {
           </Text>
           <If when={activeSpace()}>
             {(sp) => (
-              <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{sp().name}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{sp().name}</Text>
             )}
           </If>
         </View>
@@ -210,7 +210,7 @@ export function TeamWorkspace() {
           style={{
             width: 28,
             height: 28,
-            borderRadius: 7,
+            borderRadius: 8,
             alignItems: "center",
             justifyContent: "center",
           }}
@@ -226,7 +226,7 @@ export function TeamWorkspace() {
       <If when={teamError()}>
         {(err) => (
           <View style={{ padding: 8, backgroundColor: tokens().surfaceCard }}>
-            <Text style={{ fontSize: 12, color: tokens().destructive }}>{err()}</Text>
+            <Text style={{ fontSize: 14, color: tokens().destructive }}>{err()}</Text>
           </View>
         )}
       </If>
@@ -254,7 +254,7 @@ export function TeamWorkspace() {
                 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textSecondary }}>
                     {tr("team.nav.inbox")}
                   </Text>
                   <View style={{ flexDirection: "row", gap: 4 }}>
@@ -268,7 +268,7 @@ export function TeamWorkspace() {
                         backgroundColor: inboxFilter() === "all" ? tokens().accentSoft : "transparent",
                       }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.inbox.all")}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.inbox.all")}</Text>
                     </Button>
                     <Button
                       testID="team-inbox-filter-unread"
@@ -280,7 +280,7 @@ export function TeamWorkspace() {
                         backgroundColor: inboxFilter() === "unread" ? tokens().accentSoft : "transparent",
                       }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.inbox.unread")}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.inbox.unread")}</Text>
                     </Button>
                   </View>
                 </View>
@@ -316,17 +316,17 @@ export function TeamWorkspace() {
                                 style={{ flex: 1, alignItems: "flex-start", gap: 4 }}
                               >
                                 <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", gap: 6 }}>
-                                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
+                                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().accentBg }}>
                                     {entry().identifier}
                                   </Text>
-                                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                                  <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                                     {entry().status_name}
                                   </Text>
                                 </View>
-                                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                                   {entry().title}
                                 </Text>
-                                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                                <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                                   {entry().summary}
                                 </Text>
                               </Button>
@@ -354,7 +354,7 @@ export function TeamWorkspace() {
                                 }}
                                 style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                               >
-                                <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{tr("team.p2.snooze24h")}</Text>
+                                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("team.p2.snooze24h")}</Text>
                               </Button>
                               <Button
                                 testID={`team-inbox-unread-${entry().issue_id}`}
@@ -371,7 +371,7 @@ export function TeamWorkspace() {
                                 }}
                                 style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                               >
-                                <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{tr("team.p2.unread")}</Text>
+                                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("team.p2.unread")}</Text>
                               </Button>
                               <Button
                                 testID={`team-inbox-mute-${entry().issue_id}`}
@@ -390,7 +390,7 @@ export function TeamWorkspace() {
                                 }}
                                 style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                               >
-                                <Text style={{ fontSize: 9, color: tokens().warning }}>{tr("team.p2.mute")}</Text>
+                                <Text style={{ fontSize: 11, color: tokens().warning }}>{tr("team.p2.mute")}</Text>
                               </Button>
                               <If when={hasMuteUndo()}>
                                 <Button
@@ -408,7 +408,7 @@ export function TeamWorkspace() {
                                   }}
                                   style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().accentSoft }}
                                 >
-                                  <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.undo")}</Text>
+                                  <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.undo")}</Text>
                                 </Button>
                               </If>
                             </View>

@@ -379,3 +379,99 @@ test('dev-proxy negotiates precompressed .br/.gz assets and applies immutable ca
     await closeServer(proxy);
   }
 });
+
+test('dev-proxy WS upgrade strips Origin/extensions, forwards subprotocol & auth, and cleanly handles non-101 rejection', async () => {
+  let capturedHeaders = null;
+  let rejectNext = false;
+
+  const mockNode = http.createServer((_req, res) => {
+    res.writeHead(404);
+    res.end();
+  });
+
+  mockNode.on('upgrade', (req, socket) => {
+    capturedHeaders = { ...req.headers };
+    if (rejectNext) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 9\r\n\r\nforbidden');
+      socket.end();
+      return;
+    }
+    const key = req.headers['sec-websocket-key'];
+    const accept = crypto
+      .createHash('sha1')
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest('base64');
+    socket.write(
+      'HTTP/1.1 101 Switching Protocols\r\n' +
+        'Upgrade: websocket\r\n' +
+        'Connection: Upgrade\r\n' +
+        `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+    );
+    socket.end();
+  });
+
+  const nodePort = await listen(mockNode);
+  const proxy = createDevProxyServer({ nodeUrl: `http://127.0.0.1:${nodePort}` });
+  const proxyPort = await listen(proxy);
+
+  try {
+    // 1. Clean headers on upgrade
+    const head101 = await new Promise((resolve, reject) => {
+      const key = crypto.randomBytes(16).toString('base64');
+      const sock = net.connect(proxyPort, '127.0.0.1', () => {
+        sock.write(
+          'GET /_node/cc-mgr?session_id=s1&token=jwt-123 HTTP/1.1\r\n' +
+            `Host: 127.0.0.1:${proxyPort}\r\n` +
+            'Origin: http://127.0.0.1:8788\r\n' +
+            'Cookie: session=abc\r\n' +
+            'Upgrade: websocket\r\n' +
+            'Connection: Upgrade\r\n' +
+            `Sec-WebSocket-Key: ${key}\r\n` +
+            'Sec-WebSocket-Version: 13\r\n' +
+            'Sec-WebSocket-Protocol: json\r\n' +
+            'Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n\r\n',
+        );
+      });
+      let buf = Buffer.alloc(0);
+      sock.on('data', (c) => {
+        buf = Buffer.concat([buf, c]);
+      });
+      sock.on('end', () => resolve(buf.toString('utf8')));
+      sock.on('error', reject);
+    });
+
+    assert.match(head101, /^HTTP\/1\.1 101 /);
+    assert.equal(capturedHeaders.authorization, 'Bearer jwt-123');
+    assert.equal(capturedHeaders['sec-websocket-protocol'], 'json');
+    assert.equal(capturedHeaders.origin, undefined);
+    assert.equal(capturedHeaders['sec-websocket-extensions'], undefined);
+    assert.equal(capturedHeaders.cookie, undefined);
+
+    // 2. Non-101 upstream HTTP rejection cleanly forwards status and closes client socket
+    rejectNext = true;
+    const head403 = await new Promise((resolve, reject) => {
+      const key = crypto.randomBytes(16).toString('base64');
+      const sock = net.connect(proxyPort, '127.0.0.1', () => {
+        sock.write(
+          'GET /_node/cc-mgr?session_id=s1&token=jwt-123 HTTP/1.1\r\n' +
+            `Host: 127.0.0.1:${proxyPort}\r\n` +
+            'Upgrade: websocket\r\n' +
+            'Connection: Upgrade\r\n' +
+            `Sec-WebSocket-Key: ${key}\r\n` +
+            'Sec-WebSocket-Version: 13\r\n\r\n',
+        );
+      });
+      let buf = Buffer.alloc(0);
+      sock.on('data', (c) => {
+        buf = Buffer.concat([buf, c]);
+      });
+      sock.on('end', () => resolve(buf.toString('utf8')));
+      sock.on('error', reject);
+    });
+
+    assert.match(head403, /^HTTP\/1\.1 403 Forbidden/);
+    assert.match(head403, /forbidden$/);
+  } finally {
+    await Promise.all([closeServer(proxy), closeServer(mockNode)]);
+  }
+});

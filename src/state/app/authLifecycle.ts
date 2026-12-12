@@ -155,6 +155,7 @@ export function bootstrapApp(): void {
     "wallpaperMode",
     "locale",
     "leftSidebarWidth",
+    "leftSidebarRail",
     "rightSidebarWidth",
   ];
   for (const key of keys) {

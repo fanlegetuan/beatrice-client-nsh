@@ -47,7 +47,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
     borderWidth: 1,
     borderColor: tokens().chatInputBorder,
     backgroundColor: tokens().chatInputBg,
-    fontSize: 11,
+    fontSize: 13,
     color: tokens().textPrimary,
   });
 
@@ -69,7 +69,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
   return (
     <View style={{ gap: 14 }}>
       <View style={{ gap: 8 }}>
-        <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
+        <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textSecondary }}>
           {tr("team.comments")}
         </Text>
         <Each of={props.issue().comments} key={(c) => c.id}>
@@ -88,7 +88,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
                 }}
               >
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                     {resolveActorName(
                       props.issue().space_id || activeSpaceId(),
                       comment().author_type,
@@ -97,7 +97,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
                     )}
                   </Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                       {comment().created_at}
                     </Text>
                     <Button
@@ -108,7 +108,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
                       }}
                       style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{tr("team.p2.edit")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("team.p2.edit")}</Text>
                     </Button>
                     <Button
                       testID={`team-comment-subissue-${comment().id}`}
@@ -124,7 +124,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
                       }}
                       style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.toSubIssue")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.toSubIssue")}</Text>
                     </Button>
                     <Button
                       testID={`team-comment-del-${comment().id}`}
@@ -147,7 +147,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
                       }}
                       style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
                     </Button>
                   </View>
                 </View>
@@ -179,18 +179,18 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
                           editingCommentDraft.set("");
                           await openIssue(props.issue().id);
                         }}
-                        style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentBg }}
+                        style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentBg }}
                       >
-                        <Text style={{ fontSize: 10, color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
+                        <Text style={{ fontSize: 12, color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
                       </Button>
                       <Button
                         onPress={() => {
                           editingCommentId.set(null);
                           editingCommentDraft.set("");
                         }}
-                        style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                        style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                       >
-                        <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("common.cancel")}</Text>
+                        <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("common.cancel")}</Text>
                       </Button>
                     </View>
                   </View>
@@ -215,7 +215,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
         }}
       >
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
             {tr("team.richEditor")}
           </Text>
           <View style={{ flexDirection: "row", gap: 4 }}>
@@ -225,11 +225,11 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 4,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor: tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textPrimary }}>B</Text>
+              <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>B</Text>
             </Button>
             <Button
               testID="team-rich-italic"
@@ -237,11 +237,11 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 4,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor: tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>I</Text>
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>I</Text>
             </Button>
             <Button
               testID="team-rich-code"
@@ -249,11 +249,11 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 4,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor: tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{"</>"}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{"</>"}</Text>
             </Button>
             <Button
               testID="team-rich-list"
@@ -261,11 +261,11 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 4,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor: tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>List</Text>
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>List</Text>
             </Button>
           </View>
         </View>
@@ -281,13 +281,13 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
                 style={{
                   paddingHorizontal: 7,
                   paddingVertical: 3,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   borderWidth: 1,
                   borderColor: tokens().borderSubtle,
                   backgroundColor: tokens().surfaceCard,
                 }}
               >
-                <Text style={{ fontSize: 10, color: tokens().accentBg }}>{`@${name()}`}</Text>
+                <Text style={{ fontSize: 12, color: tokens().accentBg }}>{`@${name()}`}</Text>
               </Button>
             )}
           </Each>
@@ -300,13 +300,13 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               borderWidth: 1,
               borderColor: mentionPopoverOpen() ? tokens().accentBg : tokens().borderSubtle,
               backgroundColor: mentionPopoverOpen() ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>@…</Text>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().accentBg }}>@…</Text>
           </Button>
           <Button
             testID="team-slash-done-btn"
@@ -316,13 +316,13 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               borderWidth: 1,
               borderColor: tokens().borderSubtle,
               backgroundColor: tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>/done</Text>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>/done</Text>
           </Button>
         </View>
 
@@ -340,7 +340,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
                 borderWidth: 1,
                 borderColor: tokens().borderDefault,
                 backgroundColor: tokens().chatInputBg,
-                fontSize: 11,
+                fontSize: 13,
                 color: tokens().textPrimary,
                 placeholderColor: tokens().textTertiary,
               }}
@@ -359,7 +359,7 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
         </If>
 
         <If when={teamCommentComposing()}>
-          <Text testID="team-ime-indicator" style={{ fontSize: 11, color: tokens().info }}>
+          <Text testID="team-ime-indicator" style={{ fontSize: 13, color: tokens().info }}>
             {tr("solo.imeComposing")}
           </Text>
         </If>
@@ -393,13 +393,13 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
               style={{
                 paddingHorizontal: 10,
                 paddingVertical: 6,
-                borderRadius: 7,
+                borderRadius: 8,
                 borderWidth: 1,
                 borderColor: tokens().borderDefault,
                 backgroundColor: tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>插入示例文案</Text>
+              <Text style={{ fontSize: 14, color: tokens().textSecondary }}>插入示例文案</Text>
             </Button>
           </If>
           <Button
@@ -410,11 +410,11 @@ export function IssueCommentsSection(props: { issue: () => TeamIssueDetail }) {
             style={{
               paddingHorizontal: 14,
               paddingVertical: 6,
-              borderRadius: 7,
+              borderRadius: 8,
               backgroundColor: tokens().accentBg,
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
               {tr("team.submitComment")}
             </Text>
           </Button>

@@ -148,6 +148,13 @@ export interface SoloMessage {
   approval?: SoloApprovalRequest;
   usage?: SoloMessageUsage;
   createdAt: number;
+  /**
+   * When the assistant turn stopped streaming (epoch ms). Drives the "Worked Xs" summary of the
+   * work group (upstream `WorkGroupBlock` durationMs); absent for legacy rows → "Work details".
+   */
+  completedAt?: number;
+  /** Work group (thinking + tool calls) expanded after the turn completed; view state. */
+  workExpanded?: boolean;
 }
 
 export interface SoloGoalInfo {

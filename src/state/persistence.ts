@@ -44,6 +44,7 @@ interface SessionExtendedMeta {
 interface MessageExtendedMeta {
   thinking?: string;
   toolCalls?: SoloMessage["toolCalls"];
+  completedAt?: number;
 }
 
 interface PersistedAccountBundle {
@@ -195,8 +196,8 @@ export function persistRealAccountState(
       }
       const msgs = msgMap[s.id] ?? [];
       for (const m of msgs) {
-        if (m.thinking || (m.toolCalls && m.toolCalls.length > 0)) {
-          msgMetaMap[m.id] = { thinking: m.thinking, toolCalls: m.toolCalls };
+        if (m.thinking || (m.toolCalls && m.toolCalls.length > 0) || m.completedAt !== undefined) {
+          msgMetaMap[m.id] = { thinking: m.thinking, toolCalls: m.toolCalls, completedAt: m.completedAt };
         }
         if (isDirty) {
           try {
@@ -401,6 +402,7 @@ export async function hydrateRealAccountState(
               thinking: mExt?.thinking,
               toolCalls: mExt?.toolCalls,
               createdAt: m.created_at,
+              completedAt: mExt?.completedAt,
               streaming: false,
             };
           });
@@ -440,6 +442,7 @@ export const PERSISTED_UI_PREF_KEYS = [
   "wallpaperMode",
   "locale",
   "leftSidebarWidth",
+  "leftSidebarRail",
   "rightSidebarWidth",
 ] as const;
 

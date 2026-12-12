@@ -12,6 +12,7 @@ import {
   learnSkillNameDraft,
 } from "../../state/rightSidebarExtrasStore";
 import { activeTheme } from "../../theme/themeStore";
+import { modalOverlayColor, themeShadow } from "../../theme/elevation";
 
 /** Modal overlay for distilling the current Solo conversation into a reusable personal SKILL.md. */
 export function LearnSkillModal() {
@@ -47,7 +48,7 @@ export function LearnSkillModal() {
       onOpenChange={({ open }) => {
         if (!open) closeLearnSkillModal();
       }}
-      backdropStyle={{ backgroundColor: "#00000080" }}
+      backdropStyle={{ backgroundColor: modalOverlayColor() }}
       style={{
         position: "absolute",
         top: 0,
@@ -71,7 +72,7 @@ export function LearnSkillModal() {
             backgroundColor: tokens().surfaceElevated,
             gap: 12,
             pointerEvents: "auto",
-            boxShadow: [{ x: 0, y: 16, blur: 40, color: "#00000060" }],
+            boxShadow: themeShadow("softPanel"),
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -97,12 +98,12 @@ export function LearnSkillModal() {
             </Button>
           </View>
 
-          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
             {tr("learnSkill.desc")}
           </Text>
 
           <View style={{ gap: 6 }}>
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
               {tr("learnSkill.nameLabel")}
             </Text>
             <Input
@@ -117,7 +118,7 @@ export function LearnSkillModal() {
                 borderWidth: 1,
                 borderColor: tokens().chatInputBorder,
                 backgroundColor: tokens().chatInputBg,
-                fontSize: 12,
+                fontSize: 13,
                 color: tokens().textPrimary,
                 placeholderColor: tokens().textTertiary,
                 caretColor: tokens().accentBg,
@@ -126,7 +127,7 @@ export function LearnSkillModal() {
           </View>
 
           <View style={{ gap: 6 }}>
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
               SKILL.md
             </Text>
             <Input
@@ -142,7 +143,7 @@ export function LearnSkillModal() {
                 borderWidth: 1,
                 borderColor: tokens().chatInputBorder,
                 backgroundColor: tokens().chatInputBg,
-                fontSize: 12,
+                fontSize: 13,
                 color: tokens().textPrimary,
                 caretColor: tokens().accentBg,
               }}
@@ -164,7 +165,7 @@ export function LearnSkillModal() {
                 justifyContent: "center",
               }}
             >
-              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("dialog.cancel")}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("dialog.cancel")}</Text>
             </Button>
             <Button
               testID="learn-skill-save-btn"
@@ -180,7 +181,7 @@ export function LearnSkillModal() {
                 justifyContent: "center",
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("plugins.installSkill")}
               </Text>
             </Button>

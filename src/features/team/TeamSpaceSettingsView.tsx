@@ -84,7 +84,7 @@ export function TeamSpaceSettingsView() {
     borderWidth: 1,
     borderColor: tokens().chatInputBorder,
     backgroundColor: tokens().chatInputBg,
-    fontSize: 12,
+    fontSize: 14,
     color: tokens().textPrimary,
     placeholderColor: tokens().textTertiary,
     caretColor: tokens().accentBg,
@@ -150,7 +150,7 @@ export function TeamSpaceSettingsView() {
         }}
         contentStyle={{ padding: 12, gap: 4 }}
       >
-        <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 8, paddingBottom: 4 }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 8, paddingBottom: 4 }}>
           {tr("team.nav.settings")}
         </Text>
         <Each of={SPACE_SETTINGS_TABS} key={(t) => t.id}>
@@ -195,7 +195,7 @@ export function TeamSpaceSettingsView() {
                   style={{
                     flex: 1,
                     minWidth: 0,
-                    fontSize: 12,
+                    fontSize: 14,
                     fontWeight: active() ? "600" : "400",
                     color: active() ? tokens().textPrimary : tokens().textSecondary,
                     numberOfLines: 1,
@@ -218,7 +218,7 @@ export function TeamSpaceSettingsView() {
             </Text>
             <View style={cardStyle()}>
               <View style={{ gap: 4 }}>
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
                   {tr("team.settings.spaceName")}
                 </Text>
                 <Input
@@ -230,7 +230,7 @@ export function TeamSpaceSettingsView() {
                 />
               </View>
               <View style={{ gap: 4 }}>
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
                   {tr("team.settings.spacePrefix")}
                 </Text>
                 <Input
@@ -242,7 +242,7 @@ export function TeamSpaceSettingsView() {
                 />
               </View>
               <View style={{ gap: 4 }}>
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
                   {tr("team.settings.spaceDesc")}
                 </Text>
                 <Input
@@ -254,7 +254,7 @@ export function TeamSpaceSettingsView() {
                 />
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                <Text style={{ fontSize: 13, color: tokens().textTertiary }}>
                   {`slug: ${activeSpace()?.slug ?? ""}`}
                 </Text>
                 <Button
@@ -269,21 +269,21 @@ export function TeamSpaceSettingsView() {
                     backgroundColor: tokens().accentBg,
                   }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                     {tr("team.settings.save")}
                   </Text>
                 </Button>
               </View>
               <If when={generalSavedHint()}>
-                {(msg) => <Text testID="team-settings-saved-hint" style={{ fontSize: 11, color: tokens().success }}>{msg()}</Text>}
+                {(msg) => <Text testID="team-settings-saved-hint" style={{ fontSize: 13, color: tokens().success }}>{msg()}</Text>}
               </If>
             </View>
 
             <View style={cardStyle()}>
-              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                 {tr("team.settings.inviteTitle")}
               </Text>
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                 {spaceInviteUrl() || tr("team.settings.inviteHint")}
               </Text>
               <View style={{ flexDirection: "row" }}>
@@ -305,7 +305,7 @@ export function TeamSpaceSettingsView() {
                   }}
                 >
                   <Icon name="link" size={13} color={tokens().textPrimary} />
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 14, color: tokens().textPrimary }}>
                     {tr("team.settings.copyInvite")}
                   </Text>
                 </Button>
@@ -341,7 +341,7 @@ export function TeamSpaceSettingsView() {
                   backgroundColor: tokens().surfaceCard,
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{newMemberRole()}</Text>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{newMemberRole()}</Text>
               </Button>
               <Button
                 testID="team-settings-member-add-btn"
@@ -350,7 +350,7 @@ export function TeamSpaceSettingsView() {
                 }}
                 style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("team.settings.addMember")}
                 </Text>
               </Button>
@@ -369,10 +369,10 @@ export function TeamSpaceSettingsView() {
                     }}
                   >
                     <View style={{ gap: 2 }}>
-                      <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                         {m().display_name}
                       </Text>
-                      <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                         {`@${m().username} · ${m().role}`}
                       </Text>
                     </View>
@@ -398,7 +398,7 @@ export function TeamSpaceSettingsView() {
                             borderColor: tokens().borderSubtle,
                           }}
                         >
-                          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                          <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                             {m().role === "admin" ? "→ member" : "→ admin"}
                           </Text>
                         </Button>
@@ -460,7 +460,7 @@ export function TeamSpaceSettingsView() {
                   }}
                   style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                     {tr("team.settings.addLabel")}
                   </Text>
                 </Button>
@@ -473,7 +473,7 @@ export function TeamSpaceSettingsView() {
                       style={{
                         width: 18,
                         height: 18,
-                        borderRadius: 9,
+                        borderRadius: 8,
                         backgroundColor: hex(),
                         borderWidth: newLabelColor() === hex() ? 2 : 0,
                         borderColor: tokens().textPrimary,
@@ -501,14 +501,14 @@ export function TeamSpaceSettingsView() {
                         style={{
                           width: 10,
                           height: 10,
-                          borderRadius: 5,
+                          borderRadius: 6,
                           backgroundColor: lbl().color ?? "#3b82f6",
                         }}
                       />
-                      <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                         {lbl().name}
                       </Text>
-                      <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{lbl().color}</Text>
+                      <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{lbl().color}</Text>
                     </View>
                     <Button
                       testID={`team-label-del-${lbl().id}`}

@@ -130,7 +130,7 @@ export function ShareLinkOnboardingCard() {
         gap: 8,
       }}
     >
-      <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+      <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
         {tr("team.p1.shareLinkJoinTitle")}
       </Text>
       <View style={{ flexDirection: "row", gap: 6 }}>
@@ -147,7 +147,7 @@ export function ShareLinkOnboardingCard() {
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 11,
+              fontSize: 13,
               color: tokens().textPrimary,
             }}
           />
@@ -157,7 +157,7 @@ export function ShareLinkOnboardingCard() {
           onPress={() => void handlePreview()}
           style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
             {tr("team.p1.previewJoin")}
           </Text>
         </Button>
@@ -169,7 +169,7 @@ export function ShareLinkOnboardingCard() {
             testID="team-share-code-preview-result"
             style={{
               padding: 8,
-              borderRadius: 7,
+              borderRadius: 8,
               backgroundColor: tokens().surfaceElevated,
               flexDirection: "row",
               alignItems: "center",
@@ -177,7 +177,7 @@ export function ShareLinkOnboardingCard() {
               gap: 8,
             }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
               {`${preview().space_name} (${preview().role})`}
             </Text>
             <Button
@@ -185,7 +185,7 @@ export function ShareLinkOnboardingCard() {
               onPress={() => void handleConfirmJoin()}
               style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().success }}
             >
-              <Text style={{ fontSize: 10, fontWeight: "600", color: "#ffffff" }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>
                 {tr("team.p1.confirmJoin")}
               </Text>
             </Button>
@@ -193,7 +193,7 @@ export function ShareLinkOnboardingCard() {
         )}
       </If>
 
-      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+      <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
         {tr("team.p1.guestProjectsTitle")}
       </Text>
       <If when={spaceProjects().length > 0}>
@@ -215,7 +215,7 @@ export function ShareLinkOnboardingCard() {
                     backgroundColor: selected() ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{proj().name}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{proj().name}</Text>
                 </Button>
               );
             }}
@@ -236,7 +236,7 @@ export function ShareLinkOnboardingCard() {
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 11,
+              fontSize: 13,
               color: tokens().textPrimary,
             }}
           />
@@ -254,7 +254,7 @@ export function ShareLinkOnboardingCard() {
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 11,
+              fontSize: 13,
               color: tokens().textPrimary,
             }}
           />
@@ -264,7 +264,7 @@ export function ShareLinkOnboardingCard() {
           onPress={() => void handleSaveGuestAccess()}
           style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.settings.save")}</Text>
+          <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("team.settings.save")}</Text>
         </Button>
       </View>
     </View>
@@ -319,7 +319,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
               {tr("team.p1.wakeupsTitle")}
             </Text>
             <AppSwitch
@@ -329,11 +329,11 @@ export function TeamSpaceSettingsP1TabContent(props: {
               onChange={(checked) => spaceWakeupEnabled.set(checked)}
             />
           </View>
-          <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+          <Text style={{ fontSize: 13, color: tokens().textTertiary }}>
             {spaceWakeupConfig().builtin_instruction}
           </Text>
           <If when={spaceWakeupConfig().customized > 0}>
-            <Text testID="team-settings-wakeup-customized-count" style={{ fontSize: 10, color: tokens().info }}>
+            <Text testID="team-settings-wakeup-customized-count" style={{ fontSize: 12, color: tokens().info }}>
               {`Custom overrides active on ${spaceWakeupConfig().customized} issue(s)`}
             </Text>
           </If>
@@ -346,11 +346,11 @@ export function TeamSpaceSettingsP1TabContent(props: {
             style={{
               minHeight: 68,
               padding: 8,
-              borderRadius: 7,
+              borderRadius: 8,
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 12,
+              fontSize: 14,
               color: tokens().textPrimary,
             }}
           />
@@ -367,9 +367,9 @@ export function TeamSpaceSettingsP1TabContent(props: {
               );
               showToast({ title: tr("team.settings.saved"), tone: "success" });
             }}
-            style={{ alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
+            style={{ alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
               {tr("team.settings.save")}
             </Text>
           </Button>
@@ -388,7 +388,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
             gap: 10,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {`${tr("team.p1.propertiesTitle")} (${spaceCustomProperties().filter((p) => !p.archived).length}/20)`}
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
@@ -405,7 +405,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 13,
                   color: tokens().textPrimary,
                 }}
               />
@@ -423,7 +423,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 13,
                   color: tokens().textPrimary,
                 }}
               />
@@ -445,7 +445,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
               }}
               style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("team.p1.addProperty")}
               </Text>
             </Button>
@@ -459,11 +459,11 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   style={{
                     paddingHorizontal: 7,
                     paddingVertical: 2,
-                    borderRadius: 5,
+                    borderRadius: 6,
                     backgroundColor: propTypeDraft() === t() ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{t()}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{t()}</Text>
                 </Button>
               )}
             </Each>
@@ -475,7 +475,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   testID={`team-prop-row-${prop().id}`}
                   style={{
                     padding: 8,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     backgroundColor: tokens().surfaceElevated,
                     flexDirection: "row",
                     alignItems: "center",
@@ -484,11 +484,11 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   }}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {`${prop().name} (${prop().type})${prop().archived ? " [Archived]" : ""}`}
                     </Text>
                     <If when={Boolean(prop().description)}>
-                      <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{prop().description}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{prop().description}</Text>
                     </If>
                   </View>
                   <View style={{ flexDirection: "row", gap: 5 }}>
@@ -496,9 +496,9 @@ export function TeamSpaceSettingsP1TabContent(props: {
                       onPress={() =>
                         void toggleArchivePropertyAction(connectionMode(), credentials(), prop(), refreshCurrentCredentials)
                       }
-                      style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                      style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                      <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                         {prop().archived ? tr("team.p1.unarchive") : tr("orca.archive")}
                       </Text>
                     </Button>
@@ -530,11 +530,11 @@ export function TeamSpaceSettingsP1TabContent(props: {
             gap: 10,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {tr("team.p1.preferencesTitle")}
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.prefRunningReply")}</Text>
+            <Text style={{ fontSize: 14, color: tokens().textPrimary }}>{tr("team.p1.prefRunningReply")}</Text>
             <View style={{ flexDirection: "row", gap: 5 }}>
               {(["steer", "after_run"] as const).map((mode) => (
                 <Button
@@ -550,13 +550,13 @@ export function TeamSpaceSettingsP1TabContent(props: {
                       teamDevicePrefs().runningReply === mode ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{mode}</Text>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{mode}</Text>
                 </Button>
               ))}
             </View>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.prefIssueOpenMode")}</Text>
+            <Text style={{ fontSize: 14, color: tokens().textPrimary }}>{tr("team.p1.prefIssueOpenMode")}</Text>
             <View style={{ flexDirection: "row", gap: 5 }}>
               {(["page", "peek"] as const).map((mode) => (
                 <Button
@@ -572,13 +572,13 @@ export function TeamSpaceSettingsP1TabContent(props: {
                       teamDevicePrefs().issueOpenMode === mode ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{mode}</Text>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{mode}</Text>
                 </Button>
               ))}
             </View>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.prefQuotaRetry")}</Text>
+            <Text style={{ fontSize: 14, color: tokens().textPrimary }}>{tr("team.p1.prefQuotaRetry")}</Text>
             <AppSwitch
               testID="team-pref-quota-retry-switch"
               checked={teamDevicePrefs().teamQuotaAutoRetry}
@@ -608,7 +608,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
             gap: 8,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {tr("team.p1.notificationsTitle")}
           </Text>
           <Each of={[...NOTIFICATION_KEYS]} key={(k) => k}>
@@ -623,7 +623,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   borderColor: tokens().borderSubtle,
                 }}
               >
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{key()}</Text>
+                <Text style={{ fontSize: 14, color: tokens().textPrimary }}>{key()}</Text>
                 <View style={{ flexDirection: "row", gap: 4 }}>
                   {(["all", "key_updates", "muted"] as const).map((val) => (
                     <Button
@@ -641,14 +641,14 @@ export function TeamSpaceSettingsP1TabContent(props: {
                       style={{
                         paddingHorizontal: 7,
                         paddingVertical: 3,
-                        borderRadius: 5,
+                        borderRadius: 6,
                         backgroundColor:
                           spaceNotificationPrefs()[key()] === val
                             ? tokens().accentSoft
                             : tokens().surfaceElevated,
                       }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{val}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{val}</Text>
                     </Button>
                   ))}
                 </View>
@@ -670,7 +670,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
             gap: 10,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {tr("team.p1.codeVcsTitle")}
           </Text>
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
@@ -687,7 +687,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 13,
                   color: tokens().textPrimary,
                 }}
               />
@@ -705,7 +705,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 13,
                   color: tokens().textPrimary,
                 }}
               />
@@ -726,7 +726,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
               }}
               style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("team.p1.addVcs")}
               </Text>
             </Button>
@@ -738,7 +738,7 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   testID={`team-vcs-row-${conn().id}`}
                   style={{
                     padding: 8,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     backgroundColor: tokens().surfaceElevated,
                     flexDirection: "row",
                     alignItems: "center",
@@ -746,11 +746,11 @@ export function TeamSpaceSettingsP1TabContent(props: {
                   }}
                 >
                   <View style={{ gap: 2 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {conn().instance_url}
                     </Text>
                     <If when={Boolean(conn().repo_namespace)}>
-                      <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                      <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                         {`namespace: ${conn().repo_namespace}`}
                       </Text>
                     </If>

@@ -75,7 +75,7 @@ export function ModeSwitcher() {
             flex: 1,
             height: 30,
             paddingHorizontal: 10,
-            borderRadius: 7,
+            borderRadius: 8,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
@@ -117,7 +117,7 @@ export function ModeSwitcher() {
             flex: 1,
             height: 30,
             paddingHorizontal: 10,
-            borderRadius: 7,
+            borderRadius: 8,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
@@ -292,7 +292,7 @@ export function ModeSwitcher() {
                 style={{
                   paddingHorizontal: 9,
                   paddingVertical: 6,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
@@ -308,7 +308,7 @@ export function ModeSwitcher() {
                 style={{
                   paddingHorizontal: 9,
                   paddingVertical: 6,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
@@ -329,7 +329,7 @@ export function ModeSwitcher() {
                 }}
                 style={{
                   paddingVertical: 7,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   backgroundColor: tokens().accentBg,
                   alignItems: "center",
                 }}

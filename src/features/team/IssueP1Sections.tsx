@@ -152,7 +152,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
           >
             <Text
               style={{
-                fontSize: 11,
+                fontSize: 13,
                 fontWeight: subTab() === id ? "700" : "500",
                 color: subTab() === id ? tokens().accentBg : tokens().textSecondary,
               }}
@@ -180,7 +180,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 13,
                   color: tokens().textPrimary,
                 }}
               />
@@ -196,11 +196,11 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
 
           <If when={searchHits().length > 0}>
             <View style={{ padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceElevated, gap: 3 }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().accentBg }}>
                 {`${tr("rsb.files.grepMatches")} (${searchHits().length})`}
               </Text>
               <Each of={searchHits()} key={(h) => h.id}>
-                {(hit) => <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{`• ${hit().content}`}</Text>}
+                {(hit) => <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{`• ${hit().content}`}</Text>}
               </Each>
             </View>
           </If>
@@ -212,21 +212,21 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                   testID={`team-timeline-entry-${entry().id}`}
                   style={{
                     padding: 8,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     backgroundColor: tokens().surfaceElevated,
                     gap: 4,
                   }}
                 >
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                    <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textTertiary }}>
                       {entry().type === "activity"
                         ? `${entry().actor_type ?? "system"} · ${entry().action ?? "activity"}`
                         : `${entry().author_type ?? "member"} · comment${entry().resolved_at ? " (Resolved)" : ""}`}
                     </Text>
-                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{entry().created_at}</Text>
+                    <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{entry().created_at}</Text>
                   </View>
                   <If when={Boolean(entry().content)}>
-                    <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{entry().content}</Text>
+                    <Text style={{ fontSize: 14, color: tokens().textPrimary }}>{entry().content}</Text>
                   </If>
                   <If when={entry().type === "comment"}>
                     <View style={{ flexDirection: "row", gap: 6 }}>
@@ -242,9 +242,9 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                             refreshCurrentCredentials,
                           )
                         }
-                        style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                        style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                       >
-                        <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+                        <Text style={{ fontSize: 12, color: tokens().accentBg }}>
                           {entry().resolved_at ? tr("team.p1.reopenThread") : tr("team.p1.resolveThread")}
                         </Text>
                       </Button>
@@ -264,9 +264,9 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                             refreshCurrentCredentials,
                           )
                         }
-                        style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                        style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                       >
-                        <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+                        <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                           {`👍 ${entry().reactions?.find((r) => r.emoji === "👍")?.count ?? 0}`}
                         </Text>
                       </Button>
@@ -282,7 +282,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
       <If when={subTab() === "deliverables"}>
         <View testID="team-issue-deliverables-section" style={{ gap: 6 }}>
           <If when={deliverables().length === 0}>
-            <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tr("team.p1.noDeliverables")}</Text>
+            <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("team.p1.noDeliverables")}</Text>
           </If>
           <Each of={deliverables()} key={(d) => d.key}>
             {(file) => (
@@ -290,7 +290,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                 testID={`team-deliverable-${file().key}`}
                 style={{
                   padding: 8,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   backgroundColor: tokens().surfaceElevated,
                   flexDirection: "row",
                   alignItems: "center",
@@ -299,10 +299,10 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                 }}
               >
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                     {file().latest.filename}
                   </Text>
-                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                  <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                     {`v${file().versions.length} · ${file().latest.size_bytes ?? 0} B · ${file().latest.created_at ?? ""}`}
                   </Text>
                 </View>
@@ -322,11 +322,11 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 3,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor: blockerMode() === "issues" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p1.blockedByIssues")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.blockedByIssues")}</Text>
             </Button>
             <Button
               testID="team-blocker-mode-actor"
@@ -334,18 +334,18 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 3,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor: blockerMode() === "actor" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p1.blockedByActor")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.blockedByActor")}</Text>
             </Button>
             <Button
               testID="team-blocker-clear-btn"
               onPress={() => void handleClearBlocker()}
-              style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: tokens().borderDefault }}
+              style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderDefault }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p1.clearBlocker")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p1.clearBlocker")}</Text>
             </Button>
           </View>
 
@@ -366,7 +366,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                       borderWidth: 1,
                       borderColor: tokens().chatInputBorder,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 11,
+                      fontSize: 13,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -384,7 +384,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                       borderWidth: 1,
                       borderColor: tokens().chatInputBorder,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 11,
+                      fontSize: 13,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -394,7 +394,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                   onPress={() => void handleSaveBlocker()}
                   style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
                 </Button>
               </View>
             }
@@ -413,7 +413,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                     borderWidth: 1,
                     borderColor: tokens().chatInputBorder,
                     backgroundColor: tokens().chatInputBg,
-                    fontSize: 11,
+                    fontSize: 13,
                     color: tokens().textPrimary,
                   }}
                 />
@@ -423,7 +423,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                 onPress={() => void handleSaveBlocker()}
                 style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
               </Button>
             </View>
           </If>
@@ -442,7 +442,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 13,
                   color: tokens().textPrimary,
                 }}
               />
@@ -452,12 +452,12 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
               onPress={() => void handleMarkDuplicate()}
               style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.p1.markDuplicate")}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("team.p1.markDuplicate")}</Text>
             </Button>
           </View>
 
           <If when={Boolean(duplicatesInfo().duplicate_of)}>
-            <Text style={{ fontSize: 11, color: tokens().warning }}>
+            <Text style={{ fontSize: 13, color: tokens().warning }}>
               {`Duplicate of: ${duplicatesInfo().duplicate_of?.identifier}`}
             </Text>
           </If>
@@ -535,7 +535,7 @@ export function TeamSavedViewsBar(props: {
               else={
                 <>
                   <Button onPress={() => props.onApplyView(view())}>
-                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{view().name}</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{view().name}</Text>
                   </Button>
                   <Button
                     testID={`team-saved-view-rename-${view().id}`}
@@ -572,7 +572,7 @@ export function TeamSavedViewsBar(props: {
                     borderWidth: 1,
                     borderColor: tokens().accentBg,
                     backgroundColor: tokens().chatInputBg,
-                    fontSize: 10,
+                    fontSize: 12,
                     color: tokens().textPrimary,
                   }}
                 />
@@ -597,7 +597,7 @@ export function TeamSavedViewsBar(props: {
             onPress={() => creating.set(true)}
             style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: tokens().accentSoft }}
           >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentBg }}>
               {`+ ${tr("team.p1.saveView")}`}
             </Text>
           </Button>
@@ -618,7 +618,7 @@ export function TeamSavedViewsBar(props: {
                 borderWidth: 1,
                 borderColor: tokens().accentBg,
                 backgroundColor: tokens().chatInputBg,
-                fontSize: 11,
+                fontSize: 13,
                 color: tokens().textPrimary,
               }}
             />
@@ -628,7 +628,7 @@ export function TeamSavedViewsBar(props: {
             onPress={() => void handleSaveCurrentView()}
             style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>{tr("team.settings.save")}</Text>
           </Button>
           <Button onPress={() => creating.set(false)} style={{ padding: 3 }}>
             <Icon name="x" size={11} color={tokens().textTertiary} />
@@ -652,7 +652,7 @@ export function IssueGanttBoardView(props: {
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0, flexShrink: 1 }}>
           <Icon name="calendar" size={13} color={tokens().accentBg} />
-          <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}>
             {tr("team.p1.ganttTimeline")}
           </Text>
         </View>
@@ -668,7 +668,7 @@ export function IssueGanttBoardView(props: {
                 backgroundColor: ganttZoomLevel() === z ? tokens().accentSoft : tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                 {z.toUpperCase()}
               </Text>
             </Button>
@@ -697,12 +697,12 @@ export function IssueGanttBoardView(props: {
                 }}
               >
                 <View style={{ width: 128, gap: 2, minWidth: 0 }}>
-                  <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, numberOfLines: 1, textOverflow: "ellipsis" }}>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textTertiary, numberOfLines: 1, textOverflow: "ellipsis" }}>
                     {`${issue().identifier} · ${issue().status_name}`}
                   </Text>
                   <Text
                     style={{
-                      fontSize: 11,
+                      fontSize: 13,
                       color: tokens().textPrimary,
                       numberOfLines: 1,
                       textOverflow: "ellipsis",
@@ -723,7 +723,7 @@ export function IssueGanttBoardView(props: {
                       justifyContent: "center",
                     }}
                   >
-                    <Text style={{ fontSize: 9, fontWeight: "600", color: tokens().accentFg }}>
+                    <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
                       {issue().priority.toUpperCase()}
                     </Text>
                   </View>

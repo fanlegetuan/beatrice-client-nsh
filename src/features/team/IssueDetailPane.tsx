@@ -85,7 +85,7 @@ export function IssueDetailPane() {
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 6,
-    fontSize: 11,
+    fontSize: 13,
     color: tokens().textPrimary,
   });
 
@@ -96,7 +96,7 @@ export function IssueDetailPane() {
     borderWidth: 1,
     borderColor: tokens().chatInputBorder,
     backgroundColor: tokens().chatInputBg,
-    fontSize: 11,
+    fontSize: 13,
     color: tokens().textPrimary,
   });
 
@@ -136,7 +136,7 @@ export function IssueDetailPane() {
       >
         <Text
           style={{
-            fontSize: 11,
+            fontSize: 13,
             color: tokens().textPrimary,
             numberOfLines: 1,
             textOverflow: "ellipsis",
@@ -162,7 +162,7 @@ export function IssueDetailPane() {
           <View testID="team-issue-detail" style={{ gap: 14, width: "100%", minWidth: 0, maxWidth: 800 }}>
             <View style={{ gap: 8, width: "100%", minWidth: 0 }}>
               <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%", minWidth: 0 }}>
-                <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().accentBg }}>
                   {`${issue().identifier} · ${resolveActorName(
                     issue().space_id || activeSpaceId(),
                     issue().assignee_type ?? "member",
@@ -284,7 +284,7 @@ export function IssueDetailPane() {
                     gap: 6,
                   }}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {`${tr("team.runs")} (${(runsByIssue()[issue().id] ?? []).length})`}
                   </Text>
                   <Each of={runsByIssue()[issue().id] ?? []} key={(r) => r.id}>
@@ -305,14 +305,14 @@ export function IssueDetailPane() {
                         }}
                       >
                         <View style={{ flex: 1, minWidth: 140, gap: 2 }}>
-                          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                             {`${run().employee_name} · ${run().status} · ${run().started_at}`}
                           </Text>
                           <If when={Boolean(run().summary)}>
-                            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().summary!}</Text>
+                            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{run().summary!}</Text>
                           </If>
                           <If when={Boolean(run().tokens || run().duration_ms)}>
-                            <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                            <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                               {`${run().tokens ? `${run().tokens} tok` : ""}${run().tokens && run().duration_ms ? " · " : ""}${run().duration_ms ? `${Math.round(run().duration_ms! / 1000)}s` : ""}`}
                             </Text>
                           </If>
@@ -331,13 +331,13 @@ export function IssueDetailPane() {
                             style={{
                               paddingHorizontal: 7,
                               paddingVertical: 4,
-                              borderRadius: 5,
+                              borderRadius: 6,
                               borderWidth: 1,
                               borderColor: tokens().borderDefault,
                               backgroundColor: tokens().surfaceElevated,
                             }}
                           >
-                            <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+                            <Text style={{ fontSize: 12, color: tokens().accentBg }}>
                               {tr("team.p2.runTranscript")}
                             </Text>
                           </Button>
@@ -356,11 +356,11 @@ export function IssueDetailPane() {
                               style={{
                                 paddingHorizontal: 8,
                                 paddingVertical: 4,
-                                borderRadius: 5,
+                                borderRadius: 6,
                                 backgroundColor: tokens().destructive,
                               }}
                             >
-                              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                                 {tr("team.stop")}
                               </Text>
                             </Button>
@@ -381,13 +381,13 @@ export function IssueDetailPane() {
                               style={{
                                 paddingHorizontal: 8,
                                 paddingVertical: 4,
-                                borderRadius: 5,
+                                borderRadius: 6,
                                 borderWidth: 1,
                                 borderColor: tokens().borderDefault,
                                 backgroundColor: tokens().surfaceElevated,
                               }}
                             >
-                              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.replay")}</Text>
+                              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.replay")}</Text>
                             </Button>
                           </If>
                         </View>
@@ -439,7 +439,7 @@ export function IssueDetailPane() {
                             backgroundColor: lbl().color ?? "#3b82f6",
                           }}
                         />
-                        <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{lbl().name}</Text>
+                        <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{lbl().name}</Text>
                       </Button>
                     );
                   }}
@@ -476,7 +476,7 @@ export function IssueDetailPane() {
                       }}
                     >
                       <Icon name="zap" size={10} color={tokens().accentBg} />
-                      <Text style={{ fontSize: 10, color: tokens().accentBg }}>{qa().name}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().accentBg }}>{qa().name}</Text>
                     </Button>
                   )}
                 </Each>
@@ -493,7 +493,7 @@ export function IssueDetailPane() {
                     backgroundColor: tokens().surfaceCard,
                   }}
                 >
-                  <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                     {extrasOpen() ? tr("team.issueExtrasHide") : tr("team.issueExtrasShow")}
                   </Text>
                 </Button>
@@ -513,7 +513,7 @@ export function IssueDetailPane() {
                 }}
               >
                 <View style={{ gap: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {`${tr("team.subIssuesTitle")} (${subIssues().length})`}
                   </Text>
                   <View style={{ flexDirection: "row", gap: 6 }}>
@@ -544,14 +544,14 @@ export function IssueDetailPane() {
                       }}
                       style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("team.subIssueAdd")}
                       </Text>
                     </Button>
                   </View>
                   <Each of={subIssues()} key={(sub) => sub.id}>
                     {(sub) => (
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                         {`↳ ${sub().identifier} [${sub().status_name}] ${sub().title}`}
                       </Text>
                     )}
@@ -559,7 +559,7 @@ export function IssueDetailPane() {
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {`${tr("team.wakeupsTitle")} (${wakeups().length})`}
                   </Text>
                   <View style={{ flexDirection: "row", gap: 6 }}>
@@ -595,7 +595,7 @@ export function IssueDetailPane() {
                       }}
                       style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("team.wakeupAdd")}
                       </Text>
                     </Button>
@@ -603,7 +603,7 @@ export function IssueDetailPane() {
                   <Each of={wakeups()} key={(w) => w.id}>
                     {(w) => (
                       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                        <Text style={{ fontSize: 11, color: tokens().textPrimary, flex: 1 }}>
+                        <Text style={{ fontSize: 13, color: tokens().textPrimary, flex: 1 }}>
                           {`⏰ [${w().schedule}] ${w().instruction}`}
                         </Text>
                         <Button
@@ -627,7 +627,7 @@ export function IssueDetailPane() {
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {`${tr("team.prsTitle")} (${prs().length})`}
                   </Text>
                   <View style={{ flexDirection: "row", gap: 6 }}>
@@ -654,7 +654,7 @@ export function IssueDetailPane() {
                       }}
                       style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("team.prLink")}
                       </Text>
                     </Button>
@@ -662,7 +662,7 @@ export function IssueDetailPane() {
                   <Each of={prs()} key={(pr) => pr.id}>
                     {(pr) => (
                       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                        <Text style={{ fontSize: 11, color: tokens().info, flex: 1 }}>
+                        <Text style={{ fontSize: 13, color: tokens().info, flex: 1 }}>
                           {`PR [${pr().state}] ${pr().title}`}
                         </Text>
                         <Button
@@ -678,7 +678,7 @@ export function IssueDetailPane() {
                           }}
                           style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                         >
-                          <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.prDiff")}</Text>
+                          <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.prDiff")}</Text>
                         </Button>
                         <Button
                           testID={`team-pr-unlink-${pr().id}`}
@@ -701,7 +701,7 @@ export function IssueDetailPane() {
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {tr("team.metaTitle")}
                   </Text>
                   <View style={{ flexDirection: "row", gap: 6 }}>
@@ -745,13 +745,13 @@ export function IssueDetailPane() {
                       }}
                       style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>+</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>+</Text>
                     </Button>
                   </View>
                   <Each of={metaEntries()} key={([k]) => k}>
                     {(pair) => (
                       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                        <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                           {`${pair()[0]}: ${pair()[1]}`}
                         </Text>
                         <Button

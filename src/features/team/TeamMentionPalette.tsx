@@ -111,7 +111,7 @@ export function TeamMentionPalette(props: {
           gap: 4,
         }}
       >
-        <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
+        <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
           {tr("team.mention.heading")}
         </Text>
         <Each of={items()} key={(it) => `${it.kind}-${it.id}`}>
@@ -136,14 +136,14 @@ export function TeamMentionPalette(props: {
                   size={12}
                   color={tokens().accentBg}
                 />
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                   {`@${it().handle}`}
                 </Text>
                 <Text
                   style={{
                     flex: 1,
                     minWidth: 0,
-                    fontSize: 11,
+                    fontSize: 13,
                     color: tokens().textSecondary,
                     numberOfLines: 1,
                     textOverflow: "ellipsis",
@@ -152,7 +152,7 @@ export function TeamMentionPalette(props: {
                   {it().label}
                 </Text>
               </View>
-              <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+              <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                 {tr(
                   it().kind === "employee"
                     ? "team.mention.employee"

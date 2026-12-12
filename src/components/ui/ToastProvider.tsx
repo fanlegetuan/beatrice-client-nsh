@@ -2,6 +2,7 @@ import { effect, Overlay, signal, Text, View } from "nsh";
 import { Button, Toast, ToastManager, ToastStack } from "nsh/base";
 import { activeTheme } from "../../theme/themeStore";
 import { Icon, type IconName } from "../Icon";
+import { themeShadow } from "../../theme/elevation";
 
 export type ToastTone = "info" | "success" | "warning" | "error";
 
@@ -114,7 +115,7 @@ export function AppToastHost() {
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 10,
-                    boxShadow: [{ x: 0, y: 8, blur: 20, color: "#00000044" }],
+                    boxShadow: themeShadow("menu"),
                   }}
                 >
                   <Icon name={visual().icon} size={15} color={visual().color} />
@@ -144,7 +145,7 @@ export function AppToastHost() {
                     style={{
                       width: 22,
                       height: 22,
-                      borderRadius: 11,
+                      borderRadius: 12,
                       alignItems: "center",
                       justifyContent: "center",
                     }}

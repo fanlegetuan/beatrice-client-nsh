@@ -70,7 +70,7 @@ export function ComposerPalettes() {
             gap: 4,
           }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
             {tr("solo.slash.heading")}
           </Text>
           <Each of={filteredSlashCmds()} key={(it) => it.cmd}>
@@ -89,14 +89,14 @@ export function ComposerPalettes() {
                   gap: 10,
                 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentBg }}>
                   {item().cmd}
                 </Text>
                 <Text
                   style={{
                     flex: 1,
                     minWidth: 0,
-                    fontSize: 11,
+                    fontSize: 12,
                     color: tokens().textSecondary,
                     numberOfLines: 1,
                     textOverflow: "ellipsis",
@@ -122,7 +122,7 @@ export function ComposerPalettes() {
             gap: 4,
           }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
             {tr("solo.mention.heading")}
           </Text>
           <Each of={filteredMentions()} key={(entry) => entry.path}>
@@ -145,7 +145,7 @@ export function ComposerPalettes() {
                   size={13}
                   color={tokens().textSecondary}
                 />
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{entry().path}</Text>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{entry().path}</Text>
               </Button>
             )}
           </Each>

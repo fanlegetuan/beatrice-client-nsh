@@ -83,7 +83,7 @@ export function MediaLightboxModal() {
                 style={{
                   flex: 1,
                   minWidth: 0,
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: "600",
                   color: tokens().textPrimary,
                   numberOfLines: 1,
@@ -93,7 +93,7 @@ export function MediaLightboxModal() {
                 {st().title}
               </Text>
               <If when={(st().gallery?.length ?? 0) > 1}>
-                <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                   {`${st().galleryIndex + 1} / ${st().gallery?.length ?? 1}`}
                 </Text>
               </If>
@@ -129,7 +129,7 @@ export function MediaLightboxModal() {
                 onPress={() => resetMediaLightboxZoom()}
                 style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                   {`${Math.round(st().scale * 100)}%`}
                 </Text>
               </Button>
@@ -146,7 +146,7 @@ export function MediaLightboxModal() {
                 onPress={handleCopySource}
                 style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                   {st().kind === "mermaid" ? tr("lightbox.copyMmd") : tr("solo.msg.copy")}
                 </Text>
               </Button>
@@ -156,7 +156,7 @@ export function MediaLightboxModal() {
                   onPress={handleExportSvg}
                   style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>SVG</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>SVG</Text>
                 </Button>
               </If>
               <Button
@@ -164,7 +164,7 @@ export function MediaLightboxModal() {
                 onPress={handleSendToChat}
                 style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("lightbox.sendToChat")}
                 </Text>
               </Button>

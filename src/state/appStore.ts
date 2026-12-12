@@ -11,13 +11,18 @@ export {
   appMode,
   leftSidebarCollapsed,
   leftSidebarWidth,
+  leftSidebarRail,
+  LEFT_SIDEBAR_RAIL_WIDTH,
+  LEFT_SIDEBAR_MAX_WIDTH,
   rightSidebarOpen,
+  rightSidebarMaximized,
   rightSidebarWidth,
   rightSidebarTab,
   settingsOpen,
   settingsTab,
   hasOpenModal,
   setLeftSidebarWidth,
+  setLeftSidebarRail,
   setRightSidebarWidth,
   sidebarSearchQuery,
   collapsedWorkspaceIds,
@@ -91,3 +96,4 @@ export {
 export * from "./app/soloInteractiveActions";
 export * from "./app/teamShellActions";
 export * from "./app/authLifecycle";
+export * from "./app/terminalDockActions";

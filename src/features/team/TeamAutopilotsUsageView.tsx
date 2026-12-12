@@ -93,7 +93,7 @@ export function TeamAutopilotsUsageView(props: {
                 backgroundColor: tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.cronPreview")}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("team.cronPreview")}</Text>
             </Button>
             <Button
               testID="team-new-autopilot-submit"
@@ -102,7 +102,7 @@ export function TeamAutopilotsUsageView(props: {
               }}
               style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().accentBg }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("team.newAutopilot")}
               </Text>
             </Button>
@@ -120,11 +120,11 @@ export function TeamAutopilotsUsageView(props: {
                 gap: 3,
               }}
             >
-              <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().info }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().info }}>
                 {tr("team.cronPreviewNext")}
               </Text>
               <Each of={cronPreviewList()} key={(ts) => ts}>
-                {(ts) => <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{`• ${ts()}`}</Text>}
+                {(ts) => <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{`• ${ts()}`}</Text>}
               </Each>
             </View>
           </If>
@@ -148,7 +148,7 @@ export function TeamAutopilotsUsageView(props: {
                   <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
                     {ap().name}
                   </Text>
-                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 14, color: tokens().textSecondary }}>
                     {`cron: ${ap().schedule} · ${ap().employee_name} · ${ap().last_run_status}`}
                   </Text>
                 </View>
@@ -166,12 +166,12 @@ export function TeamAutopilotsUsageView(props: {
                     style={{
                       paddingHorizontal: 8,
                       paddingVertical: 5,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       borderWidth: 1,
                       borderColor: tokens().borderSubtle,
                     }}
                   >
-                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.runs")}</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("team.runs")}</Text>
                   </Button>
                   <Button
                     testID={`team-autopilot-run-${ap().id}`}
@@ -181,7 +181,7 @@ export function TeamAutopilotsUsageView(props: {
                     style={{
                       paddingHorizontal: 10,
                       paddingVertical: 5,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       backgroundColor: tokens().surfaceElevated,
                       flexDirection: "row",
                       alignItems: "center",
@@ -189,7 +189,7 @@ export function TeamAutopilotsUsageView(props: {
                     }}
                   >
                     <Icon name="play" size={11} color={tokens().textPrimary} />
-                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>触发</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>触发</Text>
                   </Button>
                   <AppSwitch
                     testID={`autopilot-switch-${ap().id}`}
@@ -210,10 +210,10 @@ export function TeamAutopilotsUsageView(props: {
             const runs = () => autopilotRunsById()[ap().id] ?? [];
             return (
               <View testID="team-autopilot-detail-panel" style={{ ...props.cardStyle(), gap: 8 }}>
-                <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
                   {`${ap().name} · ${tr("team.runs")} (${runs().length})`}
                 </Text>
-                <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                   {`手动触发端点: POST /team/v1/autopilots/${ap().id}/trigger`}
                 </Text>
                 <Each of={runs()} key={(r) => r.id}>
@@ -232,10 +232,10 @@ export function TeamAutopilotsUsageView(props: {
                       }}
                     >
                       <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                           {`${run().id} · ${run().status} · ${run().started_at}`}
                         </Text>
-                        <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().summary}</Text>
+                        <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{run().summary}</Text>
                       </View>
                       <View style={{ flexDirection: "row", gap: 4 }}>
                         <If when={run().status === "running"}>
@@ -250,9 +250,9 @@ export function TeamAutopilotsUsageView(props: {
                                 refreshToken: refreshCurrentCredentials,
                               });
                             }}
-                            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: tokens().destructive }}
+                            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: tokens().destructive }}
                           >
-                            <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("solo.stop")}</Text>
+                            <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("solo.stop")}</Text>
                           </Button>
                         </If>
                         <Button
@@ -266,9 +266,9 @@ export function TeamAutopilotsUsageView(props: {
                               refreshToken: refreshCurrentCredentials,
                             });
                           }}
-                          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: tokens().borderSubtle }}
+                          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
                         >
-                          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.replay")}</Text>
+                          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.replay")}</Text>
                         </Button>
                       </View>
                     </View>
@@ -307,7 +307,7 @@ export function TeamAutopilotsUsageView(props: {
                 backgroundColor: usageSubTab() === "usage" ? tokens().accentSoft : tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                 {tr("team.p1.usageTab")}
               </Text>
             </Button>
@@ -334,7 +334,7 @@ export function TeamAutopilotsUsageView(props: {
                 backgroundColor: usageSubTab() === "errors" ? tokens().surfaceElevated : tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: usageSubTab() === "errors" ? tokens().destructive : tokens().textPrimary }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: usageSubTab() === "errors" ? tokens().destructive : tokens().textPrimary }}>
                 {tr("team.p1.errorsTab")}
               </Text>
             </Button>
@@ -350,19 +350,19 @@ export function TeamAutopilotsUsageView(props: {
               <>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                   <View style={{ ...props.cardStyle(), minWidth: 160 }}>
-                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>总运行次数</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textTertiary }}>总运行次数</Text>
                     <Text style={{ fontSize: 22, fontWeight: "700", color: tokens().textPrimary }}>
                       {String(ov().totalRuns)}
                     </Text>
                   </View>
                   <View style={{ ...props.cardStyle(), minWidth: 160 }}>
-                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>成功完成</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textTertiary }}>成功完成</Text>
                     <Text style={{ fontSize: 22, fontWeight: "700", color: tokens().success }}>
                       {String(ov().completedRuns)}
                     </Text>
                   </View>
                   <View style={{ ...props.cardStyle(), minWidth: 160 }}>
-                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>活跃数字员工</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textTertiary }}>活跃数字员工</Text>
                     <Text style={{ fontSize: 22, fontWeight: "700", color: tokens().accentBg }}>
                       {String(ov().activeEmployees)}
                     </Text>
@@ -370,7 +370,7 @@ export function TeamAutopilotsUsageView(props: {
                 </View>
 
                 <View style={props.cardStyle()}>
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                     数字员工运行分布
                   </Text>
                   <Each of={ov().employeeActivity} key={(e) => e.employeeId}>
@@ -380,10 +380,10 @@ export function TeamAutopilotsUsageView(props: {
                       return (
                         <View style={{ gap: 4 }}>
                           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                            <Text style={{ fontSize: 14, color: tokens().textPrimary }}>
                               {emp().employeeName}
                             </Text>
-                            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                               {`${emp().runs} runs`}
                             </Text>
                           </View>
@@ -399,7 +399,7 @@ export function TeamAutopilotsUsageView(props: {
 
                 <If when={employeeRunCounts().length > 0}>
                   <View testID="team-usage-run-counts" style={props.cardStyle()}>
-                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {tr("team.usage.runCounts30d")}
                     </Text>
                     <Each of={employeeRunCounts()} key={(c) => c.employee_id}>
@@ -410,10 +410,10 @@ export function TeamAutopilotsUsageView(props: {
                         return (
                           <View style={{ gap: 3 }}>
                             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                              <Text style={{ fontSize: 14, color: tokens().textPrimary }}>
                                 {resolveActorName(activeSpaceId(), "employee", rc().employee_id, rc().employee_id)}
                               </Text>
-                              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                                 {`${rc().run_count} / 30d`}
                               </Text>
                             </View>

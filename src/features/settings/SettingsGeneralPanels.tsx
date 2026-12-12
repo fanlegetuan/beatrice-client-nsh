@@ -60,7 +60,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
             <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {credentials()?.displayName ?? credentials()?.username ?? "Operator"}
             </Text>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {connectionMode() === "real" ? tr("settings.modeReal") : tr("settings.modeDemo")}
             </Text>
           </View>
@@ -68,7 +68,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
       </View>
 
       <View style={{ ...props.cardStyle(), ...highlightBorder("send-key") }}>
-        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.sendKeyLabel")}
         </Text>
         <View style={{ flexDirection: "row", gap: 8 }}>
@@ -84,7 +84,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
               backgroundColor: composerSendKey() === "enter" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("settings.sendKey.enter")}</Text>
+            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("settings.sendKey.enter")}</Text>
           </Button>
           <Button
             testID="settings-sendkey-mod"
@@ -98,7 +98,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
               backgroundColor: composerSendKey() === "mod+enter" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("settings.sendKey.modEnter")}</Text>
+            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("settings.sendKey.modEnter")}</Text>
           </Button>
         </View>
       </View>
@@ -113,10 +113,10 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
         }}
       >
         <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
             {tr("settings.notificationsLabel")}
           </Text>
-          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
             {tr("settings.notificationsDesc")}
           </Text>
         </View>
@@ -139,10 +139,10 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
         }}
       >
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
             {tr("settings.teamSoloLabel")}
           </Text>
-          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
             {tr("settings.teamSoloDesc")}
           </Text>
         </View>
@@ -177,7 +177,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
       </View>
 
       <View style={props.cardStyle()}>
-        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.languageLabel")}
         </Text>
         <View style={{ flexDirection: "row", gap: 8 }}>
@@ -192,7 +192,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
               backgroundColor: currentLocale() === "zh-CN" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>简体中文</Text>
+            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>简体中文</Text>
           </Button>
           <Button
             onPress={() => switchLocale("en-US")}
@@ -205,7 +205,7 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
               backgroundColor: currentLocale() === "en-US" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>English</Text>
+            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>English</Text>
           </Button>
         </View>
       </View>
@@ -234,7 +234,7 @@ export function SettingsAppearancePanel(props: {
       </View>
 
       <View style={props.cardStyle()}>
-        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.themeLabel")}
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -265,7 +265,7 @@ export function SettingsAppearancePanel(props: {
                     <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: item().tokens.sidebarBg, borderWidth: 1, borderColor: item().tokens.borderDefault }} />
                     <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: item().tokens.accentBg, borderWidth: 1, borderColor: item().tokens.borderDefault }} />
                   </View>
-                  <Text style={{ fontSize: 12, fontWeight: selected() ? "600" : "500", color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}>
+                  <Text style={{ fontSize: 13, fontWeight: selected() ? "600" : "500", color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}>
                     {item().name}
                   </Text>
                 </Button>
@@ -276,7 +276,7 @@ export function SettingsAppearancePanel(props: {
       </View>
 
       <View style={props.cardStyle()}>
-        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.wallpaperLabel")}
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -294,7 +294,7 @@ export function SettingsAppearancePanel(props: {
                   backgroundColor: wallpaperMode() === mode() ? tokens().accentSoft : tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                   {tr(`settings.wallpaperMode.${mode()}`)}
                 </Text>
               </Button>
@@ -316,7 +316,7 @@ export function SettingsAppearancePanel(props: {
                   backgroundColor: wallpaperId() === wp().id ? tokens().accentSoft : tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                   {currentLocale() === "zh-CN" ? wp().labelZh : wp().labelEn}
                 </Text>
               </Button>
@@ -326,7 +326,7 @@ export function SettingsAppearancePanel(props: {
       </View>
 
       <View style={props.cardStyle()}>
-        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.customThemeLabel")}
         </Text>
         <Input
@@ -339,7 +339,7 @@ export function SettingsAppearancePanel(props: {
         />
         <If when={customThemeError()}>
           {(err) => (
-            <Text style={{ fontSize: 11, color: tokens().destructive }}>
+            <Text style={{ fontSize: 12, color: tokens().destructive }}>
               {`${tr("settings.customThemeError")}: ${err()}`}
             </Text>
           )}
@@ -354,7 +354,7 @@ export function SettingsAppearancePanel(props: {
             }}
             style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
               {tr("settings.applyCustomTheme")}
             </Text>
           </Button>
@@ -407,7 +407,7 @@ export function SettingsPersonalizationPanel(props: {
   return (
     <View testID="settings-personalization-panel" style={{ gap: 14 }}>
       <View style={{ ...props.cardStyle(), ...highlightBorder("system-prompt") }}>
-        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.userPromptLabel")}
         </Text>
         <Input
@@ -421,7 +421,7 @@ export function SettingsPersonalizationPanel(props: {
       </View>
 
       <View style={{ ...props.cardStyle(), ...highlightBorder("chat-density") }}>
-        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
           {tr("settings.densityLabel")}
         </Text>
         <View style={{ flexDirection: "row", gap: 8 }}>
@@ -437,7 +437,7 @@ export function SettingsPersonalizationPanel(props: {
               backgroundColor: chatDensity() === "comfortable" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
               {tr("settings.densityComfortable")}
             </Text>
           </Button>
@@ -453,7 +453,7 @@ export function SettingsPersonalizationPanel(props: {
               backgroundColor: chatDensity() === "compact" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
               {tr("settings.densityCompact")}
             </Text>
           </Button>
@@ -462,10 +462,10 @@ export function SettingsPersonalizationPanel(props: {
 
       <View style={{ ...props.cardStyle(), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
             {tr("settings.memoryLabel")}
           </Text>
-          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
             {tr("settings.memoryDesc")}
           </Text>
         </View>
@@ -479,7 +479,7 @@ export function SettingsPersonalizationPanel(props: {
 
       <View testID="settings-memory-rpc-card" style={{ ...props.cardStyle(), ...highlightBorder("memory-rpc"), gap: 8 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
             {`${tr("settings.memoryRecordsTitle")} (${memoryRecords().length})`}
           </Text>
           <Button
@@ -495,7 +495,7 @@ export function SettingsPersonalizationPanel(props: {
               borderColor: tokens().destructive,
             }}
           >
-            <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("settings.memoryResetBtn")}</Text>
+            <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("settings.memoryResetBtn")}</Text>
           </Button>
         </View>
         <View style={{ flexDirection: "row", gap: 6 }}>
@@ -522,9 +522,9 @@ export function SettingsPersonalizationPanel(props: {
             onPress={() => {
               void handleSaveMemory();
             }}
-            style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
+            style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
               {tr("settings.memorySaveBtn")}
             </Text>
           </Button>
@@ -534,17 +534,17 @@ export function SettingsPersonalizationPanel(props: {
             <View
               style={{
                 padding: 8,
-                borderRadius: 7,
+                borderRadius: 8,
                 borderWidth: 1,
                 borderColor: tokens().borderSubtle,
                 backgroundColor: tokens().surfaceElevated,
                 gap: 2,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                 {`${rec().title} · ${rec().scope}`}
               </Text>
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{rec().body}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{rec().body}</Text>
             </View>
           )}
         </Each>
@@ -552,10 +552,10 @@ export function SettingsPersonalizationPanel(props: {
 
       <View style={{ ...props.cardStyle(), ...highlightBorder("stream-fade"), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
             {tr("settings.streamFadeLabel")}
           </Text>
-          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
             {tr("settings.streamFadeDesc")}
           </Text>
         </View>

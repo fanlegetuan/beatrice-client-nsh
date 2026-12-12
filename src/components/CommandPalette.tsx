@@ -35,6 +35,7 @@ import {
 } from "../state/teamStore";
 import { activeTheme } from "../theme/themeStore";
 import { Icon } from "./Icon";
+import { modalOverlayColor, themeShadow } from "../theme/elevation";
 
 /** Global Ctrl/Cmd+K Command Palette & cross-mode Team search modal. */
 export function CommandPalette() {
@@ -263,7 +264,7 @@ export function CommandPalette() {
       onOpenChange={({ open }) => {
         if (!open) closeCommandPalette();
       }}
-      backdropStyle={{ backgroundColor: "#00000078" }}
+      backdropStyle={{ backgroundColor: modalOverlayColor() }}
       style={{
         position: "absolute",
         top: 0,
@@ -288,7 +289,7 @@ export function CommandPalette() {
             backgroundColor: tokens().surfaceElevated,
             overflow: "hidden",
             pointerEvents: "auto",
-            boxShadow: [{ x: 0, y: 18, blur: 44, color: "#00000066" }],
+            boxShadow: themeShadow("softPanel"),
           }}
         >
           <View
@@ -396,13 +397,13 @@ export function CommandPalette() {
                     style={{
                       paddingHorizontal: 6,
                       paddingVertical: 2,
-                      borderRadius: 5,
+                      borderRadius: 6,
                       backgroundColor: tokens().surfaceCard,
                       borderWidth: 1,
                       borderColor: tokens().borderSubtle,
                     }}
                   >
-                    <Text style={{ fontSize: 9, fontWeight: "600", color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>
                       {item().group}
                     </Text>
                   </View>

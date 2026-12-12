@@ -78,10 +78,10 @@ export function SavepointsTab() {
               gap: 6,
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("rsb.savepointsUnavailableTitle")}
             </Text>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {support().reason}
             </Text>
           </View>
@@ -105,7 +105,7 @@ export function SavepointsTab() {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 12,
+                  fontSize: 13,
                   color: tokens().textPrimary,
                 }}
               />
@@ -122,7 +122,7 @@ export function SavepointsTab() {
                 backgroundColor: tokens().accentBg,
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("rsb.savepointCapture")}
               </Text>
             </Button>
@@ -130,7 +130,7 @@ export function SavepointsTab() {
 
           <If when={savepointStatusMessage()}>
             {(msg) => (
-              <Text testID="savepoint-status-msg" style={{ fontSize: 11, color: tokens().success }}>
+              <Text testID="savepoint-status-msg" style={{ fontSize: 12, color: tokens().success }}>
                 {msg()}
               </Text>
             )}
@@ -151,7 +151,7 @@ export function SavepointsTab() {
               }}
             >
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().info }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().info }}>
                   {`回退影响预览 (${prev().commit}): +${prev().diff.insertions} / -${prev().diff.deletions}`}
                 </Text>
                 <Button
@@ -162,7 +162,7 @@ export function SavepointsTab() {
                   <Icon name="x" size={11} color={tokens().textTertiary} />
                 </Button>
               </View>
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                 {prev().diff.paths.join(", ") || "无差异"}
               </Text>
               <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
@@ -178,7 +178,7 @@ export function SavepointsTab() {
                     backgroundColor: tokens().accentBg,
                   }}
                 >
-                  <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                  <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
                     {tr("rsb.savepointRestore")}
                   </Text>
                 </Button>
@@ -203,10 +203,10 @@ export function SavepointsTab() {
                   }}
                 >
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                       {sp().label || sp().commit}
                     </Text>
-                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                       {sp().created_at}
                     </Text>
                   </View>
@@ -225,7 +225,7 @@ export function SavepointsTab() {
                         backgroundColor: tokens().surfaceElevated,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                         {tr("rsb.savepointPreview")}
                       </Text>
                     </Button>
@@ -241,7 +241,7 @@ export function SavepointsTab() {
                         backgroundColor: tokens().accentSoft,
                       }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
                         {tr("rsb.savepointRestore")}
                       </Text>
                     </Button>

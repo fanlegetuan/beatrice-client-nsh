@@ -3,8 +3,10 @@ import { Button, Tab, Tabs } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
 import { AppMenu, AppMenuItem, beatriceTooltip } from "../../components/ui";
 import { tr } from "../../i18n";
-import { rightSidebarTab } from "../../state/appStore";
-import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import { effectiveRightSidebarTab, rightSidebarMaximized, rightSidebarTab } from "../../state/appStore";
+import { RADIUS } from "../../theme/scale";
+import { terminalDockMode } from "../../state/terminalDockStore";
+import { activeTheme, themeColor, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { RightSidebarTab } from "../../transport/types";
 import { DiffTab } from "./DiffTab";
 import { FilesTab } from "./FilesTab";
@@ -33,6 +35,10 @@ const RIGHT_TABS: ReadonlyArray<{
 /** Right Sidebar workspace tab bar routing all 9 tabs with horizontal scrolling to fit 380px cleanly. */
 export function RightSidebarPane() {
   const tokens = () => activeTheme().tokens;
+  // Docked at the bottom, the terminal has no right sidebar tab (upstream: one host per terminal).
+  const visibleTabs = () =>
+    terminalDockMode() === "bottom" ? RIGHT_TABS.filter((item) => item.id !== "terminal") : RIGHT_TABS;
+  const currentTab = () => effectiveRightSidebarTab();
 
   return (
     <View
@@ -68,9 +74,9 @@ export function RightSidebarPane() {
             accessibilityLabel={tr("rsb.title")}
             style={{ flexDirection: "row", alignItems: "center", gap: 3 }}
           >
-            <Each of={RIGHT_TABS} key={(item) => item.id}>
+            <Each of={visibleTabs()} key={(item) => item.id}>
               {(item) => {
-                const selected = () => rightSidebarTab() === item().id;
+                const selected = () => currentTab() === item().id;
                 return (
                   <Tab
                     testID={`rsb-tab-${item().id}`}
@@ -94,7 +100,7 @@ export function RightSidebarPane() {
                     />
                     <Text
                       style={{
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: selected() ? "600" : "400",
                         color: selected() ? tokens().textPrimary : tokens().textSecondary,
                       }}
@@ -107,6 +113,21 @@ export function RightSidebarPane() {
             </Each>
           </Tabs>
         </Scroll>
+
+        <Button
+          testID="rsb-maximize-btn"
+          accessibilityLabel={rightSidebarMaximized() ? tr("rsb.restore") : tr("rsb.maximize")}
+          tooltip={beatriceTooltip(rightSidebarMaximized() ? tr("rsb.restore") : tr("rsb.maximize"))}
+          onPress={() => rightSidebarMaximized.set(!rightSidebarMaximized())}
+          hoverStyle={{ backgroundColor: themeColor("titlebar-button-hover", tokens().surfaceHover) }}
+          style={{ width: 28, height: 28, borderRadius: RADIUS.md, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+        >
+          <Icon
+            name={rightSidebarMaximized() ? "minimize-2" : "maximize-2"}
+            size={14}
+            color={themeColor("titlebar-icon", tokens().textSecondary)}
+          />
+        </Button>
 
         <View style={{ flexShrink: 0 }}>
           <AppMenu
@@ -121,7 +142,7 @@ export function RightSidebarPane() {
                 style={{
                   width: 26,
                   height: 26,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   borderWidth: 1,
                   borderColor: tokens().borderSubtle,
                   backgroundColor: tokens().surfaceCard,
@@ -133,7 +154,7 @@ export function RightSidebarPane() {
               </Button>
             }
           >
-            <Each of={RIGHT_TABS} key={(item) => item.id}>
+            <Each of={visibleTabs()} key={(item) => item.id}>
               {(item) => (
                 <AppMenuItem
                   testID={`rsb-menu-tab-${item().id}`}
@@ -148,31 +169,31 @@ export function RightSidebarPane() {
       </View>
 
       <View style={{ flex: 1, minHeight: 0, minWidth: 0, padding: 10 }}>
-        <If when={rightSidebarTab() === "terminal"}>
+        <If when={currentTab() === "terminal"}>
           <TerminalTab />
         </If>
-        <If when={rightSidebarTab() === "diff"}>
+        <If when={currentTab() === "diff"}>
           <DiffTab />
         </If>
-        <If when={rightSidebarTab() === "files"}>
+        <If when={currentTab() === "files"}>
           <FilesTab />
         </If>
-        <If when={rightSidebarTab() === "savepoints"}>
+        <If when={currentTab() === "savepoints"}>
           <SavepointsTab />
         </If>
-        <If when={rightSidebarTab() === "webview"}>
+        <If when={currentTab() === "webview"}>
           <WebViewTab />
         </If>
-        <If when={rightSidebarTab() === "subagents"}>
+        <If when={currentTab() === "subagents"}>
           <SubagentsTab />
         </If>
-        <If when={rightSidebarTab() === "tasks"}>
+        <If when={currentTab() === "tasks"}>
           <BackgroundTasksTab />
         </If>
-        <If when={rightSidebarTab() === "sidechat"}>
+        <If when={currentTab() === "sidechat"}>
           <SideChatTab />
         </If>
-        <If when={rightSidebarTab() === "orca"}>
+        <If when={currentTab() === "orca"}>
           <OrcaCollabPanel />
         </If>
       </View>

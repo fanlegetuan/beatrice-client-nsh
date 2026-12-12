@@ -59,13 +59,13 @@ export function PendingQueueBar() {
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Icon name="list-ordered" size={12} color={tokens().accentBg} />
-            <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
               {items().length > 0
                 ? `${tr("solo.queue.title")} (${items().length})`
                 : tr("solo.queue.followUpMode")}
             </Text>
             <If when={paused()}>
-              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().warning }}>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().warning }}>
                 {uncertain() ? tr("solo.queue.uncertainPaused") : tr("solo.queue.paused")}
               </Text>
             </If>
@@ -78,14 +78,14 @@ export function PendingQueueBar() {
               style={{
                 paddingHorizontal: 7,
                 paddingVertical: 2,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor:
                   followUpBehavior() === "queue" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
               <Text
                 style={{
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: followUpBehavior() === "queue" ? "700" : "500",
                   color: followUpBehavior() === "queue" ? tokens().accentBg : tokens().textSecondary,
                 }}
@@ -99,14 +99,14 @@ export function PendingQueueBar() {
               style={{
                 paddingHorizontal: 7,
                 paddingVertical: 2,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor:
                   followUpBehavior() === "steer" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
               <Text
                 style={{
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: followUpBehavior() === "steer" ? "700" : "500",
                   color: followUpBehavior() === "steer" ? tokens().accentBg : tokens().textSecondary,
                 }}
@@ -125,13 +125,13 @@ export function PendingQueueBar() {
                 style={{
                   paddingHorizontal: 8,
                   paddingVertical: 2,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   backgroundColor: paused() ? tokens().accentBg : tokens().surfaceElevated,
                 }}
               >
                 <Text
                   style={{
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: "600",
                     color: paused() ? tokens().accentFg : tokens().textSecondary,
                   }}
@@ -152,14 +152,14 @@ export function PendingQueueBar() {
                   style={{
                     paddingHorizontal: 8,
                     paddingVertical: 5,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     backgroundColor: tokens().surfaceElevated,
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 6,
                   }}
                 >
-                  <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
                     {`#${idx() + 1}`}
                   </Text>
                   <If
@@ -169,7 +169,7 @@ export function PendingQueueBar() {
                         style={{
                           flex: 1,
                           minWidth: 0,
-                          fontSize: 11,
+                          fontSize: 12,
                           color: tokens().textPrimary,
                           numberOfLines: 1,
                           textOverflow: "ellipsis",
@@ -189,11 +189,11 @@ export function PendingQueueBar() {
                           style={{
                             paddingHorizontal: 6,
                             paddingVertical: 2,
-                            borderRadius: 5,
+                            borderRadius: 6,
                             borderWidth: 1,
                             borderColor: tokens().accentBg,
                             backgroundColor: tokens().chatInputBg,
-                            fontSize: 11,
+                            fontSize: 12,
                             color: tokens().textPrimary,
                           }}
                         />
@@ -201,7 +201,7 @@ export function PendingQueueBar() {
                       <Button
                         testID={`solo-queue-edit-save-${idx()}`}
                         onPress={() => updateQueuedMessageText(sessionId(), item().id, editDraft())}
-                        style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().accentBg }}
+                        style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().accentBg }}
                       >
                         <Icon name="check" size={11} color={tokens().accentFg} />
                       </Button>
@@ -216,7 +216,7 @@ export function PendingQueueBar() {
                       }}
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
                         {tr("solo.queue.steerNow")}
                       </Text>
                     </Button>
@@ -265,7 +265,7 @@ export function PendingQueueBar() {
                 onPress={() => showAll.set(!showAll())}
                 style={{ alignSelf: "flex-start", paddingHorizontal: 6, paddingVertical: 2 }}
               >
-                <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+                <Text style={{ fontSize: 11, color: tokens().accentBg }}>
                   {showAll()
                     ? tr("solo.queue.showLess")
                     : `${tr("solo.queue.showMore")} (+${items().length - 3})`}

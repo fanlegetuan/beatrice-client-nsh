@@ -71,9 +71,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 );
                 showToast({ title: msg, tone: "success" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.rotateVcsWebhook")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.rotateVcsWebhook")}</Text>
             </Button>
             <Button
               testID="space-p2-wf-brief-btn"
@@ -99,9 +99,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                   refreshCurrentCredentials,
                 );
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.workflowBrief")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.workflowBrief")}</Text>
             </Button>
             <Button
               testID="space-p2-wf-handoff-save-btn"
@@ -128,9 +128,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 );
                 showToast({ title: msg, tone: "success" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.saveHandoff")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.saveHandoff")}</Text>
             </Button>
             <Button
               testID="space-p2-guest-portal-btn"
@@ -140,9 +140,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 void manageSquadSkillTemplateSpaceP2Action(connectionMode(), credentials(), { kind: "guest-projects-catalog", spaceId: sp }, refreshCurrentCredentials);
                 void manageSquadSkillTemplateSpaceP2Action(connectionMode(), credentials(), { kind: "guest-portal-load", spaceId: sp }, refreshCurrentCredentials);
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentSoft }}
             >
-              <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("team.p2.guestPortal")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().accentBg }}>{tr("team.p2.guestPortal")}</Text>
             </Button>
             <Button
               testID="space-p2-reorder-pins-btn"
@@ -167,9 +167,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 );
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.reorderPins")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.reorderPins")}</Text>
             </Button>
             <Button
               testID="space-p2-load-share-links-btn"
@@ -183,9 +183,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                   refreshCurrentCredentials,
                 );
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                 {`${tr("team.p2.shareLinks")} (${spaceShareLinks().length})`}
               </Text>
             </Button>
@@ -216,9 +216,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 }
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.leaveSpace")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.p2.leaveSpace")}</Text>
             </Button>
           </View>
 
@@ -234,7 +234,7 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                     backgroundColor: effectiveWorkflowId() === wf().id ? tokens().accentSoft : tokens().surfaceCard,
                   }}
                 >
-                  <Text style={{ fontSize: 9, color: tokens().textPrimary }}>{wf().name}</Text>
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{wf().name}</Text>
                 </Button>
               )}
             </Each>
@@ -251,7 +251,7 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                       backgroundColor: effectiveStatusKey() === k() ? tokens().accentSoft : tokens().surfaceCard,
                     }}
                   >
-                    <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{st().name}</Text>
+                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{st().name}</Text>
                   </Button>
                 );
               }}
@@ -270,7 +270,7 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                       selectedHandlerEmpId() === emp().id ? tokens().accentSoft : tokens().surfaceCard,
                   }}
                 >
-                  <Text style={{ fontSize: 9, color: tokens().info }}>{`@${emp().display_name}`}</Text>
+                  <Text style={{ fontSize: 11, color: tokens().info }}>{`@${emp().display_name}`}</Text>
                 </Button>
               )}
             </Each>
@@ -283,11 +283,11 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
             style={{
               paddingHorizontal: 7,
               paddingVertical: 4,
-              borderRadius: 5,
+              borderRadius: 6,
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 10,
+              fontSize: 12,
               color: tokens().textPrimary,
             }}
           />
@@ -296,8 +296,8 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
             <View style={{ gap: 4 }}>
               <Each of={spaceShareLinks()} key={(sl) => sl.id}>
                 {(sl) => (
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 5, borderRadius: 5, backgroundColor: tokens().surfaceCard }}>
-                    <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 5, borderRadius: 6, backgroundColor: tokens().surfaceCard }}>
+                    <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                       {`${sl().code} (${sl().role})`}
                     </Text>
                     <Button
@@ -315,7 +315,7 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                       }}
                       style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("team.p2.revoke")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("team.p2.revoke")}</Text>
                     </Button>
                   </View>
                 )}
@@ -324,11 +324,11 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
           </If>
 
           <If when={Boolean(activeWorkflowBriefPreview())}>
-            <Text style={{ fontSize: 10, color: tokens().info }}>{activeWorkflowBriefPreview()}</Text>
+            <Text style={{ fontSize: 12, color: tokens().info }}>{activeWorkflowBriefPreview()}</Text>
           </If>
           <If when={guestSpacePreview()}>
             {(gp) => (
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                 {`${tr("team.p2.guestPortal")} (${spaceGuestProjectsCatalog().length}): ${gp().projects.length} / ${gp().issues.length} / ${gp().notices.length}`}
               </Text>
             )}
@@ -348,11 +348,11 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 style={{
                   paddingHorizontal: 7,
                   paddingVertical: 4,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 10,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -372,9 +372,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 tplNameDraft.set("");
                 showToast({ title: msg, tone: "success" });
               }}
-              style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().accentBg }}
+              style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
             >
-              <Text style={{ fontSize: 10, color: tokens().accentFg }}>{tr("team.p2.publish")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().accentFg }}>{tr("team.p2.publish")}</Text>
             </Button>
             <Button
               testID="tpl-p2-installs-btn"
@@ -387,9 +387,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                   void manageSquadSkillTemplateSpaceP2Action(connectionMode(), credentials(), { kind: "template-detail", templateId: tplId }, refreshCurrentCredentials);
                 }
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                 {`${tr("team.p2.installs")} (${spaceTemplateInstalls().length})`}
               </Text>
             </Button>
@@ -401,11 +401,11 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 style={{
                   paddingHorizontal: 6,
                   paddingVertical: 4,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 10,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -435,9 +435,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 tplVersionNameDraft.set("");
                 showToast({ title: msg, tone: "success" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.newVersion")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.newVersion")}</Text>
             </Button>
             <Button
               onPress={async () => {
@@ -461,9 +461,9 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 );
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.withdraw")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.p2.withdraw")}</Text>
             </Button>
           </View>
         </View>
@@ -487,13 +487,13 @@ export function SpaceSettingsAndTemplateP2Controls(props: { mode: "space" | "tem
                 refreshCurrentCredentials,
               );
             }}
-            style={{ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+            style={{ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.inspectDelivery")}</Text>
+            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.inspectDelivery")}</Text>
           </Button>
           <If when={activeAutopilotRunDetail()}>
             {(d) => (
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                 {`${String(d().id ?? "")}: ${String(d().raw_body ?? "")}`}
               </Text>
             )}

@@ -67,7 +67,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
     borderWidth: 1,
     borderColor: tokens().chatInputBorder,
     backgroundColor: tokens().chatInputBg,
-    fontSize: 12,
+    fontSize: 14,
     color: tokens().textPrimary,
     placeholderColor: tokens().textTertiary,
     caretColor: tokens().accentBg,
@@ -152,7 +152,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
           </Text>
 
           <View style={cardStyle()}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("team.settings.statusesTitle")}
             </Text>
             <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
@@ -185,7 +185,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                   borderColor: tokens().borderSubtle,
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{newStatusCategory()}</Text>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{newStatusCategory()}</Text>
               </Button>
               <Button
                 testID="team-settings-status-add-btn"
@@ -194,7 +194,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                 }}
                 style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("team.settings.addStatus")}
                 </Text>
               </Button>
@@ -225,10 +225,10 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                           backgroundColor: st().color ?? "#64748b",
                         }}
                       />
-                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                         {st().name}
                       </Text>
-                      <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{st().category}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{st().category}</Text>
                     </View>
                     <View style={{ flexDirection: "row", gap: 4 }}>
                       <Button
@@ -287,7 +287,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
           </View>
 
           <View style={cardStyle()}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("team.settings.workflowsTitle")}
             </Text>
             <View style={{ flexDirection: "row", gap: 8 }}>
@@ -307,7 +307,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                 }}
                 style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("team.settings.addWorkflow")}
                 </Text>
               </Button>
@@ -327,10 +327,10 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                   }}
                 >
                   <View style={{ gap: 2 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {wf().name}
                     </Text>
-                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                    <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                       {wf().steps.map((s) => s.status_key).join(" → ") || wf().description}
                     </Text>
                   </View>
@@ -384,7 +384,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                   borderColor: tokens().borderSubtle,
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{qaVisibility()}</Text>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{qaVisibility()}</Text>
               </Button>
               <Button
                 testID="team-settings-qa-target-btn"
@@ -401,7 +401,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                   borderColor: tokens().borderSubtle,
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                   {qaTargetType() || "none"}
                 </Text>
               </Button>
@@ -421,7 +421,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                 }}
                 style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("team.settings.addQuickAction")}
                 </Text>
               </Button>
@@ -441,10 +441,10 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                   }}
                 >
                   <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {`${qa().name} · ${qa().visibility}`}
                     </Text>
-                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{qa().prompt}</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{qa().prompt}</Text>
                   </View>
                   <Button
                     testID={`team-qa-del-${qa().id}`}
@@ -489,7 +489,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
               style={{ ...inputStyle(), minHeight: 72 }}
             />
             <If when={mcpError()}>
-              {(err) => <Text style={{ fontSize: 11, color: tokens().destructive }}>{err()}</Text>}
+              {(err) => <Text style={{ fontSize: 13, color: tokens().destructive }}>{err()}</Text>}
             </If>
             <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
               <Button
@@ -499,7 +499,7 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                 }}
                 style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("team.settings.addMcp")}
                 </Text>
               </Button>
@@ -519,10 +519,10 @@ export function TeamSpaceWorkflowMcpTabs(props: { tab: "workflows" | "quick-acti
                   }}
                 >
                   <View style={{ gap: 2 }}>
-                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {srv().name}
                     </Text>
-                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                    <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                       {`${srv().transport} · assigned: ${srv().employee_count ?? 0}`}
                     </Text>
                   </View>

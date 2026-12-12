@@ -155,7 +155,7 @@ export function DiffTab() {
               else={
                 <Text
                   style={{
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: "600",
                     color: tokens().accentBg,
                     paddingHorizontal: 6,
@@ -181,7 +181,7 @@ export function DiffTab() {
                     style={{
                       paddingHorizontal: 7,
                       paddingVertical: 3,
-                      borderRadius: 5,
+                      borderRadius: 6,
                       backgroundColor: tokens().accentSoft,
                       flexDirection: "row",
                       alignItems: "center",
@@ -189,7 +189,7 @@ export function DiffTab() {
                     }}
                   >
                     <Icon name="git-branch" size={11} color={tokens().accentBg} />
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
                       {reviewEvidence().branch}
                     </Text>
                     <Icon name="chevron-down" size={10} color={tokens().accentBg} />
@@ -197,7 +197,7 @@ export function DiffTab() {
                 }
               >
                 <View style={{ gap: 4 }}>
-                  <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 4 }}>
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 4 }}>
                     {tr("rsb.diff.switchBranch")}
                   </Text>
                   <Each of={worktreeBranchesList()} key={(b) => b}>
@@ -217,7 +217,7 @@ export function DiffTab() {
                           justifyContent: "space-between",
                         }}
                       >
-                        <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{br()}</Text>
+                        <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{br()}</Text>
                         <If when={reviewEvidence().branch === br()}>
                           <Icon name="check" size={11} color={tokens().accentBg} />
                         </If>
@@ -240,7 +240,7 @@ export function DiffTab() {
                 reviewDiffScope() === "unstaged" ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
               {`${tr("rsb.diffUnstaged")} (${reviewEvidence().unstagedFiles.length})`}
             </Text>
           </Button>
@@ -255,7 +255,7 @@ export function DiffTab() {
                 reviewDiffScope() === "staged" ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
               {`${tr("rsb.diffStaged")} (${reviewEvidence().stagedFiles.length})`}
             </Text>
           </Button>
@@ -268,7 +268,7 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               backgroundColor:
                 diffViewMode() === "unified" ? tokens().accentSoft : tokens().surfaceCard,
             }}
@@ -281,7 +281,7 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               backgroundColor:
                 diffViewMode() === "split" ? tokens().accentSoft : tokens().surfaceCard,
             }}
@@ -294,11 +294,11 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               backgroundColor: diffIgnoreWhitespace() ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>-w</Text>
+            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>-w</Text>
           </Button>
           <Button
             testID="rsb-diff-refresh-btn"
@@ -308,7 +308,7 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               backgroundColor: tokens().surfaceCard,
             }}
           >
@@ -323,7 +323,7 @@ export function DiffTab() {
           style={{
             paddingHorizontal: 8,
             paddingVertical: 5,
-            borderRadius: 7,
+            borderRadius: 8,
             borderWidth: 1,
             borderColor: tokens().borderSubtle,
             backgroundColor: tokens().surfaceCard,
@@ -334,7 +334,7 @@ export function DiffTab() {
             flexWrap: "wrap",
           }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
             {`Worktree: ${activeSession()!.worktreeBranch}${worktreeRestoreProbeStatus() ? ` (${worktreeRestoreProbeStatus()!.state})` : ""}`}
           </Text>
           <View style={{ flexDirection: "row", gap: 4 }}>
@@ -354,7 +354,7 @@ export function DiffTab() {
               }}
               style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 9, color: tokens().textPrimary }}>Probe</Text>
+              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Probe</Text>
             </Button>
             <Button
               testID="rsb-wt-restore-btn"
@@ -372,7 +372,7 @@ export function DiffTab() {
               }}
               style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
             >
-              <Text style={{ fontSize: 9, color: tokens().accentBg }}>Restore</Text>
+              <Text style={{ fontSize: 10, color: tokens().accentBg }}>Restore</Text>
             </Button>
             <Button
               testID="rsb-wt-remove-btn"
@@ -398,7 +398,7 @@ export function DiffTab() {
               }}
               style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("rsb.diff.wtRemove")}</Text>
+              <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("rsb.diff.wtRemove")}</Text>
             </Button>
           </View>
         </View>
@@ -416,7 +416,7 @@ export function DiffTab() {
             gap: 4,
           }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
             {`${tr("rsb.diff.changedFiles")} (${gitStatusFiles().length})`}
           </Text>
           <Scroll style={{ maxHeight: 84 }}>
@@ -431,7 +431,7 @@ export function DiffTab() {
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: 11,
+                        fontSize: 12,
                         color: tokens().textPrimary,
                         numberOfLines: 1,
                         textOverflow: "ellipsis",
@@ -441,7 +441,7 @@ export function DiffTab() {
                     </Text>
                     <Text
                       style={{
-                        fontSize: 9,
+                        fontSize: 10,
                         fontWeight: "700",
                         color:
                           file().kind === "added"
@@ -460,7 +460,7 @@ export function DiffTab() {
                       }}
                       style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
                         {isFileStaged() ? "-" : "+"}
                       </Text>
                     </Button>
@@ -511,7 +511,7 @@ export function DiffTab() {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -542,7 +542,7 @@ export function DiffTab() {
                 size={12}
                 color={tokens().accentBg}
               />
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
                 {tr("rsb.diff.includeUnstaged")}
               </Text>
             </Button>
@@ -560,7 +560,7 @@ export function DiffTab() {
                   backgroundColor: tokens().accentBg,
                 }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("rsb.diff.commit")}
                 </Text>
               </Button>
@@ -579,7 +579,7 @@ export function DiffTab() {
                   backgroundColor: tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
                   {tr("rsb.diff.commitPush")}
                 </Text>
               </Button>
@@ -596,7 +596,7 @@ export function DiffTab() {
                   backgroundColor: tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
                   {tr("rsb.diff.push")}
                 </Text>
               </Button>
@@ -621,7 +621,7 @@ export function DiffTab() {
               backgroundColor: tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textSecondary, textAlign: "center" }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary, textAlign: "center" }}>
               {reviewEvidence().disabledReason || tr("rsb.diffClean")}
             </Text>
           </View>

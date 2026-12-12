@@ -14,6 +14,7 @@ import {
   signedOutReason,
 } from "../../state/appStore";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import { themeShadow } from "../../theme/elevation";
 
 /** Beatrice Control Plane login screen with explicit local interactive demo entry. */
 export function LoginView() {
@@ -38,7 +39,7 @@ export function LoginView() {
           borderWidth: 1,
           borderColor: tokens().borderDefault,
           backgroundColor: withBackdropAlpha(tokens().surfaceElevated, wallpaperMode(), "eb"),
-          boxShadow: [{ x: 0, y: 12, blur: 32, color: "#00000033" }],
+          boxShadow: themeShadow("softPanel"),
           gap: 16,
         }}
       >

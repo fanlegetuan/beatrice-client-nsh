@@ -68,7 +68,7 @@ export function SettingsProvidersUsagePanels(props: {
     <View style={{ gap: 14 }}>
       <If when={props.tab === "providers"}>
         <View testID="settings-providers-panel" style={{ gap: 14 }}>
-          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
             {tr("settings.providersDesc")}
           </Text>
           {(["claude-code", "codex"] as const).map((engine) => {
@@ -79,13 +79,13 @@ export function SettingsProvidersUsagePanels(props: {
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <Image
                       src={engine === "codex" ? BRAND_ASSETS.codexAvatar : BRAND_ASSETS.claudeAvatar}
-                      style={{ width: 22, height: 22, borderRadius: 11 }}
+                      style={{ width: 22, height: 22, borderRadius: 12 }}
                     />
                     <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {engine === "claude-code" ? "Claude Code" : "Codex"}
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                  <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                     {`Default: ${cap()?.defaultModel ?? "-"}  |  Auth: ${cap()?.authMode ?? "server"}`}
                   </Text>
                 </View>
@@ -102,7 +102,7 @@ export function SettingsProvidersUsagePanels(props: {
                           backgroundColor: tokens().surfaceElevated,
                         }}
                       >
-                        <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                        <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                           {`${m().label} (${m().id})`}
                         </Text>
                       </View>
@@ -114,7 +114,7 @@ export function SettingsProvidersUsagePanels(props: {
           })}
 
           <View style={props.cardStyle()}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("settings.subagentModelLabel")}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -137,7 +137,7 @@ export function SettingsProvidersUsagePanels(props: {
                     backgroundColor: subagentModel() === id ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{id}</Text>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{id}</Text>
                 </Button>
               ))}
             </View>
@@ -148,17 +148,17 @@ export function SettingsProvidersUsagePanels(props: {
       <If when={props.tab === "usage"}>
         <View testID="settings-usage-panel" style={{ gap: 14 }}>
           <View style={props.cardStyle()}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("settings.usageTitle")}
             </Text>
-            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, color: tokens().textPrimary }}>
               {quotaStatus()
                 ? `Quota: ${quotaStatus()!.used} / ${quotaStatus()!.limit ?? "Unlimited"} (exceeded: ${quotaStatus()!.exceeded})`
                 : "Quota telemetry unavailable"}
             </Text>
             <If when={usageHistorySummary()}>
               {(hist) => (
-                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                   {JSON.stringify(hist())}
                 </Text>
               )}
@@ -174,7 +174,7 @@ export function SettingsProvidersUsagePanels(props: {
             }}
           >
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                 {tr("settings.operatorUsageTitle")}
               </Text>
               <View style={{ flexDirection: "row", gap: 4 }}>
@@ -194,7 +194,7 @@ export function SettingsProvidersUsagePanels(props: {
                           operatorUsageEngineFilter() === eng() ? tokens().accentSoft : tokens().surfaceElevated,
                       }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{eng()}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{eng()}</Text>
                     </Button>
                   )}
                 </Each>
@@ -205,17 +205,17 @@ export function SettingsProvidersUsagePanels(props: {
               const agg = () => aggregateOperatorUsage(operatorUsageRecords(), operatorUsageEngineFilter());
               return (
                 <View style={{ gap: 8 }}>
-                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                     {`${tr("settings.usageTotalTokens")}: ${agg().totalTokens.toLocaleString()} · USD ${agg().totalCostUsd.toFixed(2)} (${agg().filtered.length} records)`}
                   </Text>
                   <Each of={agg().byModel} key={(row) => row.model}>
                     {(row) => (
                       <View style={{ gap: 3 }}>
                         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                             {`${row().model} (${row().engine})`}
                           </Text>
-                          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                             {`${row().tokens.toLocaleString()} tok · ${row().percent}%`}
                           </Text>
                         </View>
@@ -239,17 +239,17 @@ export function SettingsProvidersUsagePanels(props: {
           </View>
 
           <View style={props.cardStyle()}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("settings.subWindowsTitle")}
             </Text>
             {(["claude-code", "codex"] as const).map((engine) => (
               <View style={{ gap: 4 }}>
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
                   {engine === "codex" ? "Codex" : "Claude Code"}
                 </Text>
                 <Each of={subscriptionWindowsByEngine()[engine]} key={(w) => w.label}>
                   {(w) => (
-                    <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                       {`${w().label}: ${w().utilization}% (${w().resetsAt ?? "未知重置"})`}
                     </Text>
                   )}
@@ -342,19 +342,19 @@ export function SettingsRemoteAndToolsPanels(props: {
               ...(highlightedSettingsSection() === "ssh-hosts" ? { borderColor: tokens().accentBg } : {}),
             }}
           >
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("settings.sshTitle")}
             </Text>
             <If when={sshTestResult()}>
-              {(msg) => <Text testID="ssh-test-result" style={{ fontSize: 12, color: tokens().info }}>{msg()}</Text>}
+              {(msg) => <Text testID="ssh-test-result" style={{ fontSize: 13, color: tokens().info }}>{msg()}</Text>}
             </If>
             <If
               when={sshHosts().length > 0}
-              else={<Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("settings.sshEmpty")}</Text>}
+              else={<Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("settings.sshEmpty")}</Text>}
             >
               <View style={{ gap: 6 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>目标远端目录：</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>目标远端目录：</Text>
                   <View style={{ flex: 1 }}>
                     <Input
                       testID="ssh-workspace-dir-input"
@@ -380,7 +380,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 180 }}>
                           <Icon name="server" size={14} color={tokens().textSecondary} />
-                          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                          <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                             {`${h().id} — ${h().user}@${h().host}:${h().port} (${h().auth})`}
                           </Text>
                         </View>
@@ -397,7 +397,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                             }}
                             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                           >
-                            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("settings.sshEdit")}</Text>
+                            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("settings.sshEdit")}</Text>
                           </Button>
                           <Button
                             testID={`ssh-test-${h().id}`}
@@ -406,14 +406,14 @@ export function SettingsRemoteAndToolsPanels(props: {
                             }}
                             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                           >
-                            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>测试连接</Text>
+                            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>测试连接</Text>
                           </Button>
                           <Button
                             testID={`ssh-add-ws-${h().id}`}
                             onPress={() => addSshProject(h().id, sshDirDraft().trim() || "/srv/workspace")}
                             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentSoft }}
                           >
-                            <Text style={{ fontSize: 11, color: tokens().accentBg }}>加入工作区</Text>
+                            <Text style={{ fontSize: 12, color: tokens().accentBg }}>加入工作区</Text>
                           </Button>
                           <Button
                             testID={`ssh-remove-${h().id}`}
@@ -432,7 +432,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                             }}
                             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().destructive }}
                           >
-                            <Text style={{ fontSize: 11, color: tokens().destructive }}>删除</Text>
+                            <Text style={{ fontSize: 12, color: tokens().destructive }}>删除</Text>
                           </Button>
                         </View>
                       </View>
@@ -472,7 +472,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                               onPress={() => editSshAuth.set(editSshAuth() === "key" ? "password" : "key")}
                               style={{ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderDefault, backgroundColor: tokens().surfaceCard }}
                             >
-                              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{editSshAuth()}</Text>
+                              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{editSshAuth()}</Text>
                             </Button>
                           </View>
                           <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
@@ -492,7 +492,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                               }}
                               style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: tokens().accentBg }}
                             >
-                              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                                 {tr("team.settings.save")}
                               </Text>
                             </Button>
@@ -531,7 +531,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                     backgroundColor: sshAuthDraft() === "key" ? tokens().accentSoft : tokens().surfaceCard,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>key</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>key</Text>
                 </Button>
                 <Button
                   testID="ssh-add-auth-password"
@@ -545,7 +545,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                     backgroundColor: sshAuthDraft() === "password" ? tokens().accentSoft : tokens().surfaceCard,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>password</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>password</Text>
                 </Button>
               </View>
               <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
@@ -565,7 +565,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                   }}
                   style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                     {tr("settings.sshAdd")}
                   </Text>
                 </Button>
@@ -576,11 +576,11 @@ export function SettingsRemoteAndToolsPanels(props: {
           <View testID="settings-ssh-pubkey-guide" style={props.cardStyle()}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Icon name="key" size={14} color={tokens().accentBg} />
-              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                 {tr("settings.sshPubkeyTitle")}
               </Text>
             </View>
-            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
               {tr("settings.sshPubkeyDesc")}
             </Text>
           </View>
@@ -602,7 +602,7 @@ export function SettingsRemoteAndToolsPanels(props: {
 
       <If when={props.tab === "language"}>
         <View style={props.cardStyle()}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>{tr("settings.languageLabel")}</Text>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>{tr("settings.languageLabel")}</Text>
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Button
               testID="locale-zh-btn"
@@ -610,13 +610,13 @@ export function SettingsRemoteAndToolsPanels(props: {
               style={{
                 paddingHorizontal: 16,
                 paddingVertical: 9,
-                borderRadius: 9,
+                borderRadius: 8,
                 borderWidth: 1,
                 borderColor: currentLocale() === "zh-CN" ? tokens().accentBg : tokens().borderSubtle,
                 backgroundColor: currentLocale() === "zh-CN" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>简体中文</Text>
+              <Text style={{ fontSize: 14, fontWeight: "500", color: tokens().textPrimary }}>简体中文</Text>
             </Button>
             <Button
               testID="locale-en-btn"
@@ -624,13 +624,13 @@ export function SettingsRemoteAndToolsPanels(props: {
               style={{
                 paddingHorizontal: 16,
                 paddingVertical: 9,
-                borderRadius: 9,
+                borderRadius: 8,
                 borderWidth: 1,
                 borderColor: currentLocale() === "en-US" ? tokens().accentBg : tokens().borderSubtle,
                 backgroundColor: currentLocale() === "en-US" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>English</Text>
+              <Text style={{ fontSize: 14, fontWeight: "500", color: tokens().textPrimary }}>English</Text>
             </Button>
           </View>
         </View>
@@ -645,14 +645,14 @@ export function SettingsRemoteAndToolsPanels(props: {
                 <Text style={{ fontSize: 15, fontWeight: "600", color: tokens().textPrimary }}>
                   {credentials()?.displayName ?? credentials()?.username ?? "-"}
                 </Text>
-                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                   {connectionMode() === "real" ? tr("settings.modeReal") : tr("settings.modeDemo")}
                 </Text>
               </View>
             </View>
             <View style={{ gap: 6, paddingTop: 4 }}>
-              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{`${tr("settings.accountCp")}: ${credentials()?.controlPlaneUrl ?? "-"}`}</Text>
-              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{`${tr("settings.accountNode")}: ${credentials()?.nodeUrl ?? "-"}`}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{`${tr("settings.accountCp")}: ${credentials()?.controlPlaneUrl ?? "-"}`}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{`${tr("settings.accountNode")}: ${credentials()?.nodeUrl ?? "-"}`}</Text>
             </View>
             <View style={{ flexDirection: "row", paddingTop: 4 }}>
               <Button
@@ -663,7 +663,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                 style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().destructive, flexDirection: "row", alignItems: "center", gap: 6 }}
               >
                 <Icon name="log-out" size={14} color="#ffffff" />
-                <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>{tr("settings.logout")}</Text>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: "#ffffff" }}>{tr("settings.logout")}</Text>
               </Button>
             </View>
           </View>
@@ -675,10 +675,10 @@ export function SettingsRemoteAndToolsPanels(props: {
         <View style={{ gap: 14 }}>
           <View testID="settings-about-panel" style={props.cardStyle()}>
             <BrandLockup size="sm" />
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {`${tr("app.title")} NSH Client v0.1.0`}
             </Text>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               基于 Native Shell (GPUI + TSX + Rust beatrice-native) 构建，完整兼容 AWB Control Plane 与 Execution Node。
             </Text>
           </View>
@@ -688,10 +688,10 @@ export function SettingsRemoteAndToolsPanels(props: {
           <AwbFeedbackTrackerPanel cardStyle={props.cardStyle} />
 
           <View testID="settings-diagnostics-card" style={props.cardStyle()}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("diagnostics.title")}
             </Text>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {tr("diagnostics.desc").replace("{count}", String(clientLogs().length))}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -722,7 +722,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                 }}
               >
                 <Icon name="copy" size={13} color={tokens().textSecondary} />
-                <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>
                   {tr("diagnostics.copyBtn")}
                 </Text>
               </Button>
@@ -759,7 +759,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                 }}
               >
                 <Icon name="upload" size={13} color={tokens().accentFg} />
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                   {uploadDiagnosticsBusy() ? tr("diagnostics.uploading") : tr("diagnostics.uploadBtn")}
                 </Text>
               </Button>
@@ -782,10 +782,10 @@ export function SettingsRemoteAndToolsPanels(props: {
                     gap: 8,
                   }}
                 >
-                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                     {tr("diagnostics.codeLabel")}
                   </Text>
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                     {code()}
                   </Text>
                 </View>
@@ -800,15 +800,15 @@ export function SettingsRemoteAndToolsPanels(props: {
               ...(highlightedSettingsSection() === "transcripts" ? { borderColor: tokens().accentBg } : {}),
             }}
           >
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("settings.storageStatTitle")}
             </Text>
             <If
               when={personalStorageStat()}
-              else={<Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tr("settings.storageStatEmpty")}</Text>}
+              else={<Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("settings.storageStatEmpty")}</Text>}
             >
               {(st) => (
-                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                   {`${st().path} (${st().type}) · ${(st().size / (1024 * 1024)).toFixed(1)} MB · ${st().mtime}`}
                 </Text>
               )}
@@ -816,7 +816,7 @@ export function SettingsRemoteAndToolsPanels(props: {
           </View>
 
           <View testID="settings-transcript-inspector" style={{ ...props.cardStyle(), gap: 8 }}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {`${tr("settings.transcriptTitle")} (${transcriptFiles().length})`}
             </Text>
             <View style={{ gap: 5 }}>
@@ -836,7 +836,7 @@ export function SettingsRemoteAndToolsPanels(props: {
                     style={{
                       paddingHorizontal: 9,
                       paddingVertical: 6,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       borderWidth: 1,
                       borderColor:
                         selectedTranscriptPath() === file().path ? tokens().accentBg : tokens().borderSubtle,
@@ -846,10 +846,10 @@ export function SettingsRemoteAndToolsPanels(props: {
                       alignItems: "center",
                     }}
                   >
-                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                       {`[${file().agent}] ${file().path}`}
                     </Text>
-                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                       {`${Math.max(1, Math.round(file().size / 1024))} KB`}
                     </Text>
                   </Button>
@@ -862,13 +862,13 @@ export function SettingsRemoteAndToolsPanels(props: {
                   testID="transcript-viewer"
                   style={{
                     padding: 8,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     borderWidth: 1,
                     borderColor: tokens().borderSubtle,
                     backgroundColor: tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{content()}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{content()}</Text>
                 </View>
               )}
             </If>

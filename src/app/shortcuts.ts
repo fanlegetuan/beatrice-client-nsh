@@ -4,11 +4,12 @@ import {
   appMode,
   createSoloSession,
   leftSidebarCollapsed,
+  rightSidebarMaximized,
   rightSidebarOpen,
-  rightSidebarTab,
   sendSoloMessage,
   setSessionPermissionMode,
   settingsOpen,
+  openTerminalFromShortcut,
   triggerTeamNewIssue,
 } from "../state/appStore";
 import { composerSendKey, soloView } from "../state/m3Store";
@@ -80,8 +81,10 @@ export function registerAppShortcuts(): () => void {
     safeBind(
       toKeymapCombo(effectiveShortcutCombo("open-terminal")),
       () => {
-        rightSidebarOpen.set(true);
-        rightSidebarTab.set("terminal");
+        // Upstream `open-terminal` (⌃`): session view only; bottom dock toggles like the top-bar
+        // button, sidebar dock only opens. Creates a terminal first when the workspace has none.
+        if (appMode() !== "solo" || soloView() !== "chat" || settingsOpen()) return;
+        openTerminalFromShortcut();
       },
       "always",
     );
@@ -143,6 +146,11 @@ export function registerAppShortcuts(): () => void {
         }
         if (findBarOpen()) {
           closeFindBar();
+          return;
+        }
+        // Upstream useRightSidebarMaximizeEscape: Escape restores a maximized right sidebar.
+        if (rightSidebarMaximized() && !settingsOpen()) {
+          rightSidebarMaximized.set(false);
           return;
         }
         if (settingsOpen()) {

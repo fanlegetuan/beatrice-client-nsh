@@ -133,7 +133,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
     borderWidth: 1,
     borderColor: tokens().chatInputBorder,
     backgroundColor: tokens().chatInputBg,
-    fontSize: 11,
+    fontSize: 13,
     color: tokens().textPrimary,
   });
 
@@ -149,7 +149,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
         gap: 8,
       }}
     >
-      <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+      <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
         {`${tr("team.p1.projectResources")} (${resources().length})`}
       </Text>
 
@@ -183,7 +183,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                   );
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                   {res().label || `${res().kind.toUpperCase()} Resource`}
                 </Text>
               </Button>
@@ -215,11 +215,11 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               backgroundColor: addKind() === k ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
               {k.toUpperCase()}
             </Text>
           </Button>
@@ -249,7 +249,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
           onPress={() => void handleAddResource()}
           style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
             {tr("team.p1.addResource")}
           </Text>
         </Button>
@@ -265,11 +265,11 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                 style={{
                   paddingHorizontal: 7,
                   paddingVertical: 2,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   backgroundColor: !sshSourceHostId() ? tokens().accentSoft : tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Manual SSH</Text>
+                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>Manual SSH</Text>
               </Button>
               <Each of={sshHosts()} key={(h) => h.id}>
                 {(h) => (
@@ -279,11 +279,11 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                     style={{
                       paddingHorizontal: 7,
                       paddingVertical: 2,
-                      borderRadius: 5,
+                      borderRadius: 6,
                       backgroundColor: sshSourceHostId() === h().id ? tokens().accentSoft : tokens().surfaceElevated,
                     }}
                   >
-                    <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                       {`${h().id} (${h().user}@${h().host})`}
                     </Text>
                   </Button>
@@ -324,9 +324,9 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
               <Button
                 testID="team-proj-res-ssh-auth-toggle"
                 onPress={() => sshAuthDraft.set(sshAuthDraft() === "key" ? "password" : "key")}
-                style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+                style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
               >
-                <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{`auth: ${sshAuthDraft()}`}</Text>
+                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{`auth: ${sshAuthDraft()}`}</Text>
               </Button>
             </View>
             <Input
@@ -352,7 +352,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
         {(res) => (
           <View testID="team-proj-cloud-files" style={{ gap: 6 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textTertiary }}>
                 {`${tr("team.p1.cloudFiles")} (${entries().length})`}
               </Text>
               <If when={isSharedWritable()}>
@@ -367,9 +367,9 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                       refreshCurrentCredentials,
                     )
                   }
-                  style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                  style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                 >
-                  <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                     {tr("team.p1.recentlyDeleted")}
                   </Text>
                 </Button>
@@ -394,7 +394,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
                       <Icon name={entry().kind === "dir" ? "folder" : "file-text"} size={12} color={tokens().textSecondary} />
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}>
+                      <Text style={{ fontSize: 13, color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}>
                         {entry().path}
                       </Text>
                     </View>
@@ -413,7 +413,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                           }
                           style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                         >
-                          <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{tr("team.p1.history")}</Text>
+                          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("team.p1.history")}</Text>
                         </Button>
                         <Button
                           testID={`team-proj-file-del-${idx()}`}
@@ -453,7 +453,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                       borderWidth: 1,
                       borderColor: tokens().chatInputBorder,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 11,
+                      fontSize: 13,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -463,20 +463,20 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                   onPress={() => void handleMkdir()}
                   style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                 >
-                  <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("rsb.mkdir")}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("rsb.mkdir")}</Text>
                 </Button>
               </View>
             </If>
 
             <If when={projectFileHistory().length > 0}>
               <View style={{ padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceCard, gap: 3 }}>
-                <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
                   {tr("team.p1.fileVersions")}
                 </Text>
                 <Each of={projectFileHistory()} key={(v) => v.id}>
                   {(ver) => (
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                      <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                      <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                         {`${ver().path} · ${ver().action} (${ver().created_at})`}
                       </Text>
                       <Button
@@ -491,7 +491,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                         }
                         style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().accentSoft }}
                       >
-                        <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.skills.restore")}</Text>
+                        <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.skills.restore")}</Text>
                       </Button>
                     </View>
                   )}
@@ -501,13 +501,13 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
 
             <If when={projectDeletedFiles().length > 0}>
               <View style={{ padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceCard, gap: 3 }}>
-                <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().warning }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().warning }}>
                   {tr("team.p1.recentlyDeleted")}
                 </Text>
                 <Each of={projectDeletedFiles()} key={(d) => d.id}>
                   {(del) => (
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                      <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{del().path}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{del().path}</Text>
                       <Button
                         testID={`team-proj-restore-del-${del().id}`}
                         onPress={() =>
@@ -521,7 +521,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                         }
                         style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
                       >
-                        <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.skills.restore")}</Text>
+                        <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.skills.restore")}</Text>
                       </Button>
                     </View>
                   )}

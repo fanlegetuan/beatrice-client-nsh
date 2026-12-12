@@ -66,7 +66,7 @@ export function FindInPageBar() {
               backgroundColor: "transparent",
               borderWidth: 0,
               paddingVertical: 2,
-              fontSize: 12,
+              fontSize: 13,
               color: tokens().textPrimary,
               placeholderColor: tokens().textTertiary,
               caretColor: tokens().accentBg,
@@ -77,7 +77,7 @@ export function FindInPageBar() {
         <If when={Boolean(findQuery())}>
           <Text
             testID="find-in-page-count"
-            style={{ fontSize: 11, color: matches().length === 0 ? tokens().warning : tokens().textSecondary }}
+            style={{ fontSize: 12, color: matches().length === 0 ? tokens().warning : tokens().textSecondary }}
           >
             {countText()}
           </Text>
@@ -101,7 +101,7 @@ export function FindInPageBar() {
         >
           <Text
             style={{
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: "600",
               color: findCaseSensitive() ? tokens().accentBg : tokens().textSecondary,
             }}

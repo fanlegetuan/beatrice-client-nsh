@@ -116,10 +116,10 @@ export function AskUserQuestionWizardCard() {
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
               <Icon name="help-circle" size={14} color={tokens().accentBg} />
-              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
                 {tr("solo.ask.title")}
               </Text>
-              <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+              <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                 {`${st().currentIndex + 1} / ${st().questions.length}`}
               </Text>
               <If when={Boolean(currentQuestion()?.header)}>
@@ -127,11 +127,11 @@ export function AskUserQuestionWizardCard() {
                   style={{
                     paddingHorizontal: 6,
                     paddingVertical: 1,
-                    borderRadius: 5,
+                    borderRadius: 6,
                     backgroundColor: tokens().accentSoft,
                   }}
                 >
-                  <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                  <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
                     {currentQuestion()?.header}
                   </Text>
                 </View>
@@ -147,7 +147,7 @@ export function AskUserQuestionWizardCard() {
               }
               style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                 {st().viewerState === "expanded" ? tr("solo.plan.minimize") : tr("solo.plan.expand")}
               </Text>
             </Button>
@@ -155,11 +155,11 @@ export function AskUserQuestionWizardCard() {
 
           <If when={st().viewerState === "expanded" && currentQuestion()}>
             <View style={{ gap: 8 }}>
-              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                 {currentQuestion()!.question}
               </Text>
               <If when={Boolean(currentQuestion()!.isSecret)}>
-                <Text style={{ fontSize: 11, color: tokens().warning }}>
+                <Text style={{ fontSize: 12, color: tokens().warning }}>
                   {tr("solo.ask.secretNotice")}
                 </Text>
               </If>
@@ -200,7 +200,7 @@ export function AskUserQuestionWizardCard() {
                         >
                           <Text
                             style={{
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: "700",
                               color: selected() ? tokens().accentFg : tokens().textSecondary,
                             }}
@@ -209,11 +209,11 @@ export function AskUserQuestionWizardCard() {
                           </Text>
                         </View>
                         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                             {opt().label}
                           </Text>
                           <If when={Boolean(opt().description)}>
-                            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                               {opt().description}
                             </Text>
                           </If>
@@ -233,11 +233,11 @@ export function AskUserQuestionWizardCard() {
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 6,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     borderWidth: 1,
                     borderColor: tokens().chatInputBorder,
                     backgroundColor: tokens().chatInputBg,
-                    fontSize: 12,
+                    fontSize: 13,
                     color: tokens().textPrimary,
                   }}
                 />
@@ -257,12 +257,12 @@ export function AskUserQuestionWizardCard() {
                       style={{
                         paddingHorizontal: 10,
                         paddingVertical: 5,
-                        borderRadius: 7,
+                        borderRadius: 8,
                         borderWidth: 1,
                         borderColor: tokens().borderDefault,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("solo.ask.prev")}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("solo.ask.prev")}</Text>
                     </Button>
                   </If>
                   <Button
@@ -273,12 +273,12 @@ export function AskUserQuestionWizardCard() {
                     style={{
                       paddingHorizontal: 10,
                       paddingVertical: 5,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       borderWidth: 1,
                       borderColor: tokens().borderSubtle,
                     }}
                   >
-                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("solo.ask.skip")}</Text>
+                    <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("solo.ask.skip")}</Text>
                   </Button>
                 </View>
 
@@ -293,11 +293,11 @@ export function AskUserQuestionWizardCard() {
                       style={{
                         paddingHorizontal: 14,
                         paddingVertical: 6,
-                        borderRadius: 7,
+                        borderRadius: 8,
                         backgroundColor: tokens().accentBg,
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("solo.ask.submit")}
                       </Text>
                     </Button>
@@ -314,11 +314,11 @@ export function AskUserQuestionWizardCard() {
                     style={{
                       paddingHorizontal: 14,
                       paddingVertical: 6,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       backgroundColor: tokens().accentBg,
                     }}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                       {tr("solo.ask.next")}
                     </Text>
                   </Button>
@@ -361,11 +361,11 @@ export function PlanViewerAndActionCard() {
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Icon name="file-text" size={14} color={tokens().info} />
-                <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
                   {tr("solo.plan.title")}
                 </Text>
                 <If when={Boolean(st().planFilePath)}>
-                  <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{st().planFilePath}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{st().planFilePath}</Text>
                 </If>
               </View>
               <View style={{ flexDirection: "row", gap: 4 }}>
@@ -376,14 +376,14 @@ export function PlanViewerAndActionCard() {
                     style={{
                       paddingHorizontal: 7,
                       paddingVertical: 3,
-                      borderRadius: 5,
+                      borderRadius: 6,
                       backgroundColor:
                         st().viewerState === mode ? tokens().accentSoft : tokens().surfaceElevated,
                     }}
                   >
                     <Text
                       style={{
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: st().viewerState === mode ? "700" : "500",
                         color: st().viewerState === mode ? tokens().accentBg : tokens().textSecondary,
                       }}
@@ -439,7 +439,7 @@ export function PlanViewerAndActionCard() {
                       gap: 4,
                     }}
                   >
-                    <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
                       {tr("solo.plan.outline")}
                     </Text>
                     <Scroll style={{ flex: 1 }}>
@@ -448,7 +448,7 @@ export function PlanViewerAndActionCard() {
                           {(h) => (
                             <Text
                               style={{
-                                fontSize: 11,
+                                fontSize: 12,
                                 paddingLeft: (h().level - 1) * 8,
                                 color: h().level === 1 ? tokens().textPrimary : tokens().textSecondary,
                                 numberOfLines: 1,
@@ -485,11 +485,11 @@ export function PlanViewerAndActionCard() {
                     style={{
                       paddingHorizontal: 12,
                       paddingVertical: 6,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       backgroundColor: tokens().success,
                     }}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>
+                    <Text style={{ fontSize: 13, fontWeight: "600", color: "#ffffff" }}>
                       {tr("solo.plan.approve")}
                     </Text>
                   </Button>
@@ -499,13 +499,13 @@ export function PlanViewerAndActionCard() {
                     style={{
                       paddingHorizontal: 10,
                       paddingVertical: 6,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       borderWidth: 1,
                       borderColor: tokens().borderDefault,
                       backgroundColor: tokens().surfaceElevated,
                     }}
                   >
-                    <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                       {tr("solo.plan.revise")}
                     </Text>
                   </Button>
@@ -518,12 +518,12 @@ export function PlanViewerAndActionCard() {
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 5,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     borderWidth: 1,
                     borderColor: tokens().destructive,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("dialog.cancel")}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("dialog.cancel")}</Text>
                 </Button>
               </View>
 
@@ -544,11 +544,11 @@ export function PlanViewerAndActionCard() {
                       style={{
                         paddingHorizontal: 10,
                         paddingVertical: 6,
-                        borderRadius: 7,
+                        borderRadius: 8,
                         borderWidth: 1,
                         borderColor: tokens().chatInputBorder,
                         backgroundColor: tokens().chatInputBg,
-                        fontSize: 12,
+                        fontSize: 13,
                         color: tokens().textPrimary,
                       }}
                     />
@@ -562,11 +562,11 @@ export function PlanViewerAndActionCard() {
                     style={{
                       paddingHorizontal: 12,
                       paddingVertical: 6,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       backgroundColor: tokens().accentBg,
                     }}
                   >
-                    <Text style={{ fontSize: 12, color: tokens().accentFg }}>{tr("solo.send")}</Text>
+                    <Text style={{ fontSize: 13, color: tokens().accentFg }}>{tr("solo.send")}</Text>
                   </Button>
                 </View>
               </If>
@@ -613,14 +613,14 @@ export function StickyTodoProgressBar() {
               size={13}
               color={tokens().accentBg}
             />
-            <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
               {`${tr("solo.todo.step")} ${todoState()!.items.filter((i) => i.status === "completed").length} / ${todoState()!.items.length}`}
             </Text>
             <Text
               style={{
                 flex: 1,
                 minWidth: 0,
-                fontSize: 11,
+                fontSize: 12,
                 color: tokens().textSecondary,
                 numberOfLines: 1,
                 textOverflow: "ellipsis",
@@ -664,7 +664,7 @@ export function StickyTodoProgressBar() {
                   <Text
                     style={{
                       flex: 1,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: it().status === "completed" ? tokens().textTertiary : tokens().textPrimary,
                     }}
                   >
@@ -731,19 +731,19 @@ export function RewindPreviewModal() {
           </View>
 
           <If when={modal()!.status === "loading"}>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("solo.rewind.loading")}</Text>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{tr("solo.rewind.loading")}</Text>
           </If>
 
           <If when={modal()!.status === "default"}>
             <View style={{ gap: 6 }}>
-              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                 {`${modal()!.files.length} ${tr("solo.rewind.filesAffected")} (+${modal()!.insertions} / -${modal()!.deletions})`}
               </Text>
               <Scroll style={{ maxHeight: 140 }}>
                 <View style={{ gap: 4 }}>
                   <Each of={modal()!.files} key={(f) => f}>
                     {(filePath) => (
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{`• ${filePath()}`}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{`• ${filePath()}`}</Text>
                     )}
                   </Each>
                 </View>
@@ -761,7 +761,7 @@ export function RewindPreviewModal() {
                   size={13}
                   color={tokens().accentBg}
                 />
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                   {tr("solo.rewind.restoreFilesToggle")}
                 </Text>
               </Button>
@@ -769,13 +769,13 @@ export function RewindPreviewModal() {
           </If>
 
           <If when={modal()!.status === "empty"}>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {tr("solo.rewind.conversationOnly")}
             </Text>
           </If>
 
           <If when={modal()!.status === "error"}>
-            <Text style={{ fontSize: 12, color: tokens().destructive }}>
+            <Text style={{ fontSize: 13, color: tokens().destructive }}>
               {modal()!.error || tr("solo.rewind.conversationOnly")}
             </Text>
           </If>
@@ -787,12 +787,12 @@ export function RewindPreviewModal() {
               style={{
                 paddingHorizontal: 12,
                 paddingVertical: 6,
-                borderRadius: 7,
+                borderRadius: 8,
                 borderWidth: 1,
                 borderColor: tokens().borderDefault,
               }}
             >
-              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("dialog.cancel")}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{tr("dialog.cancel")}</Text>
             </Button>
             <Button
               testID="solo-rewind-confirm-btn"
@@ -802,11 +802,11 @@ export function RewindPreviewModal() {
               style={{
                 paddingHorizontal: 12,
                 paddingVertical: 6,
-                borderRadius: 7,
+                borderRadius: 8,
                 backgroundColor: tokens().warning,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: "#ffffff" }}>
                 {tr("solo.rewind.confirm")}
               </Text>
             </Button>

@@ -170,7 +170,7 @@ export function SoloSidebarContent() {
             style={{
               flex: 1,
               minWidth: 0,
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: isSelected() ? "600" : "400",
               color: isSelected() ? tokens().sidebarItemActiveFg : tokens().textPrimary,
               numberOfLines: 1,
@@ -180,7 +180,7 @@ export function SoloSidebarContent() {
             {sess().archived ? `[归档] ${sess().title}` : sess().title}
           </Text>
           <TaskTagDots sessionId={sess().id} />
-          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>
+          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary }}>
             {engineTag()}
           </Text>
         </Button>
@@ -275,7 +275,7 @@ export function SoloSidebarContent() {
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Icon name="circle-plus" size={15} color={tokens().textSecondary} />
-            <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 14, fontWeight: "500", color: tokens().textPrimary }}>
               {tr("solo.newSession")}
             </Text>
           </View>
@@ -289,7 +289,7 @@ export function SoloSidebarContent() {
               backgroundColor: tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>C</Text>
+            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary }}>C</Text>
           </View>
         </Button>
 
@@ -317,7 +317,7 @@ export function SoloSidebarContent() {
                 backgroundColor: "transparent",
                 borderWidth: 0,
                 paddingVertical: 2,
-                fontSize: 12,
+                fontSize: 13,
                 color: tokens().textPrimary,
                 placeholderColor: tokens().textTertiary,
                 caretColor: tokens().accentBg,
@@ -356,7 +356,7 @@ export function SoloSidebarContent() {
           />
           <Text
             style={{
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: soloView() === "automations" ? "600" : "400",
               color:
                 soloView() === "automations" ? tokens().sidebarItemActiveFg : tokens().textPrimary,
@@ -391,7 +391,7 @@ export function SoloSidebarContent() {
           />
           <Text
             style={{
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: soloView() === "plugins" ? "600" : "400",
               color: soloView() === "plugins" ? tokens().sidebarItemActiveFg : tokens().textPrimary,
             }}
@@ -407,7 +407,7 @@ export function SoloSidebarContent() {
       >
         <If when={pinnedSessionsList().filter((s) => sessionMatchesTagFilter(s.id)).length > 0}>
           <View style={{ gap: 3 }}>
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 8 }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 8 }}>
               {tr("solo.pinned")}
             </Text>
             <Each
@@ -421,7 +421,7 @@ export function SoloSidebarContent() {
 
         <View style={{ gap: 4 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 }}>
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textTertiary }}>
               {tr("solo.projects")}
             </Text>
             <Button
@@ -430,7 +430,7 @@ export function SoloSidebarContent() {
               hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
               style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}
             >
-              <Text style={{ fontSize: 10, color: showArchivedSessions() ? tokens().accentBg : tokens().textTertiary }}>
+              <Text style={{ fontSize: 11, color: showArchivedSessions() ? tokens().accentBg : tokens().textTertiary }}>
                 {showArchivedSessions() ? tr("solo.hideArchived") : tr("solo.showArchived")}
               </Text>
             </Button>
@@ -497,7 +497,7 @@ export function SoloSidebarContent() {
                         style={{
                           flex: 1,
                           minWidth: 0,
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: isWsActive() ? "600" : "500",
                           color: isWsActive() ? tokens().textPrimary : tokens().textSecondary,
                           numberOfLines: 1,
@@ -572,7 +572,7 @@ export function SoloSidebarContent() {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                   placeholderColor: tokens().textTertiary,
                   caretColor: tokens().accentBg,
@@ -627,10 +627,10 @@ export function SoloSidebarContent() {
               }
             >
               <View style={{ gap: 8 }}>
-                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                   {tr("importWs.title")}
                 </Text>
-                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                   {tr("importWs.desc")}
                 </Text>
                 <Input
@@ -645,7 +645,7 @@ export function SoloSidebarContent() {
                     borderWidth: 1,
                     borderColor: tokens().chatInputBorder,
                     backgroundColor: tokens().chatInputBg,
-                    fontSize: 11,
+                    fontSize: 12,
                     color: tokens().textPrimary,
                     placeholderColor: tokens().textTertiary,
                     caretColor: tokens().accentBg,
@@ -669,7 +669,7 @@ export function SoloSidebarContent() {
                       paddingHorizontal: 8,
                     }}
                   >
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                       {tr("importWs.pickBtn")}
                     </Text>
                   </Button>
@@ -692,7 +692,7 @@ export function SoloSidebarContent() {
                         paddingHorizontal: 8,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                         {tr("importWs.demoBtn")}
                       </Text>
                     </Button>

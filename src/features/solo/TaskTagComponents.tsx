@@ -45,7 +45,7 @@ export function TaskTagDots(props: { sessionId: string; maxDots?: number }) {
           )}
         </Each>
         <If when={overflow() > 0}>
-          <Text style={{ fontSize: 9, fontWeight: "600", color: tokens().textTertiary }}>
+          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>
             {`+${overflow()}`}
           </Text>
         </If>
@@ -100,7 +100,7 @@ export function TaskTagFilterBar() {
                 />
                 <Text
                   style={{
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: active() ? "600" : "500",
                     color: active() ? tokens().textPrimary : tokens().textSecondary,
                   }}
@@ -185,10 +185,10 @@ export function TaskTagAssignPopover(props: { sessionId: string }) {
     >
       <View style={{ gap: 10 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
             {tr("tags.title")}
           </Text>
-          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+          <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
             {`${assigned().length}`}
           </Text>
         </View>
@@ -229,7 +229,7 @@ export function TaskTagAssignPopover(props: { sessionId: string }) {
                         style={{
                           flex: 1,
                           minWidth: 0,
-                          fontSize: 11,
+                          fontSize: 12,
                           color: tokens().textPrimary,
                           numberOfLines: 1,
                           textOverflow: "ellipsis",
@@ -279,7 +279,7 @@ export function TaskTagAssignPopover(props: { sessionId: string }) {
                   style={{
                     width: 14,
                     height: 14,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     borderWidth: newColor() === color() ? 2 : 1,
                     borderColor: newColor() === color() ? tokens().textPrimary : tokens().borderSubtle,
                     backgroundColor: TASK_TAG_COLOR_HEX[color()],
@@ -304,7 +304,7 @@ export function TaskTagAssignPopover(props: { sessionId: string }) {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                   placeholderColor: tokens().textTertiary,
                   caretColor: tokens().accentBg,
@@ -324,7 +324,7 @@ export function TaskTagAssignPopover(props: { sessionId: string }) {
                 justifyContent: "center",
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("common.create")}
               </Text>
             </Button>

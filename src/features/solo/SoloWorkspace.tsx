@@ -25,13 +25,16 @@ import {
   rightSidebarOpen,
   rightSidebarTab,
   setSessionGoal,
+  terminalPanelVisible,
   togglePinSession,
+  toggleTerminalPanel,
 } from "../../state/appStore";
 import { soloView } from "../../state/m3Store";
 import { closeFindBar, findBarOpen, openFindBar } from "../../state/findInPageStore";
 import { openLearnSkillModal } from "../../state/rightSidebarExtrasStore";
 import { branchTreeModalOpen } from "../../state/soloInteractionStore";
-import { activeTheme } from "../../theme/themeStore";
+import { RADIUS } from "../../theme/scale";
+import { activeTheme, themeColor } from "../../theme/themeStore";
 import { AutomationsView } from "./AutomationsView";
 import { BeatriceComposer } from "./BeatriceComposer";
 import { FindInPageBar } from "./FindInPageBar";
@@ -120,7 +123,7 @@ export function SoloWorkspace() {
               style={{
                 width: 28,
                 height: 28,
-                borderRadius: 7,
+                borderRadius: 8,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -193,7 +196,7 @@ export function SoloWorkspace() {
                       borderWidth: 1,
                       borderColor: tokens().accentBg,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 13,
+                      fontSize: 14,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -214,7 +217,7 @@ export function SoloWorkspace() {
                     style={{
                       height: 22,
                       paddingHorizontal: 8,
-                      borderRadius: 11,
+                      borderRadius: 12,
                       backgroundColor: tokens().surfaceCard,
                       borderWidth: 1,
                       borderColor: tokens().borderSubtle,
@@ -235,7 +238,7 @@ export function SoloWorkspace() {
                       style={{
                         flexShrink: 1,
                         minWidth: 0,
-                        fontSize: 11,
+                        fontSize: 12,
                         color: tokens().textTertiary,
                         numberOfLines: 1,
                         textOverflow: "ellipsis",
@@ -254,7 +257,7 @@ export function SoloWorkspace() {
                     style={{
                       height: 22,
                       paddingHorizontal: 8,
-                      borderRadius: 11,
+                      borderRadius: 12,
                       backgroundColor: tokens().accentSoft,
                       flexDirection: "row",
                       alignItems: "center",
@@ -263,7 +266,7 @@ export function SoloWorkspace() {
                     }}
                   >
                     <Icon name="git-branch" size={11} color={tokens().info} />
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                       {br()}
                     </Text>
                   </View>
@@ -287,7 +290,7 @@ export function SoloWorkspace() {
               style={{
                 width: 28,
                 height: 28,
-                borderRadius: 7,
+                borderRadius: 8,
                 borderWidth: 1,
                 borderColor: findBarOpen() ? tokens().accentBg : "transparent",
                 backgroundColor: findBarOpen() ? tokens().sidebarItemActive : "transparent",
@@ -310,7 +313,7 @@ export function SoloWorkspace() {
               style={{
                 width: 28,
                 height: 28,
-                borderRadius: 7,
+                borderRadius: 8,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -328,7 +331,7 @@ export function SoloWorkspace() {
               style={{
                 width: 28,
                 height: 28,
-                borderRadius: 7,
+                borderRadius: 8,
                 borderWidth: 1,
                 borderColor: soloView() === "workdir-browse" ? tokens().accentBg : "transparent",
                 backgroundColor:
@@ -364,7 +367,7 @@ export function SoloWorkspace() {
                   style={{
                     height: 28,
                     paddingHorizontal: 8,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 5,
@@ -375,7 +378,7 @@ export function SoloWorkspace() {
                     size={14}
                     color={activeSession()?.goal ? tokens().accentBg : tokens().textSecondary}
                   />
-                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                     {tr("solo.goalAction")}
                   </Text>
                 </Button>
@@ -384,7 +387,7 @@ export function SoloWorkspace() {
               <View testID="solo-goal-editor" style={{ width: 290, gap: 8 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <Icon name="target" size={14} color={tokens().accentBg} />
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                     {tr("solo.goalAction")}
                   </Text>
                 </View>
@@ -397,11 +400,11 @@ export function SoloWorkspace() {
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 6,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     borderWidth: 1,
                     borderColor: tokens().chatInputBorder,
                     backgroundColor: tokens().chatInputBg,
-                    fontSize: 12,
+                    fontSize: 13,
                     color: tokens().textPrimary,
                   }}
                 />
@@ -412,11 +415,11 @@ export function SoloWorkspace() {
                     style={{
                       paddingHorizontal: 12,
                       paddingVertical: 5,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       backgroundColor: tokens().accentBg,
                     }}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                       {tr("solo.goalSave")}
                     </Text>
                   </Button>
@@ -438,7 +441,7 @@ export function SoloWorkspace() {
                       style={{
                         width: 28,
                         height: 28,
-                        borderRadius: 7,
+                        borderRadius: 8,
                         alignItems: "center",
                         justifyContent: "center",
                       }}
@@ -510,7 +513,7 @@ export function SoloWorkspace() {
               style={{
                 width: 28,
                 height: 28,
-                borderRadius: 7,
+                borderRadius: 8,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -519,23 +522,38 @@ export function SoloWorkspace() {
             </Button>
           </If>
 
-          <Button
-            tooltip={beatriceTooltip(tr("tooltip.terminal"))}
-            onPress={() => {
-              rightSidebarTab.set("terminal");
-              rightSidebarOpen.set(true);
-            }}
-            hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 7,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon name="terminal" size={15} color={tokens().textSecondary} />
-          </Button>
+          {/* Upstream TerminalToggleButton: icon-only SquareTerminal, selected background while the
+              terminal is on screen; only in the session view (`rightSidebarAvailable`). */}
+          <If when={soloView() === "chat"}>
+            <Button
+              testID="solo-terminal-toggle-btn"
+              accessibilityLabel={terminalPanelVisible() ? tr("rsb.term.hidePanel") : tr("rsb.term.showPanel")}
+              tooltip={beatriceTooltip(
+                terminalPanelVisible() ? tr("rsb.term.hidePanel") : tr("rsb.term.showPanel"),
+                "Ctrl+`",
+              )}
+              onPress={toggleTerminalPanel}
+              hoverStyle={{ backgroundColor: themeColor("titlebar-button-hover", tokens().surfaceHover) }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: RADIUS.md,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: terminalPanelVisible() ? tokens().surface : "transparent",
+              }}
+            >
+              <Icon
+                name="square-terminal"
+                size={16}
+                color={
+                  terminalPanelVisible()
+                    ? tokens().textPrimary
+                    : themeColor("titlebar-icon", tokens().textSecondary)
+                }
+              />
+            </Button>
+          </If>
           <Button
             testID="toggle-right-sidebar-btn"
             tooltip={beatriceTooltip(tr("tooltip.toggleRightSidebar"), "Mod+J")}
@@ -544,7 +562,7 @@ export function SoloWorkspace() {
             style={{
               width: 28,
               height: 28,
-              borderRadius: 7,
+              borderRadius: 8,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -576,7 +594,7 @@ export function SoloWorkspace() {
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
               <Icon name="target" size={13} color={tokens().accentBg} />
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                 {g().objective}
               </Text>
             </View>
@@ -589,7 +607,7 @@ export function SoloWorkspace() {
                 }}
                 style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
               >
-                <Text style={{ fontSize: 11, color: g().status === "achieved" ? tokens().success : tokens().textSecondary }}>
+                <Text style={{ fontSize: 12, color: g().status === "achieved" ? tokens().success : tokens().textSecondary }}>
                   {g().status === "achieved" ? tr("solo.goalAchieved") : tr("solo.goalMarkAchieved")}
                 </Text>
               </Button>
@@ -628,7 +646,7 @@ export function SoloWorkspace() {
               style={{
                 flex: 1,
                 minWidth: 0,
-                fontSize: 11,
+                fontSize: 12,
                 color: tokens().textSecondary,
                 numberOfLines: 1,
                 textOverflow: "ellipsis",
@@ -651,7 +669,7 @@ export function SoloWorkspace() {
                 backgroundColor: tokens().accentBg,
               }}
             >
-              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("solo.resumeNow")}
               </Text>
             </Button>

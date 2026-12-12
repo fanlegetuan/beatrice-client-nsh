@@ -125,7 +125,7 @@ export function SidebarFooter() {
             style={{
               width: 26,
               height: 26,
-              borderRadius: 13,
+              borderRadius: 12,
               overflow: "hidden",
               borderWidth: 1,
               borderColor: tokens().borderDefault,
@@ -159,7 +159,7 @@ export function SidebarFooter() {
           style={{
             width: 26,
             height: 26,
-            borderRadius: 13,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: tokens().borderSubtle,
             backgroundColor: tokens().surfaceElevated,

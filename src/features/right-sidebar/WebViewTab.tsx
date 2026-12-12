@@ -105,11 +105,11 @@ export function WebViewTab() {
             style={{
               paddingHorizontal: 8,
               paddingVertical: 5,
-              borderRadius: 7,
+              borderRadius: 8,
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 11,
+              fontSize: 12,
               color: tokens().textPrimary,
               placeholderColor: tokens().textTertiary,
               caretColor: tokens().accentBg,
@@ -129,7 +129,7 @@ export function WebViewTab() {
             backgroundColor: tokens().accentBg,
           }}
         >
-          <Text style={{ fontSize: 11, color: tokens().accentFg }}>{tr("rsb.webviewGo")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().accentFg }}>{tr("rsb.webviewGo")}</Text>
         </Button>
         <Button
           testID="rsb-webview-annotate-btn"
@@ -147,7 +147,7 @@ export function WebViewTab() {
           }}
         >
           <Icon name="message-square-plus" size={11} color={browserCommentMode() ? tokens().accentBg : tokens().textPrimary} />
-          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
             {`${tr("rsb.webview.annotate")}${browserCommentDrafts().length ? ` (${browserCommentDrafts().length})` : ""}`}
           </Text>
         </Button>
@@ -166,7 +166,7 @@ export function WebViewTab() {
             backgroundColor: tokens().surfaceCard,
           }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("rsb.webviewPing")}</Text>
+          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.webviewPing")}</Text>
         </Button>
       </View>
 
@@ -191,12 +191,12 @@ export function WebViewTab() {
                   style={{
                     paddingHorizontal: 7,
                     paddingVertical: 2,
-                    borderRadius: 5,
+                    borderRadius: 6,
                     backgroundColor:
                       commentKind() === k ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
                     {k}
                   </Text>
                 </Button>
@@ -209,11 +209,11 @@ export function WebViewTab() {
                 style={{
                   paddingHorizontal: 8,
                   paddingVertical: 3,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   backgroundColor: tokens().accentBg,
                 }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
                   {`${tr("rsb.webview.sendToComposer")} (${browserCommentDrafts().length})`}
                 </Text>
               </Button>
@@ -240,7 +240,7 @@ export function WebViewTab() {
                       borderWidth: 1,
                       borderColor: tokens().chatInputBorder,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -258,7 +258,7 @@ export function WebViewTab() {
                       borderWidth: 1,
                       borderColor: tokens().chatInputBorder,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 10,
+                      fontSize: 11,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -279,7 +279,7 @@ export function WebViewTab() {
                       borderWidth: 1,
                       borderColor: tokens().chatInputBorder,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -294,7 +294,7 @@ export function WebViewTab() {
                     backgroundColor: tokens().accentBg,
                   }}
                 >
-                  <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                  <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
                     {`#${nextBrowserMarkerNumber()} ${tr("rsb.webview.pinBtn")}`}
                   </Text>
                 </Button>
@@ -315,18 +315,18 @@ export function WebViewTab() {
                         gap: 6,
                         paddingHorizontal: 6,
                         paddingVertical: 3,
-                        borderRadius: 5,
+                        borderRadius: 6,
                         backgroundColor: tokens().surfaceElevated,
                       }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
                         {`#${c().markerNumber}`}
                       </Text>
                       <Text
                         style={{
                           flex: 1,
                           minWidth: 0,
-                          fontSize: 10,
+                          fontSize: 11,
                           color: tokens().textPrimary,
                           numberOfLines: 1,
                           textOverflow: "ellipsis",
@@ -352,7 +352,7 @@ export function WebViewTab() {
 
       <If when={webviewLastMessage()}>
         {(msg) => (
-          <Text style={{ fontSize: 11, color: tokens().info }}>{msg()}</Text>
+          <Text style={{ fontSize: 12, color: tokens().info }}>{msg()}</Text>
         )}
       </If>
 
@@ -372,7 +372,7 @@ export function WebViewTab() {
               backgroundColor: tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textSecondary, textAlign: "center" }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary, textAlign: "center" }}>
               {tr("rsb.webviewHiddenModal")}
             </Text>
           </View>

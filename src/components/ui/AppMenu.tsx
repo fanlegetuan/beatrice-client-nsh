@@ -2,6 +2,7 @@ import { Text, View, type JSX } from "nsh";
 import { Menu, MenuItem, MenuSeparator, type Align, type OpenChangeReason, type Placement } from "nsh/base";
 import { activeTheme } from "../../theme/themeStore";
 import { Icon, type IconName } from "../Icon";
+import { themeShadow } from "../../theme/elevation";
 
 export interface AppMenuProps {
   testID?: string;
@@ -34,7 +35,7 @@ export function AppMenu(props: AppMenuProps) {
         borderColor: tokens().borderDefault,
         backgroundColor: tokens().surfaceElevated,
         gap: 2,
-        boxShadow: [{ x: 0, y: 10, blur: 24, color: "#0000004d" }],
+        boxShadow: themeShadow("menu"),
       }}
     >
       {props.children}
@@ -69,7 +70,7 @@ export function AppMenuItem(props: {
       style={{
         height: 30,
         paddingHorizontal: 10,
-        borderRadius: 7,
+        borderRadius: 8,
         flexDirection: "row",
         alignItems: "center",
         gap: 8,

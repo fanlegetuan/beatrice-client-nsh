@@ -1,5 +1,5 @@
 import { Switch } from "nsh/base";
-import { activeTheme } from "../../theme/themeStore";
+import { activeTheme, themeColor } from "../../theme/themeStore";
 
 export interface AppSwitchProps {
   testID?: string;
@@ -9,7 +9,10 @@ export interface AppSwitchProps {
   onChange: (checked: boolean) => void;
 }
 
-/** Standard 40x22 Beatrice toggle switch backed by `nsh/base` Switch and synced theme tokens. */
+/**
+ * Upstream `components/ui/switch.tsx`: 36x20 track (`h-5 w-9`, 2px inset), 16px round thumb,
+ * `--switch-track-on/off` + `--switch-thumb-on/off` theme colours.
+ */
 export function AppSwitch(props: AppSwitchProps) {
   const tokens = () => activeTheme().tokens;
   return (
@@ -20,19 +23,23 @@ export function AppSwitch(props: AppSwitchProps) {
       accessibilityLabel={props.accessibilityLabel}
       onChange={({ checked }) => props.onChange(checked)}
       trackStyle={{
-        width: 40,
-        height: 22,
-        borderRadius: 11,
+        width: 36,
+        height: 20,
+        borderRadius: 10,
         padding: 2,
-        backgroundColor: props.checked ? tokens().success : tokens().surfaceChip,
+        backgroundColor: props.checked
+          ? themeColor("switch-track-on", tokens().success)
+          : themeColor("switch-track-off", tokens().surfaceChip),
         justifyContent: "center",
         alignItems: props.checked ? "flex-end" : "flex-start",
       }}
       thumbStyle={{
-        width: 18,
-        height: 18,
-        borderRadius: 9,
-        backgroundColor: "#ffffff",
+        width: 16,
+        height: 16,
+        borderRadius: 8,
+        backgroundColor: props.checked
+          ? themeColor("switch-thumb-on", "#ffffff")
+          : themeColor("switch-thumb-off", "#ffffff"),
       }}
     />
   );

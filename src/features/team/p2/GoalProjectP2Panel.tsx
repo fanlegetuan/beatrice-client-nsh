@@ -41,7 +41,7 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
   const effectiveSshHost = () => sshBrowseHostId() || sshHosts()[0]?.id || "";
 
   return (
-    <View testID={`team-p2-${props.mode}-${props.targetId}`} style={{ gap: 6, padding: 8, borderRadius: 7, backgroundColor: tokens().surfaceCard }}>
+    <View testID={`team-p2-${props.mode}-${props.targetId}`} style={{ gap: 6, padding: 8, borderRadius: 8, backgroundColor: tokens().surfaceCard }}>
       <If when={props.mode === "goal"}>
         <View style={{ gap: 5 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
@@ -55,9 +55,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                   refreshCurrentCredentials,
                 )
               }
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
             >
-              <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("team.p2.mergeProtection")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().accentBg }}>{tr("team.p2.mergeProtection")}</Text>
             </Button>
             <Button
               onPress={() =>
@@ -68,9 +68,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                   refreshCurrentCredentials,
                 )
               }
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.refreshDetail")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.refreshDetail")}</Text>
             </Button>
           </View>
           <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
@@ -82,11 +82,11 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                 style={{
                   paddingHorizontal: 7,
                   paddingVertical: 4,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 10,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -104,15 +104,15 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                 doneWhenDraft.set("");
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.setDoneCriteria")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.setDoneCriteria")}</Text>
             </Button>
           </View>
           <If when={(goalMergeProtectionByGoal()[props.targetId]?.length ?? 0) > 0}>
             <Each of={goalMergeProtectionByGoal()[props.targetId] ?? []} key={(g) => g.project_id}>
               {(mp) => (
-                <Text style={{ fontSize: 10, color: mp().state === "protected" ? tokens().success : tokens().warning }}>
+                <Text style={{ fontSize: 12, color: mp().state === "protected" ? tokens().success : tokens().warning }}>
                   {`${mp().project_name}: ${mp().state} (${mp().detail})`}
                 </Text>
               )}
@@ -136,9 +136,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                 );
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: subscribed() ? tokens().accentSoft : tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: subscribed() ? tokens().accentSoft : tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                 {subscribed() ? tr("team.p2.subscribed") : tr("team.p2.subscribe")}
               </Text>
             </Button>
@@ -158,9 +158,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                 );
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.workflowDryRun")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.workflowDryRun")}</Text>
             </Button>
             <Button
               testID="proj-p2-archive-btn"
@@ -173,9 +173,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                 );
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().warning }}>{tr("orca.archive")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().warning }}>{tr("orca.archive")}</Text>
             </Button>
             <Button
               onPress={() => {
@@ -185,9 +185,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                 void manageGoalAndProjectP2Action(connectionMode(), credentials(), { kind: "project-prefs-load", spaceId: sp }, refreshCurrentCredentials);
                 void manageGoalAndProjectP2Action(connectionMode(), credentials(), { kind: "project-prefs-save", spaceId: sp, prefs: { sort: "name", dir: "asc", mode: "table", group: "none" } }, refreshCurrentCredentials);
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.saveViewPrefs")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.saveViewPrefs")}</Text>
             </Button>
             <Button
               onPress={async () => {
@@ -199,9 +199,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                 );
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.markInProgress")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.markInProgress")}</Text>
             </Button>
             <Button
               testID="proj-p2-private-btn"
@@ -215,9 +215,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                   refreshCurrentCredentials,
                 );
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.privateProjects")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.privateProjects")}</Text>
             </Button>
             <Button
               testID="proj-p2-ssh-browse-btn"
@@ -235,9 +235,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                   refreshCurrentCredentials,
                 );
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.browseSshDirs")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.browseSshDirs")}</Text>
             </Button>
             <Button
               onPress={async () => {
@@ -261,9 +261,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                   refreshCurrentCredentials,
                 );
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.cloudPreviewSizes")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.cloudPreviewSizes")}</Text>
             </Button>
             <Button
               onPress={async () => {
@@ -279,15 +279,15 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                 spaceProjects.set(spaceProjects().filter((p) => p.id !== props.targetId));
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
             </Button>
           </View>
 
           <If when={sshHosts().length > 1}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
-              <Text style={{ fontSize: 9, color: tokens().textTertiary }}>SSH:</Text>
+              <Text style={{ fontSize: 11, color: tokens().textTertiary }}>SSH:</Text>
               <Each of={sshHosts()} key={(h) => h.id}>
                 {(h) => (
                   <Button
@@ -299,7 +299,7 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                       backgroundColor: effectiveSshHost() === h().id ? tokens().accentSoft : tokens().surfaceElevated,
                     }}
                   >
-                    <Text style={{ fontSize: 9, color: tokens().textPrimary }}>{h().id}</Text>
+                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{h().id}</Text>
                   </Button>
                 )}
               </Each>
@@ -316,11 +316,11 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                   style={{
                     paddingHorizontal: 6,
                     paddingVertical: 3,
-                    borderRadius: 5,
+                    borderRadius: 6,
                     borderWidth: 1,
                     borderColor: tokens().chatInputBorder,
                     backgroundColor: tokens().chatInputBg,
-                    fontSize: 10,
+                    fontSize: 12,
                     color: tokens().textPrimary,
                   }}
                 />
@@ -333,11 +333,11 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                   style={{
                     paddingHorizontal: 6,
                     paddingVertical: 3,
-                    borderRadius: 5,
+                    borderRadius: 6,
                     borderWidth: 1,
                     borderColor: tokens().chatInputBorder,
                     backgroundColor: tokens().chatInputBg,
-                    fontSize: 10,
+                    fontSize: 12,
                     color: tokens().textPrimary,
                   }}
                 />
@@ -357,9 +357,9 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                   cloudFileContentDraft.set("");
                   showToast({ title: msg, tone: "success" });
                 }}
-                style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+                style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
               >
-                <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("team.p2.writeCloudFile")}</Text>
+                <Text style={{ fontSize: 12, color: tokens().accentBg }}>{tr("team.p2.writeCloudFile")}</Text>
               </Button>
             </View>
           </If>
@@ -369,7 +369,7 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
               <Each of={ownerPrivateProjects()} key={(p) => p.id}>
                 {(p) => (
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{`${p().icon} ${p().title}`}</Text>
+                    <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{`${p().icon} ${p().title}`}</Text>
                     <Button
                       onPress={() => {
                         const sp = resolveActiveSpaceId();
@@ -383,7 +383,7 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
                       }}
                       style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>
+                      <Text style={{ fontSize: 11, color: tokens().accentBg }}>
                         {p().is_member ? tr("team.p2.joined") : tr("team.p2.join")}
                       </Text>
                     </Button>
@@ -395,7 +395,7 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
 
           <If when={projectSshBrowseEntries()}>
             {(b) => (
-              <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+              <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                 {`SSH ${b().path}: ${b().entries.map((e) => e.name).join(", ")}`}
               </Text>
             )}
@@ -403,7 +403,7 @@ export function GoalAndProjectP2Controls(props: { mode: "goal" | "project"; targ
 
           <If when={projectFileContentPreview()}>
             {(prev) => (
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                 {`${prev().path} (${Object.keys(projectGitSizesByResource()).length}): ${prev().content.slice(0, 60)}`}
               </Text>
             )}

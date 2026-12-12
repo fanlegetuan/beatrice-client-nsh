@@ -510,6 +510,13 @@ export function toggleThinking(messageId: string): void {
   patchMessage(sess.id, messageId, (m) => ({ ...m, thinkingExpanded: !m.thinkingExpanded }));
 }
 
+/** Expand / collapse the completed "Worked Xs" group of an assistant turn (upstream WorkGroupBlock). */
+export function toggleWorkGroup(messageId: string): void {
+  const sess = activeSession();
+  if (!sess) return;
+  patchMessage(sess.id, messageId, (m) => ({ ...m, workExpanded: !m.workExpanded }));
+}
+
 export function toggleToolCall(messageId: string, toolCallId: string): void {
   const sess = activeSession();
   if (!sess) return;

@@ -122,8 +122,19 @@ export function patchMessage(
   const list = map[sessionId] ?? [];
   messagesBySession.set({
     ...map,
-    [sessionId]: list.map((m) => (m.id === messageId ? updater(m) : m)),
+    [sessionId]: list.map((m) => (m.id === messageId ? stampCompletion(m, updater(m)) : m)),
   });
+}
+
+/**
+ * Record when an assistant turn stops streaming (normal completion, error, close) so the work
+ * group can show "Worked Xs" like upstream. Never overwrites an existing stamp.
+ */
+export function stampCompletion(prev: SoloMessage, next: SoloMessage): SoloMessage {
+  if (prev.streaming && !next.streaming && next.completedAt === undefined && next.role === "assistant") {
+    return { ...next, completedAt: Date.now() };
+  }
+  return next;
 }
 
 let lastUserMessageIdBySession: Record<string, string> = {};
@@ -154,7 +165,7 @@ export function stopStreaming(): void {
     const list = map[sess.id] ?? [];
     messagesBySession.set({
       ...map,
-      [sess.id]: list.map((m) => (m.streaming ? { ...m, streaming: false } : m)),
+      [sess.id]: list.map((m) => (m.streaming ? stampCompletion(m, { ...m, streaming: false }) : m)),
     });
   }
   isStreaming.set(false);

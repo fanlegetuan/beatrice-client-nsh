@@ -66,7 +66,7 @@ export function PluginsSkillsView() {
     borderWidth: 1,
     borderColor: tokens().chatInputBorder,
     backgroundColor: tokens().chatInputBg,
-    fontSize: 12,
+    fontSize: 13,
     color: tokens().textPrimary,
     placeholderColor: tokens().textTertiary,
     caretColor: tokens().accentBg,
@@ -127,7 +127,7 @@ export function PluginsSkillsView() {
             <Text style={{ fontSize: 22, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("solo.nav.plugins")}
             </Text>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {tr("plugins.subtitle")}
             </Text>
           </View>
@@ -158,7 +158,7 @@ export function PluginsSkillsView() {
                   backgroundColor: "transparent",
                   borderWidth: 0,
                   paddingVertical: 2,
-                  fontSize: 12,
+                  fontSize: 13,
                   color: tokens().textPrimary,
                   placeholderColor: tokens().textTertiary,
                 }}
@@ -184,7 +184,7 @@ export function PluginsSkillsView() {
             }}
           >
             <Image src={BRAND_ASSETS.claudeAvatar} style={{ width: 16, height: 16, borderRadius: 8 }} />
-            <Text style={{ fontSize: 12, fontWeight: "600", color: activeTab() === "claude-code" ? tokens().accentFg : tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: activeTab() === "claude-code" ? tokens().accentFg : tokens().textPrimary }}>
               Claude Code 插件
             </Text>
           </Tab>
@@ -204,7 +204,7 @@ export function PluginsSkillsView() {
             }}
           >
             <Image src={BRAND_ASSETS.codexAvatar} style={{ width: 16, height: 16, borderRadius: 8 }} />
-            <Text style={{ fontSize: 12, fontWeight: "600", color: activeTab() === "codex" ? tokens().accentFg : tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: activeTab() === "codex" ? tokens().accentFg : tokens().textPrimary }}>
               Codex 插件
             </Text>
           </Tab>
@@ -224,7 +224,7 @@ export function PluginsSkillsView() {
             }}
           >
             <Icon name="sparkles" size={14} color={activeTab() === "skills" ? tokens().accentFg : tokens().textPrimary} />
-            <Text style={{ fontSize: 12, fontWeight: "600", color: activeTab() === "skills" ? tokens().accentFg : tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: activeTab() === "skills" ? tokens().accentFg : tokens().textPrimary }}>
               个人 Skills
             </Text>
           </Tab>
@@ -254,12 +254,12 @@ export function PluginsSkillsView() {
                         {plugin().name}
                       </Text>
                       <If when={Boolean(plugin().version)}>
-                        <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                        <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                           {`v${plugin().version}`}
                         </Text>
                       </If>
                     </View>
-                    <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                    <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                       {plugin().description ?? "Server operator plugin"}
                     </Text>
                   </View>
@@ -289,7 +289,7 @@ export function PluginsSkillsView() {
                       style={{
                         width: 28,
                         height: 28,
-                        borderRadius: 7,
+                        borderRadius: 8,
                         borderWidth: 1,
                         borderColor: tokens().borderSubtle,
                         alignItems: "center",
@@ -318,7 +318,7 @@ export function PluginsSkillsView() {
                 justifyContent: "space-between",
               }}
             >
-              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                 {tr("plugins.p2.pluginZipTitle")}
               </Text>
               <Button
@@ -348,7 +348,7 @@ export function PluginsSkillsView() {
                 }}
                 style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("plugins.p2.installPluginZip")}</Text>
+                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("plugins.p2.installPluginZip")}</Text>
               </Button>
             </View>
           </View>
@@ -366,7 +366,7 @@ export function PluginsSkillsView() {
                 gap: 8,
               }}
             >
-              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                 {tr("plugins.addSkillTitle")}
               </Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -391,7 +391,7 @@ export function PluginsSkillsView() {
                     backgroundColor: tokens().accentBg,
                   }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                     {tr("plugins.installSkill")}
                   </Text>
                 </Button>
@@ -440,7 +440,7 @@ export function PluginsSkillsView() {
                       <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                         {sk().name}
                       </Text>
-                      <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                         {sk().description ?? "SKILL.md"}
                       </Text>
                     </Button>
@@ -467,7 +467,7 @@ export function PluginsSkillsView() {
                         style={{
                           width: 28,
                           height: 28,
-                          borderRadius: 7,
+                          borderRadius: 8,
                           borderWidth: 1,
                           borderColor: tokens().borderSubtle,
                           alignItems: "center",
@@ -508,9 +508,9 @@ export function PluginsSkillsView() {
                                   );
                                 }
                               }}
-                              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                             >
-                              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+                              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
                                 {f().kind === "dir" ? `${f().name}/` : f().name}
                               </Text>
                             </Button>
@@ -530,7 +530,7 @@ export function PluginsSkillsView() {
                             style={{ ...inputStyle(), minHeight: 72 }}
                           />
                           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                            <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                            <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                               {inspectedSkillFilePath()}
                             </Text>
                             <Button
@@ -541,7 +541,7 @@ export function PluginsSkillsView() {
                               }}
                               style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
                             >
-                              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                                 {inspectedSkillFileDirty() ? "Save Changes *" : "Save File"}
                               </Text>
                             </Button>
@@ -569,7 +569,7 @@ export function PluginsSkillsView() {
                 justifyContent: "space-between",
               }}
             >
-              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                 {tr("plugins.p2.skillZipTitle")}
               </Text>
               <Button
@@ -597,7 +597,7 @@ export function PluginsSkillsView() {
                 }}
                 style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("plugins.p2.installSkillZip")}</Text>
+                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("plugins.p2.installSkillZip")}</Text>
               </Button>
             </View>
           </View>

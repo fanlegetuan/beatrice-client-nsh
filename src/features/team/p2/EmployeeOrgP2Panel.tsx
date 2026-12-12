@@ -22,7 +22,7 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
 
   return (
     <View testID={`emp-p2-actions-${props.employeeId}`} style={{ gap: 8, padding: 10, borderRadius: 8, backgroundColor: tokens().surfaceElevated }}>
-      <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+      <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
         {tr("team.p2.empOpsTitle")}
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
@@ -32,9 +32,9 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             const msg = await manageEmployeeP2Action(connectionMode(), credentials(), { kind: "disk-usage", employeeId: props.employeeId }, refreshCurrentCredentials);
             showToast({ title: `${tr("team.p2.diskUsage")}: ${msg}`, tone: "info" });
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
             {diskBytes() != null
               ? `${tr("team.p2.diskLabel")}: ${(diskBytes()! / 1_048_576).toFixed(1)} MB`
               : tr("team.p2.diskUsage")}
@@ -46,9 +46,9 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             const msg = await manageEmployeeP2Action(connectionMode(), credentials(), { kind: "cancel-tasks", employeeId: props.employeeId }, refreshCurrentCredentials);
             showToast({ title: msg, tone: "info" });
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
         >
-          <Text style={{ fontSize: 10, color: tokens().warning }}>{tr("team.p2.cancelTasks")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().warning }}>{tr("team.p2.cancelTasks")}</Text>
         </Button>
         <Button
           testID="emp-p2-ensure-default-btn"
@@ -64,18 +64,18 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             );
             showToast({ title: msg, tone: "success" });
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
         >
-          <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+          <Text style={{ fontSize: 12, color: tokens().accentBg }}>
             {`${tr("team.p2.setupDefaultAgent")} ${tr("app.title")}`}
           </Text>
         </Button>
         <Button
           testID="emp-p2-detail-btn"
           onPress={() => void manageEmployeeP2Action(connectionMode(), credentials(), { kind: "detail", employeeId: props.employeeId }, refreshCurrentCredentials)}
-          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.refreshDetail")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.refreshDetail")}</Text>
         </Button>
         <Button
           testID="emp-p2-delete-btn"
@@ -92,9 +92,9 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             spaceEmployees.set(spaceEmployees().filter((e) => e.id !== props.employeeId));
             showToast({ title: msg, tone: "info" });
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+          style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
         >
-          <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
         </Button>
       </View>
 
@@ -108,11 +108,11 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 4,
-              borderRadius: 5,
+              borderRadius: 6,
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 10,
+              fontSize: 12,
               color: tokens().textPrimary,
             }}
           />
@@ -130,9 +130,9 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             transferUidDraft.set("");
             showToast({ title: msg, tone: "success" });
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.transfer")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.transfer")}</Text>
         </Button>
       </View>
 
@@ -146,11 +146,11 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 4,
-              borderRadius: 5,
+              borderRadius: 6,
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 10,
+              fontSize: 12,
               color: tokens().textPrimary,
             }}
           />
@@ -177,9 +177,9 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             );
             draftPrompt.set("");
           }}
-          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().accentBg }}
+          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 10, color: tokens().accentFg }}>{tr("team.p2.aiDraft")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().accentFg }}>{tr("team.p2.aiDraft")}</Text>
         </Button>
         <Button
           testID="emp-p2-draft-list-btn"
@@ -188,9 +188,9 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
             if (!sp) return;
             void manageEmployeeP2Action(connectionMode(), credentials(), { kind: "draft-list", spaceId: sp }, refreshCurrentCredentials);
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
             {`${tr("team.p2.draftSessions")} (${employeeDraftSessions().length})`}
           </Text>
         </Button>
@@ -199,13 +199,13 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
       <If when={activeDraftSession()}>
         {(ds) => (
           <View style={{ padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceCard, gap: 4 }}>
-            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{ds().reply || `#${ds().id}`}</Text>
+            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{ds().reply || `#${ds().id}`}</Text>
             <View style={{ flexDirection: "row", gap: 5 }}>
               <Button
                 onPress={() => void manageEmployeeP2Action(connectionMode(), credentials(), { kind: "draft-save", sessionId: ds().id, draft: ds().draft }, refreshCurrentCredentials)}
                 style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
               >
-                <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.saveDraft")}</Text>
+                <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.saveDraft")}</Text>
               </Button>
               <Button
                 onPress={() => {
@@ -215,19 +215,19 @@ export function EmployeeOrgP2Actions(props: { employeeId: string }) {
                 }}
                 style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
               >
-                <Text style={{ fontSize: 9, color: tokens().warning }}>{tr("team.p2.cancelTurn")}</Text>
+                <Text style={{ fontSize: 11, color: tokens().warning }}>{tr("team.p2.cancelTurn")}</Text>
               </Button>
               <Button
                 onPress={() => void manageEmployeeP2Action(connectionMode(), credentials(), { kind: "draft-open", sessionId: ds().id }, refreshCurrentCredentials)}
                 style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
               >
-                <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{tr("common.refresh")}</Text>
+                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("common.refresh")}</Text>
               </Button>
               <Button
                 onPress={() => void manageEmployeeP2Action(connectionMode(), credentials(), { kind: "draft-delete", sessionId: ds().id }, refreshCurrentCredentials)}
                 style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
               >
-                <Text style={{ fontSize: 9, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
+                <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
               </Button>
             </View>
           </View>

@@ -237,6 +237,31 @@ function filterRequestHeaders(headers, targetHost, extraHeaders = {}) {
   return out;
 }
 
+function buildWsUpgradeHeaders(reqHeaders, targetHost, extraHeaders = {}) {
+  const out = {
+    host: targetHost,
+    connection: 'Upgrade',
+    upgrade: 'websocket',
+  };
+  const allowKeys = new Set([
+    'sec-websocket-key',
+    'sec-websocket-version',
+    'sec-websocket-protocol',
+    'user-agent',
+  ]);
+  for (const [k, v] of Object.entries(reqHeaders)) {
+    if (v === undefined) continue;
+    const lower = k.toLowerCase();
+    if (allowKeys.has(lower)) {
+      out[lower] = v;
+    }
+  }
+  for (const [k, v] of Object.entries(extraHeaders)) {
+    if (v !== undefined) out[k.toLowerCase()] = v;
+  }
+  return out;
+}
+
 function writeRawUpgradeResponse(socket, proxyRes, head) {
   const statusLine = `HTTP/${proxyRes.httpVersion || '1.1'} ${proxyRes.statusCode || 101} ${proxyRes.statusMessage || 'Switching Protocols'}\r\n`;
   let rawHeaders = statusLine;
@@ -298,6 +323,11 @@ export function createDevProxyServer(options = {}) {
         headers: filterRequestHeaders(req.headers, upstreamUrl.host),
       },
       (proxyRes) => {
+        if ((proxyRes.statusCode || 0) >= 400) {
+          console.error(
+            `[dev-proxy] HTTP ${proxyRes.statusCode} ${req.method} ${upstreamUrl.origin}${upstreamUrl.pathname}`,
+          );
+        }
         const headers = { ...proxyRes.headers };
         // Ensure SSE streams flush immediately without buffering/compression issues
         if (String(headers['content-type'] || '').includes('text/event-stream')) {
@@ -320,6 +350,9 @@ export function createDevProxyServer(options = {}) {
     );
 
     proxyReq.on('error', (err) => {
+      console.error(
+        `[dev-proxy] HTTP upstream error (${upstreamUrl.origin}${upstreamUrl.pathname}): ${err.code || ''} ${err.message}`.trim(),
+      );
       if (!res.headersSent) {
         res.writeHead(502, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: 'proxy_upstream_error', detail: err.message }));
@@ -339,6 +372,7 @@ export function createDevProxyServer(options = {}) {
     try {
       reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
     } catch {
+      console.error('[dev-proxy] WS malformed URL');
       clientSocket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
       clientSocket.destroy();
       return;
@@ -373,13 +407,23 @@ export function createDevProxyServer(options = {}) {
     if (upstreamUrl.protocol === 'ws:') upstreamUrl.protocol = 'http:';
     if (upstreamUrl.protocol === 'wss:') upstreamUrl.protocol = 'https:';
 
+    console.log(`[dev-proxy] WS upgrade -> ${upstreamUrl.origin}${upstreamUrl.pathname}`);
+
     const client = upstreamUrl.protocol === 'https:' ? https : http;
     const upstreamReq = client.request(upstreamUrl, {
       method: 'GET',
-      headers: filterRequestHeaders(req.headers, upstreamUrl.host, extraHeaders),
+      agent: false,
+      headers: buildWsUpgradeHeaders(req.headers, upstreamUrl.host, extraHeaders),
     });
 
+    const abortUpstream = () => {
+      if (!upstreamReq.destroyed) upstreamReq.destroy();
+    };
+    clientSocket.once('error', abortUpstream);
+
     upstreamReq.on('upgrade', (proxyRes, upstreamSocket, upstreamHead) => {
+      clientSocket.removeListener('error', abortUpstream);
+      console.log(`[dev-proxy] WS 101 ${upstreamUrl.origin}${upstreamUrl.pathname}`);
       writeRawUpgradeResponse(clientSocket, proxyRes, upstreamHead);
       if (clientHead && clientHead.length > 0) {
         upstreamSocket.write(clientHead);
@@ -402,11 +446,39 @@ export function createDevProxyServer(options = {}) {
     });
 
     upstreamReq.on('response', (proxyRes) => {
+      clientSocket.removeListener('error', abortUpstream);
+      console.error(
+        `[dev-proxy] WS rejected (${proxyRes.statusCode}) ${upstreamUrl.origin}${upstreamUrl.pathname}`,
+      );
+      const chunks = [];
+      let total = 0;
+      proxyRes.on('data', (c) => {
+        if (total < 512) {
+          chunks.push(c);
+          total += c.length;
+        }
+      });
+      proxyRes.on('end', () => {
+        const snippet = Buffer.concat(chunks).toString('utf8').slice(0, 512).replace(/\s+/g, ' ').trim();
+        if (snippet) {
+          console.error(
+            `[dev-proxy] WS rejected (${proxyRes.statusCode}) body ${upstreamUrl.origin}${upstreamUrl.pathname}: ${snippet}`,
+          );
+        }
+        if (!clientSocket.destroyed) clientSocket.end();
+      });
+      proxyRes.on('error', () => {
+        if (!clientSocket.destroyed) clientSocket.destroy();
+      });
       writeRawUpgradeResponse(clientSocket, proxyRes, null);
       proxyRes.pipe(clientSocket);
     });
 
     upstreamReq.on('error', (err) => {
+      clientSocket.removeListener('error', abortUpstream);
+      console.error(
+        `[dev-proxy] WS upstream error (${upstreamUrl.origin}${upstreamUrl.pathname}): ${err.code || ''} ${err.message}`.trim(),
+      );
       if (!clientSocket.destroyed) {
         clientSocket.write(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\n\r\n${err.message}`);
         clientSocket.destroy();

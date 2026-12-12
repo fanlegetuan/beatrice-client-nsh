@@ -124,7 +124,7 @@ export function IssueDetailP2Controls(props: {
               backgroundColor: (reactions()[emoji] ?? 0) > 0 ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
               {`${emoji} ${reactions()[emoji] ?? 0}`}
             </Text>
           </Button>
@@ -142,7 +142,7 @@ export function IssueDetailP2Controls(props: {
           }}
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
             {snooze()?.until ? tr("team.p2.unsnooze") : tr("team.p2.snooze24h")}
           </Text>
         </Button>
@@ -165,7 +165,7 @@ export function IssueDetailP2Controls(props: {
           }}
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.prDiff")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.prDiff")}</Text>
         </Button>
 
         <Button
@@ -180,7 +180,7 @@ export function IssueDetailP2Controls(props: {
           }
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
             {`${tr("team.p2.handoffPreview")} (${effectiveHandoffStatus()})`}
           </Text>
         </Button>
@@ -202,7 +202,7 @@ export function IssueDetailP2Controls(props: {
           }}
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.runTranscript")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.runTranscript")}</Text>
         </Button>
 
         <Button
@@ -210,13 +210,13 @@ export function IssueDetailP2Controls(props: {
           onPress={() => void loadIssueP2ExtrasAction(connectionMode(), credentials(), props.issueId, refreshCurrentCredentials)}
           style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
         >
-          <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("team.p2.syncExtras")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().accentBg }}>{tr("team.p2.syncExtras")}</Text>
         </Button>
       </View>
 
       <If when={spaceStatuses().length > 0}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
-          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("team.p2.handoffTarget")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("team.p2.handoffTarget")}</Text>
           <Each of={spaceStatuses()} key={(s) => s.id}>
             {(st) => {
               const keyVal = () => st().key || st().name;
@@ -231,7 +231,7 @@ export function IssueDetailP2Controls(props: {
                       effectiveHandoffStatus() === keyVal() ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 9, color: tokens().textPrimary }}>{st().name}</Text>
+                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{st().name}</Text>
                 </Button>
               );
             }}
@@ -249,11 +249,11 @@ export function IssueDetailP2Controls(props: {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 4,
-              borderRadius: 5,
+              borderRadius: 6,
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 10,
+              fontSize: 12,
               color: tokens().textPrimary,
             }}
           />
@@ -280,9 +280,9 @@ export function IssueDetailP2Controls(props: {
             subIssueTitleDraft.set("");
             showToast({ title: msg, tone: "success" });
           }}
-          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().accentBg }}
+          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
             {tr("team.p2.toSubIssue")}
           </Text>
         </Button>
@@ -309,9 +309,9 @@ export function IssueDetailP2Controls(props: {
             await openIssue(props.issueId);
             showToast({ title: msg, tone: "info" });
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.editComment")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.editComment")}</Text>
         </Button>
         <Button
           testID="issue-p2-comment-del-btn"
@@ -337,9 +337,9 @@ export function IssueDetailP2Controls(props: {
             await openIssue(props.issueId);
             showToast({ title: msg, tone: "info" });
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.deleteComment")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.p2.deleteComment")}</Text>
         </Button>
       </View>
 
@@ -353,11 +353,11 @@ export function IssueDetailP2Controls(props: {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 4,
-              borderRadius: 5,
+              borderRadius: 6,
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 10,
+              fontSize: 12,
               color: tokens().textPrimary,
             }}
           />
@@ -375,9 +375,9 @@ export function IssueDetailP2Controls(props: {
             );
             showToast({ title: tr("team.p2.childDoneUpdated"), tone: "success" });
           }}
-          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.saveWakeup")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.saveWakeup")}</Text>
         </Button>
         <Button
           testID="issue-p2-blob-meta-btn"
@@ -395,9 +395,9 @@ export function IssueDetailP2Controls(props: {
               refreshCurrentCredentials,
             );
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.blobMeta")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.blobMeta")}</Text>
         </Button>
         <Button
           testID="issue-p2-att-del-btn"
@@ -423,21 +423,21 @@ export function IssueDetailP2Controls(props: {
             await openIssue(props.issueId);
             showToast({ title: tr("team.p2.detached"), tone: "info" });
           }}
-          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+          style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.detach")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.p2.detach")}</Text>
         </Button>
       </View>
 
       <If when={activePrDiffPreview()}>
         {(pr) => (
           <View testID="issue-p2-pr-diff-card" style={{ padding: 7, borderRadius: 6, backgroundColor: tokens().surfaceElevated, gap: 4 }}>
-            <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
               {`PR #${pr().prId} (${pr().diff.files.length})`}
             </Text>
             <Each of={pr().diff.files.slice(0, 4)} key={(f) => f.new_path}>
               {(f) => (
-                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                   {`[${f().status}] ${f().new_path}`}
                 </Text>
               )}
@@ -449,7 +449,7 @@ export function IssueDetailP2Controls(props: {
       <If when={activeHandoffPreview()}>
         {(hp) => (
           <View testID="issue-p2-handoff-card" style={{ padding: 7, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
-            <Text style={{ fontSize: 10, color: tokens().info }}>
+            <Text style={{ fontSize: 12, color: tokens().info }}>
               {`${tr("team.p2.handoffPreview")} (${hp().from_status} -> ${hp().to_status}): ${hp().brief || tr("team.p2.noHandoff")}`}
             </Text>
           </View>
@@ -460,7 +460,7 @@ export function IssueDetailP2Controls(props: {
         {(rt) => (
           <View testID="issue-p2-run-transcript-card" style={{ padding: 7, borderRadius: 6, backgroundColor: tokens().surfaceElevated, gap: 4 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
                 {`${tr("team.p2.runPrefix")} ${rt().runId} (${rt().messages.length})`}
               </Text>
               <Button
@@ -476,12 +476,12 @@ export function IssueDetailP2Controls(props: {
                 }}
                 style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
               >
-                <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.retrySourceContext")}</Text>
+                <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.retrySourceContext")}</Text>
               </Button>
             </View>
             <Each of={rt().messages.slice(0, 5)} key={(m) => String(m.seq)}>
               {(m) => (
-                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                   {`#${m().seq} [${m().type}] ${m().content || m().tool || ""}`}
                 </Text>
               )}
@@ -492,7 +492,7 @@ export function IssueDetailP2Controls(props: {
 
       <If when={activeBlobPreviewMeta()}>
         {(meta) => (
-          <Text testID="issue-p2-blob-meta-label" style={{ fontSize: 10, color: tokens().textTertiary }}>
+          <Text testID="issue-p2-blob-meta-label" style={{ fontSize: 12, color: tokens().textTertiary }}>
             {`${meta().filename} (${meta().content_type}, ${meta().size_bytes} B${meta().hasThumbnail ? ", thumb" : ""})`}
           </Text>
         )}
@@ -524,7 +524,7 @@ export function IssuesBoardQuickCreateP2Bar() {
     >
       <If when={spaceEmployees().length > 0}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
-          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("team.p2.assigneeEmployee")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("team.p2.assigneeEmployee")}</Text>
           <Each of={spaceEmployees().slice(0, 5)} key={(emp) => emp.id}>
             {(emp) => (
               <Button
@@ -537,7 +537,7 @@ export function IssuesBoardQuickCreateP2Bar() {
                     effectiveEmpId() === emp().id ? tokens().accentSoft : tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 9, color: tokens().textPrimary }}>{emp().display_name}</Text>
+                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{emp().display_name}</Text>
               </Button>
             )}
           </Each>
@@ -557,7 +557,7 @@ export function IssuesBoardQuickCreateP2Bar() {
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 11,
+              fontSize: 13,
               color: tokens().textPrimary,
             }}
           />
@@ -581,7 +581,7 @@ export function IssuesBoardQuickCreateP2Bar() {
           }}
           style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.triggerPreview")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.triggerPreview")}</Text>
         </Button>
         <Button
           testID="team-quick-create-submit-btn"
@@ -604,7 +604,7 @@ export function IssuesBoardQuickCreateP2Bar() {
           }}
           style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
             {tr("team.p2.quickCreate")}
           </Text>
         </Button>
@@ -633,13 +633,13 @@ export function IssuesBoardQuickCreateP2Bar() {
           }}
           style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
             {`${tr("team.runs")} (${spaceRunsFeed().length}${usageLoadedCount() > 0 ? ` · ${usageLoadedCount()}` : ""})`}
           </Text>
         </Button>
       </View>
       <If when={Boolean(lastTriggerPreviewHint())}>
-        <Text testID="team-trigger-preview-hint" style={{ fontSize: 10, color: tokens().info }}>
+        <Text testID="team-trigger-preview-hint" style={{ fontSize: 12, color: tokens().info }}>
           {lastTriggerPreviewHint()}
         </Text>
       </If>
@@ -666,16 +666,16 @@ export function InboxArchivedP2Panel() {
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-        <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
           {`${tr("team.p2.crossSpaceUnread")}: ${unreadSummaryTotal()}  |  ${tr("team.p2.archivedLoaded")}: ${archivedInboxItems().length}`}
         </Text>
         <View style={{ flexDirection: "row", gap: 5 }}>
           <Button
             testID="inbox-p2-summary-btn"
             onPress={() => void manageInboxP2Action(connectionMode(), credentials(), { kind: "refresh-summary" }, refreshCurrentCredentials)}
-            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.syncSummary")}</Text>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.syncSummary")}</Text>
           </Button>
           <Button
             testID="inbox-p2-load-archived-btn"
@@ -689,9 +689,9 @@ export function InboxArchivedP2Panel() {
                 refreshCurrentCredentials,
               );
             }}
-            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
           >
-            <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("team.p2.loadArchived")}</Text>
+            <Text style={{ fontSize: 12, color: tokens().accentBg }}>{tr("team.p2.loadArchived")}</Text>
           </Button>
         </View>
       </View>
@@ -704,7 +704,7 @@ export function InboxArchivedP2Panel() {
               const hasUndo = () => Object.prototype.hasOwnProperty.call(lastUnsubByInboxId(), rowId());
               return (
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary, flex: 1 }}>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary, flex: 1 }}>
                     {String(item().title ?? item().id)}
                   </Text>
                   <Button
@@ -725,7 +725,7 @@ export function InboxArchivedP2Panel() {
                     }}
                     style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                   >
-                    <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.restore")}</Text>
+                    <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.restore")}</Text>
                   </Button>
                   <Button
                     onPress={() =>
@@ -738,7 +738,7 @@ export function InboxArchivedP2Panel() {
                     }
                     style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                   >
-                    <Text style={{ fontSize: 9, color: tokens().textSecondary }}>{tr("team.p2.unread")}</Text>
+                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("team.p2.unread")}</Text>
                   </Button>
                   <Button
                     onPress={async () => {
@@ -756,7 +756,7 @@ export function InboxArchivedP2Panel() {
                     }}
                     style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                   >
-                    <Text style={{ fontSize: 9, color: tokens().warning }}>{tr("team.p2.mute")}</Text>
+                    <Text style={{ fontSize: 11, color: tokens().warning }}>{tr("team.p2.mute")}</Text>
                   </Button>
                   <If when={hasUndo()}>
                     <Button
@@ -774,7 +774,7 @@ export function InboxArchivedP2Panel() {
                       }}
                       style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
                     >
-                      <Text style={{ fontSize: 9, color: tokens().accentBg }}>{tr("team.p2.undo")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.p2.undo")}</Text>
                     </Button>
                   </If>
                 </View>

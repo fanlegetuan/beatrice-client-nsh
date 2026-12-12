@@ -78,16 +78,16 @@ export function BuiltinToolsAndCustomMcpPanel() {
           gap: 10,
         }}
       >
-        <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
           {tr("settings.p1.builtinToolsTitle")}
         </Text>
 
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("settings.p1.soloTeamTool")}
             </Text>
-            <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+            <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
               beatrice_team (PATCH /team/v1/me solo_team_tools)
             </Text>
           </View>
@@ -110,8 +110,8 @@ export function BuiltinToolsAndCustomMcpPanel() {
         ).map(([key, sub, label]) => (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>{label}</Text>
-              <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{sub}</Text>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>{label}</Text>
+              <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{sub}</Text>
             </View>
             <AppSwitch
               testID={`settings-tool-${key}-switch`}
@@ -123,7 +123,7 @@ export function BuiltinToolsAndCustomMcpPanel() {
         ))}
 
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, borderTopWidth: 1, borderColor: tokens().borderSubtle }}>
-          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
             {tr("settings.p1.browserBackend")}
           </Text>
           <View style={{ flexDirection: "row", gap: 5 }}>
@@ -139,7 +139,7 @@ export function BuiltinToolsAndCustomMcpPanel() {
                     builtinToolsState().browserBackend === b ? tokens().accentSoft : tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{b}</Text>
+                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{b}</Text>
               </Button>
             ))}
           </View>
@@ -158,15 +158,15 @@ export function BuiltinToolsAndCustomMcpPanel() {
           gap: 10,
         }}
       >
-        <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
           {`${tr("settings.p1.customMcpTitle")} (${customMcpServers().length})`}
         </Text>
-        <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+        <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
           {tr("settings.p1.customMcpDesc")}
         </Text>
 
         <If when={mcpError()}>
-          {(err) => <Text style={{ fontSize: 11, color: tokens().destructive }}>{err()}</Text>}
+          {(err) => <Text style={{ fontSize: 12, color: tokens().destructive }}>{err()}</Text>}
         </If>
 
         <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
@@ -177,11 +177,11 @@ export function BuiltinToolsAndCustomMcpPanel() {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 3,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor: mcpTransport() === t ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
                 {t.toUpperCase()}
               </Text>
             </Button>
@@ -202,7 +202,7 @@ export function BuiltinToolsAndCustomMcpPanel() {
                 borderWidth: 1,
                 borderColor: tokens().chatInputBorder,
                 backgroundColor: tokens().chatInputBg,
-                fontSize: 11,
+                fontSize: 12,
                 color: tokens().textPrimary,
               }}
             />
@@ -224,7 +224,7 @@ export function BuiltinToolsAndCustomMcpPanel() {
                       borderWidth: 1,
                       borderColor: tokens().chatInputBorder,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -242,7 +242,7 @@ export function BuiltinToolsAndCustomMcpPanel() {
                       borderWidth: 1,
                       borderColor: tokens().chatInputBorder,
                       backgroundColor: tokens().chatInputBg,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: tokens().textPrimary,
                     }}
                   />
@@ -263,7 +263,7 @@ export function BuiltinToolsAndCustomMcpPanel() {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -274,7 +274,7 @@ export function BuiltinToolsAndCustomMcpPanel() {
             onPress={handleAddMcp}
             style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
               {tr("settings.p1.addMcp")}
             </Text>
           </Button>
@@ -287,7 +287,7 @@ export function BuiltinToolsAndCustomMcpPanel() {
                 testID={`settings-mcp-row-${srv().id}`}
                 style={{
                   padding: 8,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   backgroundColor: tokens().surfaceElevated,
                   flexDirection: "row",
                   alignItems: "center",
@@ -296,10 +296,10 @@ export function BuiltinToolsAndCustomMcpPanel() {
                 }}
               >
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                     {`${srv().name} (${srv().transport})`}
                   </Text>
-                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                  <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                     {`${srv().id} · ${srv().url ?? srv().command ?? ""}`}
                   </Text>
                 </View>
@@ -361,10 +361,10 @@ export function InteractiveKeybindingRecorderPanel() {
     >
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {tr("settings.p1.keybindingTitle")}
           </Text>
-          <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+          <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
             {tr("settings.p1.keybindingDesc")}
           </Text>
         </View>
@@ -377,7 +377,7 @@ export function InteractiveKeybindingRecorderPanel() {
             }}
             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderDefault }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
               {tr("settings.p1.resetAll")}
             </Text>
           </Button>
@@ -387,7 +387,7 @@ export function InteractiveKeybindingRecorderPanel() {
       <If when={recordError()}>
         {(err) => (
           <View testID="settings-shortcut-error" style={{ padding: 7, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}>
-            <Text style={{ fontSize: 11, color: tokens().destructive }}>{err()}</Text>
+            <Text style={{ fontSize: 12, color: tokens().destructive }}>{err()}</Text>
           </View>
         )}
       </If>
@@ -403,7 +403,7 @@ export function InteractiveKeybindingRecorderPanel() {
                 style={{
                   paddingHorizontal: 10,
                   paddingVertical: 7,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   backgroundColor: tokens().surfaceElevated,
                   flexDirection: "row",
                   alignItems: "center",
@@ -412,10 +412,10 @@ export function InteractiveKeybindingRecorderPanel() {
                 }}
               >
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                     {isZh() ? def().labelZh : def().labelEn}
                   </Text>
-                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                  <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                     {`${def().group} · scope: ${def().scope}`}
                   </Text>
                 </View>
@@ -428,13 +428,13 @@ export function InteractiveKeybindingRecorderPanel() {
                         style={{
                           paddingHorizontal: 8,
                           paddingVertical: 3,
-                          borderRadius: 5,
+                          borderRadius: 6,
                           borderWidth: 1,
                           borderColor: overridden() ? tokens().accentBg : tokens().borderDefault,
                           backgroundColor: tokens().surfaceCard,
                         }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                        <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                           {combo() ?? tr("settings.p1.notSet")}
                         </Text>
                       </View>
@@ -445,18 +445,18 @@ export function InteractiveKeybindingRecorderPanel() {
                           recordingId.set(def().id);
                           comboDraft.set(combo() ?? "");
                         }}
-                        style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                        style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                       >
-                        <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+                        <Text style={{ fontSize: 11, color: tokens().accentBg }}>
                           {tr("settings.p1.record")}
                         </Text>
                       </Button>
                       <Button
                         testID={`settings-shortcut-unbind-${def().id}`}
                         onPress={() => setShortcutOverrideAction(def().id, null)}
-                        style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                        style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
                       >
-                        <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                        <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                           {tr("settings.p1.unbind")}
                         </Text>
                       </Button>
@@ -483,11 +483,11 @@ export function InteractiveKeybindingRecorderPanel() {
                         style={{
                           paddingHorizontal: 7,
                           paddingVertical: 3,
-                          borderRadius: 5,
+                          borderRadius: 6,
                           borderWidth: 1,
                           borderColor: tokens().accentBg,
                           backgroundColor: tokens().chatInputBg,
-                          fontSize: 11,
+                          fontSize: 12,
                           color: tokens().textPrimary,
                         }}
                       />
@@ -495,9 +495,9 @@ export function InteractiveKeybindingRecorderPanel() {
                     <Button
                       testID={`settings-shortcut-save-${def().id}`}
                       onPress={() => commitRecording(def().id)}
-                      style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentBg }}
+                      style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentBg }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("team.settings.save")}
                       </Text>
                     </Button>
@@ -547,11 +547,11 @@ export function HelpAssistantAndChangelogPanel() {
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name="help-circle" size={14} color={tokens().accentBg} />
-        <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
           {tr("settings.p1.helpTitle")}
         </Text>
       </View>
-      <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+      <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
         {tr("settings.p1.helpChangelogSummary")}
       </Text>
 
@@ -563,12 +563,12 @@ export function HelpAssistantAndChangelogPanel() {
                 <View
                   style={{
                     padding: 8,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     backgroundColor:
                       msg().role === "user" ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{msg().content}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{msg().content}</Text>
                 </View>
               )}
             </Each>
@@ -591,7 +591,7 @@ export function HelpAssistantAndChangelogPanel() {
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 11,
+              fontSize: 12,
               color: tokens().textPrimary,
             }}
           />
@@ -602,7 +602,7 @@ export function HelpAssistantAndChangelogPanel() {
           onPress={() => void handleAskHelp()}
           style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
             {helpAssistantBusy() ? "…" : tr("settings.p1.askHelp")}
           </Text>
         </Button>

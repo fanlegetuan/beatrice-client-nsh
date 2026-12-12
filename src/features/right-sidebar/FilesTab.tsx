@@ -388,7 +388,7 @@ export function FilesTab() {
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: "600",
             color: tokens().textSecondary,
             numberOfLines: 1,
@@ -418,7 +418,7 @@ export function FilesTab() {
             style={chipBtnStyle()}
           >
             <Icon name="upload" size={12} color={tokens().textPrimary} />
-            <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("rsb.upload")}</Text>
+            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.upload")}</Text>
           </Button>
           <Button
             testID="rsb-files-refresh-btn"
@@ -455,7 +455,7 @@ export function FilesTab() {
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 11,
+              fontSize: 12,
               color: tokens().textPrimary,
               placeholderColor: tokens().textTertiary,
             }}
@@ -469,7 +469,7 @@ export function FilesTab() {
           style={{ ...chipBtnStyle(), paddingVertical: 5 }}
         >
           <Icon name="search" size={12} color={tokens().textPrimary} />
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.files.grepBtn")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("rsb.files.grepBtn")}</Text>
         </Button>
       </View>
 
@@ -487,7 +487,7 @@ export function FilesTab() {
           }}
         >
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
               {`${tr("rsb.files.grepMatches")} (${grepMatches().length})`}
             </Text>
             <Button
@@ -505,7 +505,7 @@ export function FilesTab() {
           <Scroll style={{ maxHeight: 78 }}>
             <View style={{ gap: 3 }}>
               <If when={grepMatches().length === 0}>
-                <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tr("find.noMatches")}</Text>
+                <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("find.noMatches")}</Text>
               </If>
               <Each of={grepMatches()} key={(m) => `${m.path}:${m.line}`}>
                 {(m, idx) => (
@@ -517,14 +517,14 @@ export function FilesTab() {
                     style={{
                       paddingHorizontal: 6,
                       paddingVertical: 4,
-                      borderRadius: 5,
+                      borderRadius: 6,
                       backgroundColor: tokens().surfaceElevated,
                       alignItems: "flex-start",
                     }}
                   >
                     <Text
                       style={{
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: "600",
                         color: tokens().accentBg,
                         numberOfLines: 1,
@@ -535,7 +535,7 @@ export function FilesTab() {
                     </Text>
                     <Text
                       style={{
-                        fontSize: 10,
+                        fontSize: 11,
                         color: tokens().textSecondary,
                         numberOfLines: 1,
                         textOverflow: "ellipsis",
@@ -567,7 +567,7 @@ export function FilesTab() {
           }}
           style={{ ...chipBtnStyle(), paddingVertical: 3 }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
             {`${tr("rsb.files.gitIgnore")} (${(gitIgnoredPathsByWorkspace()[activeWorkspace()?.rootUri ?? ""] ?? []).length})`}
           </Text>
         </Button>
@@ -602,7 +602,7 @@ export function FilesTab() {
             }}
             style={{ ...chipBtnStyle(), paddingVertical: 3 }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("rsb.files.sshChunkRead")}</Text>
+            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("rsb.files.sshChunkRead")}</Text>
           </Button>
         </If>
         <Button
@@ -655,7 +655,7 @@ export function FilesTab() {
           }}
           style={{ ...chipBtnStyle(), paddingVertical: 3 }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
             {activeWorkspace()?.kind === "ssh" ? tr("rsb.files.sshChunkSave") : tr("rsb.files.binarySave")}
           </Text>
         </Button>
@@ -664,7 +664,7 @@ export function FilesTab() {
       <Scroll style={{ flex: 1, minHeight: 0 }}>
         <View style={{ gap: 6 }}>
           <If when={filesEntries().length === 0}>
-            <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("rsb.filesEmpty")}</Text>
+            <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("rsb.filesEmpty")}</Text>
           </If>
           <Each of={visibleDirEntries().visible} key={(entry) => entry.path}>
             {(entry) => {
@@ -685,7 +685,7 @@ export function FilesTab() {
                 style={{
                   paddingHorizontal: 10,
                   paddingVertical: 7,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   borderWidth: 1,
                   borderColor:
                     selectedFilePath() === entry().path ? tokens().accentBg : tokens().borderSubtle,
@@ -706,7 +706,7 @@ export function FilesTab() {
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: "500",
                         color: isIgnored() ? tokens().textTertiary : tokens().textPrimary,
                         numberOfLines: 1,
@@ -716,7 +716,7 @@ export function FilesTab() {
                       {entry().name}
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                  <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                     {entry().type === "dir" ? "DIR" : `${entry().size} B`}
                   </Text>
                 </View>
@@ -731,14 +731,14 @@ export function FilesTab() {
               style={{
                 paddingVertical: 6,
                 paddingHorizontal: 10,
-                borderRadius: 7,
+                borderRadius: 8,
                 borderWidth: 1,
                 borderColor: tokens().borderSubtle,
                 backgroundColor: tokens().surfaceElevated,
                 alignItems: "center",
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
                 {`${tr("files.showMoreEntries")} (+${visibleDirEntries().hiddenCount})`}
               </Text>
             </Button>
@@ -763,7 +763,7 @@ export function FilesTab() {
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 11,
+              fontSize: 12,
               color: tokens().textPrimary,
             }}
           />
@@ -776,7 +776,7 @@ export function FilesTab() {
           style={{ ...chipBtnStyle(), paddingVertical: 5 }}
         >
           <Icon name="folder-plus" size={12} color={tokens().textPrimary} />
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.mkdir")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("rsb.mkdir")}</Text>
         </Button>
         <Button
           testID="rsb-files-newfile-btn"
@@ -822,7 +822,7 @@ export function FilesTab() {
           style={{ ...chipBtnStyle(), paddingVertical: 5 }}
         >
           <Icon name="plus" size={12} color={tokens().textPrimary} />
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.newFile")}</Text>
+          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("rsb.newFile")}</Text>
         </Button>
       </View>
 

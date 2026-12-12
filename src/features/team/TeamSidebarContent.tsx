@@ -94,7 +94,7 @@ export function TeamSidebarContent() {
                     minWidth: 18,
                     height: 18,
                     paddingHorizontal: 5,
-                    borderRadius: 9,
+                    borderRadius: 8,
                     backgroundColor: isActive() ? tokens().accentBg : tokens().accentSoft,
                     alignItems: "center",
                     justifyContent: "center",
@@ -102,7 +102,7 @@ export function TeamSidebarContent() {
                 >
                   <Text
                     style={{
-                      fontSize: 10,
+                      fontSize: 12,
                       fontWeight: "700",
                       color: tokens().accentFg,
                     }}
@@ -123,16 +123,16 @@ export function TeamSidebarContent() {
       <If when={isGuestSpace()}>
         <View testID="team-guest-sidebar" style={{ flex: 1, paddingHorizontal: 12, paddingVertical: 8, gap: 10 }}>
           <View style={{ padding: 10, borderRadius: 8, backgroundColor: tokens().surfaceCard, borderWidth: 1, borderColor: tokens().borderSubtle, gap: 4 }}>
-            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().accentBg }}>
+            <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().accentBg }}>
               {tr("team.guest.portalTitle")}
             </Text>
-            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {`${tr("team.guest.projects")}: ${guestSpacePreview()?.projects.length ?? 0}`}
             </Text>
-            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {`${tr("team.guest.issues")}: ${guestSpacePreview()?.issues.length ?? 0}`}
             </Text>
-            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {`${tr("team.guest.notices")}: ${guestSpacePreview()?.notices.length ?? 0}`}
             </Text>
           </View>
@@ -165,7 +165,7 @@ export function TeamSidebarContent() {
                   style={{
                     flex: 1,
                     minWidth: 0,
-                    fontSize: 12,
+                    fontSize: 14,
                     color: tokens().textTertiary,
                     numberOfLines: 1,
                     textOverflow: "ellipsis",
@@ -174,7 +174,7 @@ export function TeamSidebarContent() {
                   {tr("cmdPalette.quickJump")}
                 </Text>
               </View>
-              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>⌘K</Text>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textTertiary }}>⌘K</Text>
             </Button>
 
             <Button
@@ -192,7 +192,7 @@ export function TeamSidebarContent() {
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Icon name="circle-plus" size={15} color={tokens().textSecondary} />
-                <Text style={{ fontSize: 13, fontWeight: "500", color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 14, fontWeight: "500", color: tokens().textPrimary }}>
                   {tr("team.newIssue")}
                 </Text>
               </View>
@@ -206,7 +206,7 @@ export function TeamSidebarContent() {
                   backgroundColor: tokens().surfaceCard,
                 }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textTertiary }}>C</Text>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textTertiary }}>C</Text>
               </View>
             </Button>
           </View>
@@ -214,7 +214,7 @@ export function TeamSidebarContent() {
           <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: 12, paddingBottom: 6, gap: 8 }}>
             <If when={pinnedTeamItems().length > 0}>
               <View style={{ gap: 2 }}>
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 10 }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 10 }}>
                   {tr("solo.pinned")}
                 </Text>
                 <Each of={pinnedTeamItems()} key={(p) => p.id}>
@@ -240,7 +240,7 @@ export function TeamSidebarContent() {
                         style={{
                           flex: 1,
                           minWidth: 0,
-                          fontSize: 12,
+                          fontSize: 14,
                           color: tokens().textPrimary,
                           numberOfLines: 1,
                           textOverflow: "ellipsis",
@@ -257,14 +257,14 @@ export function TeamSidebarContent() {
             <View style={{ gap: 2 }}>{renderNavList(TOP_NAV)}</View>
 
             <View style={{ gap: 2 }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 10 }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 10 }}>
                 {tr("team.group.work")}
               </Text>
               {renderNavList(WORK_NAV)}
             </View>
 
             <View style={{ gap: 2 }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 10 }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 10 }}>
                 {tr("team.group.aiTeam")}
               </Text>
               {renderNavList(AI_TEAM_NAV)}
@@ -290,7 +290,7 @@ export function TeamSidebarContent() {
         <Text
           testID="team-sse-badge"
           style={{
-            fontSize: 10,
+            fontSize: 12,
             color: sseState() === "closed" ? tokens().warning : tokens().success,
           }}
         >

@@ -3,6 +3,7 @@ import { Button, Dialog } from "nsh/base";
 import { tr } from "../../i18n";
 import { activeTheme } from "../../theme/themeStore";
 import { Icon } from "../Icon";
+import { modalOverlayColor, themeShadow } from "../../theme/elevation";
 
 export interface ConfirmOptions {
   title: string;
@@ -60,7 +61,7 @@ export function ConfirmDialogHost() {
               if (!open) resolveConfirm(false);
             }}
             backdropStyle={{
-              backgroundColor: "#00000080",
+              backgroundColor: modalOverlayColor(),
             }}
             style={{
               position: "absolute",
@@ -86,7 +87,7 @@ export function ConfirmDialogHost() {
                 backgroundColor: tokens().surfaceElevated,
                 gap: 14,
                 pointerEvents: "auto",
-                boxShadow: [{ x: 0, y: 14, blur: 36, color: "#00000055" }],
+                boxShadow: themeShadow("softPanel"),
               }}
             >
             <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>

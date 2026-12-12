@@ -81,7 +81,7 @@ export function TeamGoalsProjectsView(props: {
             }}
             style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
               {tr("team.newGoal")}
             </Text>
           </Button>
@@ -121,14 +121,14 @@ export function TeamGoalsProjectsView(props: {
                         borderColor: tokens().borderSubtle,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.details")}</Text>
+                      <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("team.details")}</Text>
                     </Button>
                     <Button
                       testID={`team-goal-step-${g().id}`}
                       onPress={() => stepGoalProgressAction(g().id, 10)}
                       style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>+10%</Text>
+                      <Text style={{ fontSize: 13, color: tokens().textPrimary }}>+10%</Text>
                     </Button>
                     <Button
                       testID={`team-goal-toggle-${g().id}`}
@@ -137,16 +137,16 @@ export function TeamGoalsProjectsView(props: {
                       }}
                       style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentSoft }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                         {g().status === "paused" ? tr("team.goalResume") : tr("team.goalPause")}
                       </Text>
                     </Button>
                   </View>
                 </View>
-                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 14, color: tokens().textSecondary }}>
                   {`${g().status} · ${g().progress}% · ${g().owner_name}`}
                 </Text>
-                <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{g().summary}</Text>
+                <Text style={{ fontSize: 14, color: tokens().textTertiary }}>{g().summary}</Text>
               </View>
             )}
           </Each>
@@ -176,7 +176,7 @@ export function TeamGoalsProjectsView(props: {
                       }}
                       style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.goalReopen")}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.goalReopen")}</Text>
                     </Button>
                     <Button
                       testID="team-goal-cancel-btn"
@@ -191,18 +191,18 @@ export function TeamGoalsProjectsView(props: {
                       }}
                       style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().destructive }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.goalCancel")}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.goalCancel")}</Text>
                     </Button>
                   </View>
                 </View>
 
                 <View style={{ gap: 4 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {`${tr("team.goalRuns")} (${runs().length})`}
                   </Text>
                   <Each of={runs()} key={(r) => r.id}>
                     {(r) => (
-                      <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                         {`• [${r().status}] ${r().summary} · ${r().created_at}`}
                       </Text>
                     )}
@@ -210,12 +210,12 @@ export function TeamGoalsProjectsView(props: {
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {`${tr("team.comments")} (${comments().length})`}
                   </Text>
                   <Each of={comments()} key={(c) => c.id}>
                     {(c) => (
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                         {`${c().author_name}: ${c().content} (${c().created_at})`}
                       </Text>
                     )}
@@ -242,9 +242,9 @@ export function TeamGoalsProjectsView(props: {
                         });
                         goalCommentDraft.set("");
                       }}
-                      style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 7, backgroundColor: tokens().accentBg }}
+                      style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("team.submitComment")}
                       </Text>
                     </Button>
@@ -278,7 +278,7 @@ export function TeamGoalsProjectsView(props: {
             }}
             style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
               {tr("team.newProject")}
             </Text>
           </Button>
@@ -323,13 +323,13 @@ export function TeamGoalsProjectsView(props: {
                       borderColor: tokens().borderSubtle,
                     }}
                   >
-                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.details")}</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("team.details")}</Text>
                   </Button>
                 </View>
-                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 14, color: tokens().textSecondary }}>
                   {`${p().status} · Lead: ${p().lead_name} · Issues: ${p().open_issues}`}
                 </Text>
-                <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{p().summary}</Text>
+                <Text style={{ fontSize: 14, color: tokens().textTertiary }}>{p().summary}</Text>
               </View>
             )}
           </Each>
@@ -352,7 +352,7 @@ export function TeamGoalsProjectsView(props: {
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {`${tr("team.projectMembers")} (${members().length})`}
                   </Text>
                   <View style={{ flexDirection: "row", gap: 6 }}>
@@ -377,9 +377,9 @@ export function TeamGoalsProjectsView(props: {
                         });
                         projMemberDraft.set("");
                       }}
-                      style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
+                      style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: tokens().accentBg }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("team.settings.addMember")}
                       </Text>
                     </Button>
@@ -398,7 +398,7 @@ export function TeamGoalsProjectsView(props: {
                             backgroundColor: tokens().surfaceElevated,
                           }}
                         >
-                          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{member()}</Text>
+                          <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{member()}</Text>
                           <Button
                             onPress={() => {
                               void removeProjectMemberAction({
@@ -423,12 +423,12 @@ export function TeamGoalsProjectsView(props: {
                 <GoalAndProjectP2Controls mode="project" targetId={proj().id} />
 
                 <View style={{ gap: 4 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {tr("team.projectActivity")}
                   </Text>
                   <Each of={acts()} key={(a) => a.id}>
                     {(a) => (
-                      <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                         {`• ${a().actor_name}: ${a().summary} (${a().created_at})`}
                       </Text>
                     )}

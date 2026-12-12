@@ -81,7 +81,7 @@ export function AutomationsView() {
     borderWidth: 1,
     borderColor: tokens().chatInputBorder,
     backgroundColor: tokens().chatInputBg,
-    fontSize: 12,
+    fontSize: 13,
     color: tokens().textPrimary,
     placeholderColor: tokens().textTertiary,
     caretColor: tokens().accentBg,
@@ -167,7 +167,7 @@ export function AutomationsView() {
             <Text style={{ fontSize: 22, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("solo.nav.automations")}
             </Text>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
               {tr("auto.subtitle")}
             </Text>
           </View>
@@ -193,7 +193,7 @@ export function AutomationsView() {
             }}
           >
             <Icon name="cpu" size={13} color={schedulerHostRunning() ? tokens().success : tokens().textSecondary} />
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
               {schedulerHostRunning() ? tr("auto.hostActive") : tr("auto.hostStart")}
             </Text>
           </Button>
@@ -209,7 +209,7 @@ export function AutomationsView() {
             gap: 10,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
             {tr("auto.createTitle")}
           </Text>
 
@@ -225,7 +225,7 @@ export function AutomationsView() {
                   backgroundColor: tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 12, color: tokens().destructive }}>{err()}</Text>
+                <Text style={{ fontSize: 13, color: tokens().destructive }}>{err()}</Text>
               </View>
             )}
           </If>
@@ -256,7 +256,7 @@ export function AutomationsView() {
                 borderRadius: 8,
                 padding: 4,
               }}
-              itemStyle={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, fontSize: 12, color: tokens().textPrimary }}
+              itemStyle={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, fontSize: 13, color: tokens().textPrimary }}
               trigger={
                 <View
                   style={{
@@ -271,7 +271,7 @@ export function AutomationsView() {
                     gap: 6,
                   }}
                 >
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{formWsUri()}</Text>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{formWsUri()}</Text>
                   <Icon name="chevron-down" size={12} color={tokens().textTertiary} />
                 </View>
               }
@@ -292,7 +292,7 @@ export function AutomationsView() {
                 borderRadius: 8,
                 padding: 4,
               }}
-              itemStyle={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, fontSize: 12, color: tokens().textPrimary }}
+              itemStyle={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, fontSize: 13, color: tokens().textPrimary }}
               trigger={
                 <View
                   style={{
@@ -307,7 +307,7 @@ export function AutomationsView() {
                     gap: 6,
                   }}
                 >
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                     {formEngine() === "codex" ? "Codex" : "Claude Code"}
                   </Text>
                   <Icon name="chevron-down" size={12} color={tokens().textTertiary} />
@@ -339,7 +339,7 @@ export function AutomationsView() {
                 backgroundColor: formMode() === "agent" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>智能体模式 (Agent)</Text>
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>智能体模式 (Agent)</Text>
             </Button>
             <Button
               testID="auto-new-mode-script"
@@ -353,7 +353,7 @@ export function AutomationsView() {
                 backgroundColor: formMode() === "script" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>脚本模式 (Script)</Text>
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>脚本模式 (Script)</Text>
             </Button>
             <View style={{ flex: 1, minWidth: 220 }}>
               <Input
@@ -387,7 +387,7 @@ export function AutomationsView() {
                 backgroundColor: tokens().accentBg,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("auto.createSubmit")}
               </Text>
             </Button>
@@ -417,15 +417,15 @@ export function AutomationsView() {
                     <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {item().name}
                     </Text>
-                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                       {`${item().cron}  |  ${item().workspaceUri}  |  ${item().engine}  |  ${item().mode}`}
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                     {item().prompt}
                   </Text>
                   <If when={Boolean(schedulerPreRunHooks()[item().id])}>
-                    <Text style={{ fontSize: 10, color: tokens().info }}>
+                    <Text style={{ fontSize: 11, color: tokens().info }}>
                       {`Pre-run hook: ${schedulerPreRunHooks()[item().id]}`}
                     </Text>
                   </If>
@@ -461,7 +461,7 @@ export function AutomationsView() {
                     }}
                   >
                     <Icon name="play" size={12} color={tokens().textPrimary} />
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                       {tr("auto.runNow")}
                     </Text>
                   </Button>
@@ -473,7 +473,7 @@ export function AutomationsView() {
                     style={{
                       width: 28,
                       height: 28,
-                      borderRadius: 7,
+                      borderRadius: 8,
                       borderWidth: 1,
                       borderColor: tokens().borderSubtle,
                       alignItems: "center",
@@ -500,7 +500,7 @@ export function AutomationsView() {
               gap: 8,
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
               {`${tr("auto.runHistory")} (${schedulerRuns().length})`}
             </Text>
             <View style={{ gap: 6 }}>
@@ -516,12 +516,12 @@ export function AutomationsView() {
                     }}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                      <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                         {`${run().scheduleName} (${run().mode})`}
                       </Text>
                       <Text
                         style={{
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: "700",
                           color:
                             run().status === "success"
@@ -534,7 +534,7 @@ export function AutomationsView() {
                         {run().status.toUpperCase()}
                       </Text>
                     </View>
-                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().output}</Text>
+                    <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{run().output}</Text>
                   </View>
                 )}
               </Each>

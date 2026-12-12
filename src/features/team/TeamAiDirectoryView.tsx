@@ -174,7 +174,7 @@ export function TeamAiDirectoryView(props: {
       <If when={activeTeamNav() === "employees"}>
         <View style={{ gap: 10 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 14, color: tokens().textSecondary }}>
               {`${spaceEmployees().length} ${tr("team.emp.countSuffix")}`}
             </Text>
             <Button
@@ -191,7 +191,7 @@ export function TeamAiDirectoryView(props: {
               }}
             >
               <Icon name="plus" size={13} color={tokens().accentFg} />
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("team.emp.new")}
               </Text>
             </Button>
@@ -199,7 +199,7 @@ export function TeamAiDirectoryView(props: {
 
           <If when={showNewEmpForm()}>
             <View testID="team-new-emp-form" style={props.cardStyle()}>
-              <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
                 {tr("team.emp.createTitle")}
               </Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -227,7 +227,7 @@ export function TeamAiDirectoryView(props: {
                     backgroundColor: newEmpEngine() === "claude-code" ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Claude Code</Text>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>Claude Code</Text>
                 </Button>
                 <Button
                   testID="team-new-emp-engine-codex"
@@ -244,7 +244,7 @@ export function TeamAiDirectoryView(props: {
                     backgroundColor: newEmpEngine() === "codex" ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Codex</Text>
+                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>Codex</Text>
                 </Button>
               </View>
 
@@ -278,24 +278,24 @@ export function TeamAiDirectoryView(props: {
               />
 
               <If when={newEmpError()}>
-                {(err) => <Text style={{ fontSize: 11, color: tokens().destructive }}>{err()}</Text>}
+                {(err) => <Text style={{ fontSize: 13, color: tokens().destructive }}>{err()}</Text>}
               </If>
 
               <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
                 <Button
                   onPress={() => showNewEmpForm.set(false)}
-                  style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 }}
+                  style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
                 >
-                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("dialog.cancel")}</Text>
+                  <Text style={{ fontSize: 14, color: tokens().textSecondary }}>{tr("dialog.cancel")}</Text>
                 </Button>
                 <Button
                   testID="team-new-emp-submit"
                   onPress={() => {
                     void handleCreateEmployee();
                   }}
-                  style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
+                  style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8, backgroundColor: tokens().accentBg }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                     {tr("team.emp.createSubmit")}
                   </Text>
                 </Button>
@@ -341,7 +341,7 @@ export function TeamAiDirectoryView(props: {
                       </Text>
                       <Text
                         style={{
-                          fontSize: 12,
+                          fontSize: 14,
                           color: tokens().textSecondary,
                           numberOfLines: 1,
                           textOverflow: "ellipsis",
@@ -358,13 +358,13 @@ export function TeamAiDirectoryView(props: {
                       style={{
                         paddingHorizontal: 10,
                         paddingVertical: 6,
-                        borderRadius: 7,
+                        borderRadius: 8,
                         borderWidth: 1,
                         borderColor: tokens().borderSubtle,
                         backgroundColor: tokens().surfaceElevated,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                         {tr("team.emp.manage")}
                       </Text>
                     </Button>
@@ -373,9 +373,9 @@ export function TeamAiDirectoryView(props: {
                       onPress={() => {
                         void startChatWithEmployee(emp());
                       }}
-                      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
+                      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: tokens().accentBg }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                         {tr("team.chatStart")}
                       </Text>
                     </Button>
@@ -397,7 +397,7 @@ export function TeamAiDirectoryView(props: {
                       <Text style={{ fontSize: 15, fontWeight: "700", color: tokens().textPrimary }}>
                         {`${emp().display_name} (${emp().status})`}
                       </Text>
-                      <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                      <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                         {`${emp().engine} / ${emp().model}`}
                       </Text>
                     </View>
@@ -416,7 +416,7 @@ export function TeamAiDirectoryView(props: {
                           borderColor: tokens().borderSubtle,
                         }}
                       >
-                        <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.emp.copy")}</Text>
+                        <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("team.emp.copy")}</Text>
                       </Button>
                       <If
                         when={emp().status === "archived"}
@@ -434,7 +434,7 @@ export function TeamAiDirectoryView(props: {
                               borderColor: tokens().warning,
                             }}
                           >
-                            <Text style={{ fontSize: 11, color: tokens().warning }}>{tr("team.emp.archive")}</Text>
+                            <Text style={{ fontSize: 13, color: tokens().warning }}>{tr("team.emp.archive")}</Text>
                           </Button>
                         }
                       >
@@ -451,14 +451,14 @@ export function TeamAiDirectoryView(props: {
                             borderColor: tokens().success,
                           }}
                         >
-                          <Text style={{ fontSize: 11, color: tokens().success }}>{tr("team.emp.restore")}</Text>
+                          <Text style={{ fontSize: 13, color: tokens().success }}>{tr("team.emp.restore")}</Text>
                         </Button>
                       </If>
                     </View>
                   </View>
 
                   <View style={{ gap: 6 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {tr("team.emp.envTitle")}
                     </Text>
                     <View style={{ flexDirection: "row", gap: 6 }}>
@@ -485,9 +485,9 @@ export function TeamAiDirectoryView(props: {
                         onPress={() => {
                           void handleAddEnvVar(emp().id);
                         }}
-                        style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
+                        style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: tokens().accentBg }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                           {tr("team.emp.envAdd")}
                         </Text>
                       </Button>
@@ -505,7 +505,7 @@ export function TeamAiDirectoryView(props: {
                             backgroundColor: tokens().surfaceElevated,
                           }}
                         >
-                          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                          <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                             {`${pair()[0]}=${pair()[1]}`}
                           </Text>
                           <Button onPress={() => { void handleDeleteEnvVar(emp().id, pair()[0]); }} style={{ padding: 2 }}>
@@ -517,7 +517,7 @@ export function TeamAiDirectoryView(props: {
                   </View>
 
                   <View style={{ gap: 6 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {tr("team.emp.sshTitle")}
                     </Text>
                     <View style={{ flexDirection: "row", gap: 6 }}>
@@ -544,9 +544,9 @@ export function TeamAiDirectoryView(props: {
                         onPress={() => {
                           void handleAddEmpSsh(emp().id);
                         }}
-                        style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: tokens().accentBg }}
+                        style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: tokens().accentBg }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                        <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                           {tr("team.emp.sshAdd")}
                         </Text>
                       </Button>
@@ -564,7 +564,7 @@ export function TeamAiDirectoryView(props: {
                             backgroundColor: tokens().surfaceElevated,
                           }}
                         >
-                          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                          <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                             {`${h().id} · ${h().user}@${h().host}:${h().port}`}
                           </Text>
                           <Button
@@ -587,7 +587,7 @@ export function TeamAiDirectoryView(props: {
                   </View>
 
                   <View style={{ gap: 6 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                       {tr("team.emp.mcpTitle")}
                     </Text>
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
@@ -609,13 +609,13 @@ export function TeamAiDirectoryView(props: {
                               style={{
                                 paddingHorizontal: 9,
                                 paddingVertical: 5,
-                                borderRadius: 7,
+                                borderRadius: 8,
                                 borderWidth: 1,
                                 borderColor: assigned() ? tokens().accentBg : tokens().borderSubtle,
                                 backgroundColor: assigned() ? tokens().accentSoft : tokens().surfaceElevated,
                               }}
                             >
-                              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
                                 {`${assigned() ? "✓ " : "+ "}${srv().name}`}
                               </Text>
                             </Button>
@@ -652,7 +652,7 @@ export function TeamAiDirectoryView(props: {
             }}
             style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
               {tr("team.newSquad")}
             </Text>
           </Button>
@@ -687,10 +687,10 @@ export function TeamAiDirectoryView(props: {
                       borderColor: tokens().borderSubtle,
                     }}
                   >
-                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("team.emp.copy")}</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{tr("team.emp.copy")}</Text>
                   </Button>
                 </View>
-                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{sq().description}</Text>
+                <Text style={{ fontSize: 14, color: tokens().textSecondary }}>{sq().description}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                   <Each of={spaceEmployees()} key={(emp) => emp.id}>
                     {(emp) => {
@@ -726,7 +726,7 @@ export function TeamAiDirectoryView(props: {
                             backgroundColor: inSquad() ? tokens().accentSoft : tokens().surfaceElevated,
                           }}
                         >
-                          <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+                          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                             {`${inSquad() ? "✓ " : "+ "}${resolveActorName(activeSpaceId(), "employee", emp().id, emp().display_name)}`}
                           </Text>
                         </Button>
@@ -768,7 +768,7 @@ export function TeamAiDirectoryView(props: {
             }}
             style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: tokens().accentBg }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
               {tr("team.newSkill")}
             </Text>
           </Button>
@@ -796,10 +796,10 @@ export function TeamAiDirectoryView(props: {
                 }}
               >
                 <View style={{ gap: 4 }}>
-                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
                     {`${sk().name} (${sk().updated_at})`}
                   </Text>
-                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{sk().description}</Text>
+                  <Text style={{ fontSize: 14, color: tokens().textSecondary }}>{sk().description}</Text>
                 </View>
               </Button>
             )}
@@ -817,12 +817,12 @@ export function TeamAiDirectoryView(props: {
 
                   <If when={files().length > 0}>
                     <View testID="team-skill-files" style={props.cardStyle()}>
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
                         {tr("team.skills.files")}
                       </Text>
                       <Each of={files()} key={(f) => f.path}>
                         {(f) => (
-                          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                          <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                             {`📄 ${f().path} (${f().size} B)`}
                           </Text>
                         )}
@@ -832,7 +832,7 @@ export function TeamAiDirectoryView(props: {
 
                   <If when={versions().length > 0}>
                     <View testID="team-skill-versions" style={props.cardStyle()}>
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
                         {tr("team.skills.versions")}
                       </Text>
                       <Each of={versions()} key={(v) => String(v.version)}>
@@ -845,7 +845,7 @@ export function TeamAiDirectoryView(props: {
                               gap: 8,
                             }}
                           >
-                            <Text style={{ fontSize: 11, color: tokens().textSecondary, flex: 1 }}>
+                            <Text style={{ fontSize: 13, color: tokens().textSecondary, flex: 1 }}>
                               {`v${ver().version} · ${ver().summary} (${ver().created_at})`}
                             </Text>
                             <Button
@@ -867,7 +867,7 @@ export function TeamAiDirectoryView(props: {
                                 borderColor: tokens().borderSubtle,
                               }}
                             >
-                              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+                              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                                 {tr("team.skills.restore")}
                               </Text>
                             </Button>

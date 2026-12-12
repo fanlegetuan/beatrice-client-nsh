@@ -58,7 +58,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
               backgroundColor: tab() === "skills" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
               {`${tr("team.p1.empSkillsBinding")} (${boundSkills().length})`}
             </Text>
           </Button>
@@ -75,7 +75,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
               backgroundColor: tab() === "workspace" ? tokens().accentSoft : tokens().surfaceElevated,
             }}
           >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("team.p1.empWorkspace")}
             </Text>
           </Button>
@@ -84,7 +84,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
 
       <If when={tab() === "skills"}>
         <View testID="team-emp-skills-section" style={{ gap: 8 }}>
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
             {tr("team.p1.boundTeamSkills")}
           </Text>
           <View style={{ gap: 4 }}>
@@ -102,7 +102,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
                     gap: 8,
                   }}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                     {sk().name}
                   </Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -159,7 +159,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
                   }}
                   style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: tokens().accentSoft }}
                 >
-                  <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
                     {`+ ${avail().name}`}
                   </Text>
                 </Button>
@@ -169,7 +169,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
 
           <If when={localSkills().length > 0}>
             <View style={{ gap: 4 }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
                 {tr("team.p1.localRuntimeSkills")}
               </Text>
               <Each of={localSkills()} key={(s) => s.name}>
@@ -184,7 +184,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
                       justifyContent: "space-between",
                     }}
                   >
-                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{ls().name}</Text>
+                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{ls().name}</Text>
                     <AppSwitch
                       checked={!ls().disabled}
                       accessibilityLabel={ls().name}
@@ -219,7 +219,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
                 }
                 style={{ alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("team.p1.openEmpWorkspace")}
                 </Text>
               </Button>
@@ -227,7 +227,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
           >
             {(tk) => (
               <View style={{ gap: 6 }}>
-                <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
                   {`Node: ${tk().node.url} · Workspaces: ${tk().workspaces.length}`}
                 </Text>
                 <View style={{ gap: 4 }}>
@@ -258,7 +258,7 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
                         }}
                       >
                         <Icon name={entry().type === "dir" ? "folder" : "file-code"} size={12} color={tokens().textSecondary} />
-                        <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{entry().name}</Text>
+                        <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{entry().name}</Text>
                       </Button>
                     )}
                   </Each>
@@ -266,8 +266,8 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
                 <If when={employeeWorkspacePreview()}>
                   {(prev) => (
                     <View style={{ padding: 8, borderRadius: 6, backgroundColor: tokens().surfaceElevated, gap: 3 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>{prev().path}</Text>
-                      <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{prev().content.slice(0, 320)}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().accentBg }}>{prev().path}</Text>
+                      <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{prev().content.slice(0, 320)}</Text>
                     </View>
                   )}
                 </If>
@@ -323,19 +323,19 @@ export function TeamUsageErrorsPanel() {
     <View testID="team-usage-errors-panel" style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
         <View style={{ flex: 1, minWidth: 160, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 4 }}>
-          <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tr("team.p1.errorsFailedRuns")}</Text>
+          <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("team.p1.errorsFailedRuns")}</Text>
           <Text style={{ fontSize: 20, fontWeight: "700", color: tokens().destructive }}>
             {`${totalFailed()} / ${totalRuns()}`}
           </Text>
         </View>
         <View style={{ flex: 1, minWidth: 160, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 4 }}>
-          <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tr("team.p1.errorsRate")}</Text>
+          <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("team.p1.errorsRate")}</Text>
           <Text style={{ fontSize: 20, fontWeight: "700", color: tokens().warning }}>
             {`${failureRatePct()}%`}
           </Text>
         </View>
         <View style={{ flex: 1, minWidth: 160, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 4 }}>
-          <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tr("team.p1.errorsAffectedEmployees")}</Text>
+          <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("team.p1.errorsAffectedEmployees")}</Text>
           <Text style={{ fontSize: 20, fontWeight: "700", color: tokens().textPrimary }}>
             {String(employeeFailureRows().length)}
           </Text>
@@ -344,31 +344,31 @@ export function TeamUsageErrorsPanel() {
 
       <View style={{ padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
             {tr("team.p1.errorsByEmployee")}
           </Text>
           <View style={{ flexDirection: "row", gap: 4 }}>
             <Button
               testID="team-errors-sort-failed"
               onPress={() => sortBy.set("failed")}
-              style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: sortBy() === "failed" ? tokens().accentSoft : tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: sortBy() === "failed" ? tokens().accentSoft : tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p1.sortCount")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.sortCount")}</Text>
             </Button>
             <Button
               testID="team-errors-sort-rate"
               onPress={() => sortBy.set("rate")}
-              style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: sortBy() === "rate" ? tokens().accentSoft : tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: sortBy() === "rate" ? tokens().accentSoft : tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p1.sortRate")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.sortRate")}</Text>
             </Button>
           </View>
         </View>
         <Each of={employeeFailureRows()} key={(r) => r.id}>
           {(row) => (
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 4, borderBottomWidth: 1, borderColor: tokens().borderSubtle }}>
-              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{row().name}</Text>
-              <Text style={{ fontSize: 11, color: tokens().destructive }}>
+              <Text style={{ fontSize: 14, color: tokens().textPrimary }}>{row().name}</Text>
+              <Text style={{ fontSize: 13, color: tokens().destructive }}>
                 {`${row().failed} failed · ${row().rate}%`}
               </Text>
             </View>
@@ -377,7 +377,7 @@ export function TeamUsageErrorsPanel() {
       </View>
 
       <View style={{ padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 8 }}>
-        <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+        <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
           {`${tr("team.p1.failedRunsDrilldown")} (${ov().failed_runs.runs.length})`}
         </Text>
         <Scroll style={{ maxHeight: 200 }}>
@@ -386,13 +386,13 @@ export function TeamUsageErrorsPanel() {
               {(run) => (
                 <View
                   testID={`team-failed-run-${run().id}`}
-                  style={{ padding: 8, borderRadius: 7, backgroundColor: tokens().surfaceElevated, gap: 3 }}
+                  style={{ padding: 8, borderRadius: 8, backgroundColor: tokens().surfaceElevated, gap: 3 }}
                 >
                   <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 6 }}>
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                       {`${run().issue_identifier ?? run().id} · ${run().issue_title ?? ""}`}
                     </Text>
-                    <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().destructive }}>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().destructive }}>
                       {run().reason}
                     </Text>
                   </View>

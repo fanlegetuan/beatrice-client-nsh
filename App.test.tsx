@@ -271,7 +271,12 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:solo-resume-dismiss-btn");
   expect(app.shows("id:solo-interrupted-banner")).toBe(false);
 
-  // 2. Collapsible Thinking Card + ToolCall + Approval (Allow for session)
+  // 2. Completed turn folds thinking + tools into one work group above the reply (upstream WorkGroupBlock),
+  //    then Collapsible Thinking Card + ToolCall + Approval (Allow for session)
+  expect(app.shows("id:solo-work-group-msg-demo-a1")).toBe(true);
+  expect(app.shows("id:thinking-toggle-msg-demo-a1")).toBe(false);
+  await app.press("id:solo-work-group-toggle-msg-demo-a1");
+  await app.waitFor("id:solo-work-group-body-msg-demo-a1");
   await app.press("id:thinking-toggle-msg-demo-a1");
   expect(app.shows("id:thinking-body-msg-demo-a1")).toBe(true);
   await app.press("id:tool-toggle-tc-1");
@@ -845,11 +850,32 @@ test("exercises all P1 depth workflows across Solo, Right Sidebar, Team, and Set
   expect(app.shows("id:rsb-diff-commit-box")).toBe(true);
   await app.press("id:rsb-diff-commit-suggest");
 
-  await app.press("id:rsb-tab-terminal");
+  // Right sidebar maximize (upstream RightSidebarMaximize): fills the chat area, same button restores.
+  await app.press("id:rsb-maximize-btn");
+  expect(app.shows("id:right-sidebar")).toBe(true);
+  await app.press("id:rsb-maximize-btn");
+  expect(app.shows("id:solo-workspace")).toBe(true);
+
+  // Terminal defaults to the bottom dock (upstream useTerminalDock DEFAULT_DOCK): no right sidebar tab there.
+  expect(app.shows("id:rsb-tab-terminal")).toBe(false);
+  await app.press("id:solo-terminal-toggle-btn");
+  await app.waitFor("id:terminal-dock-bottom");
+  await app.press("id:terminal-dock-add-tab");
+  expect(app.shows("id:terminal-dock-tab-1")).toBe(true);
+  // Move to the right sidebar: the strip unmounts, the sidebar shows the same two terminals.
+  await app.press("id:terminal-dock-move-sidebar");
   await app.waitFor("id:rsb-terminal-dock");
-  await app.press("id:rsb-term-add-tab");
+  expect(app.shows("id:terminal-dock-bottom")).toBe(false);
   expect(app.shows("id:rsb-term-tab-1")).toBe(true);
+  // And back to the bottom, then collapse it with its own hide button (terminals keep running).
   await app.press("id:rsb-term-dock-toggle");
+  await app.waitFor("id:terminal-dock-bottom");
+  expect(app.shows("id:rsb-tab-terminal")).toBe(false);
+  await app.press("id:terminal-dock-hide-btn");
+  expect(app.shows("id:terminal-dock-bottom")).toBe(false);
+  await app.press("id:solo-terminal-toggle-btn");
+  await app.waitFor("id:terminal-dock-tab-1");
+  await app.press("id:terminal-dock-hide-btn");
 
   await app.press("id:rsb-tab-webview");
   await app.waitFor("id:right-sidebar-webview");

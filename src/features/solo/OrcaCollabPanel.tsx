@@ -110,11 +110,11 @@ export function OrcaCollabPanel() {
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Icon name="network" size={14} color={tokens().accentBg} />
-          <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
             {`${tr("orca.title")} (${workers().length}/${ORCA_HARD_LIMIT})`}
           </Text>
           <If when={workers().length > ORCA_SOFT_LIMIT}>
-            <Text style={{ fontSize: 10, color: tokens().warning }}>{`>${ORCA_SOFT_LIMIT}`}</Text>
+            <Text style={{ fontSize: 11, color: tokens().warning }}>{`>${ORCA_SOFT_LIMIT}`}</Text>
           </If>
         </View>
         <View style={{ flexDirection: "row", gap: 5 }}>
@@ -132,7 +132,7 @@ export function OrcaCollabPanel() {
             }}
           >
             <Icon name="plus" size={11} color={tokens().accentFg} />
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
               {tr("orca.newWorker")}
             </Text>
           </Button>
@@ -148,7 +148,7 @@ export function OrcaCollabPanel() {
                 borderColor: tokens().destructive,
               }}
             >
-              <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("orca.endTeam")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("orca.endTeam")}</Text>
             </Button>
           </If>
         </View>
@@ -180,7 +180,7 @@ export function OrcaCollabPanel() {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -198,7 +198,7 @@ export function OrcaCollabPanel() {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 11,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -212,12 +212,12 @@ export function OrcaCollabPanel() {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 4,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor:
                   engineDraft() === "claude-code" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Claude Code</Text>
+              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Claude Code</Text>
             </Button>
             <Button
               testID="orca-engine-codex"
@@ -225,17 +225,17 @@ export function OrcaCollabPanel() {
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 4,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor:
                   engineDraft() === "codex" ? tokens().accentSoft : tokens().surfaceElevated,
               }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Codex</Text>
+              <Text style={{ fontSize: 11, color: tokens().textPrimary }}>Codex</Text>
             </Button>
             <If
               when={worktreeGate().supported}
               else={
-                <Text testID="orca-worktree-gated" style={{ flex: 1, fontSize: 10, color: tokens().textTertiary }}>
+                <Text testID="orca-worktree-gated" style={{ flex: 1, fontSize: 11, color: tokens().textTertiary }}>
                   {worktreeGate().reason || "Worktree unavailable"}
                 </Text>
               }
@@ -253,7 +253,7 @@ export function OrcaCollabPanel() {
                     borderWidth: 1,
                     borderColor: tokens().chatInputBorder,
                     backgroundColor: tokens().chatInputBg,
-                    fontSize: 10,
+                    fontSize: 11,
                     color: tokens().textPrimary,
                   }}
                 />
@@ -269,7 +269,7 @@ export function OrcaCollabPanel() {
                 backgroundColor: tokens().accentBg,
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("dialog.confirm")}
               </Text>
             </Button>
@@ -294,7 +294,7 @@ export function OrcaCollabPanel() {
               gap: 8,
             }}
           >
-            <Text style={{ fontSize: 12, color: tokens().textSecondary, textAlign: "center" }}>
+            <Text style={{ fontSize: 13, color: tokens().textSecondary, textAlign: "center" }}>
               {tr("orca.empty")}
             </Text>
             <If when={connectionMode() === "demo"}>
@@ -304,11 +304,11 @@ export function OrcaCollabPanel() {
                 style={{
                   paddingHorizontal: 10,
                   paddingVertical: 5,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   backgroundColor: tokens().accentSoft,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
                   {tr("orca.seedDemo")}
                 </Text>
               </Button>
@@ -326,7 +326,7 @@ export function OrcaCollabPanel() {
                   style={{
                     paddingHorizontal: 8,
                     paddingVertical: 4,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     borderWidth: 1,
                     borderColor: focusedWorker()?.id === w().id ? tokens().accentBg : tokens().borderSubtle,
                     backgroundColor:
@@ -336,12 +336,12 @@ export function OrcaCollabPanel() {
                     gap: 5,
                   }}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                     {w().label}
                   </Text>
                   <Text
                     style={{
-                      fontSize: 9,
+                      fontSize: 10,
                       fontWeight: "700",
                       color:
                         w().status === "running"
@@ -377,10 +377,10 @@ export function OrcaCollabPanel() {
               >
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
                   <View style={{ gap: 2 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
                       {`${fw().label} · ${fw().role}`}
                     </Text>
-                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                       {`${fw().engine} · ${fw().model}${fw().worktreeBranch ? ` · ${fw().worktreeBranch}` : ""}${fw().queue.length ? ` · Q:${fw().queue.length}` : ""}`}
                     </Text>
                   </View>
@@ -388,23 +388,23 @@ export function OrcaCollabPanel() {
                     <Button
                       testID="orca-worker-interrupt"
                       onPress={() => void interruptOrcaWorkerWithRuntime(connectionMode(), fw().id)}
-                      style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+                      style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().warning }}>{tr("team.stop")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().warning }}>{tr("team.stop")}</Text>
                     </Button>
                     <Button
                       testID="orca-worker-done"
                       onPress={() => markOrcaWorkerDone(fw().id)}
-                      style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+                      style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().success }}>{tr("orca.markDone")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().success }}>{tr("orca.markDone")}</Text>
                     </Button>
                     <Button
                       testID="orca-worker-archive"
                       onPress={() => archiveOrcaWorker(fw().id)}
-                      style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+                      style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("orca.archive")}</Text>
+                      <Text style={{ fontSize: 11, color: tokens().destructive }}>{tr("orca.archive")}</Text>
                     </Button>
                   </View>
                 </View>
@@ -416,16 +416,16 @@ export function OrcaCollabPanel() {
                         <View
                           style={{
                             padding: 7,
-                            borderRadius: 7,
+                            borderRadius: 8,
                             backgroundColor:
                               m().from === "worker" ? tokens().surfaceElevated : tokens().accentSoft,
                             gap: 2,
                           }}
                         >
-                          <Text style={{ fontSize: 9, fontWeight: "700", color: tokens().textTertiary }}>
+                          <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>
                             {m().from.toUpperCase()}
                           </Text>
-                          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{m().text}</Text>
+                          <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{m().text}</Text>
                         </View>
                       )}
                     </Each>
@@ -443,7 +443,7 @@ export function OrcaCollabPanel() {
                       backgroundColor: tokens().surfaceElevated,
                     }}
                   >
-                    <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+                    <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
                       {deliveryMode() === "steer" ? tr("solo.queue.modeSteer") : tr("solo.queue.modeQueue")}
                     </Text>
                   </Button>
@@ -461,7 +461,7 @@ export function OrcaCollabPanel() {
                         borderWidth: 1,
                         borderColor: tokens().chatInputBorder,
                         backgroundColor: tokens().chatInputBg,
-                        fontSize: 11,
+                        fontSize: 12,
                         color: tokens().textPrimary,
                       }}
                     />

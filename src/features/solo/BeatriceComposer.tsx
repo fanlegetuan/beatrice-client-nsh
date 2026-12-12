@@ -33,9 +33,10 @@ import {
   worktreeEligible,
   worktreeEnabled,
 } from "../../state/m3Store";
-import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import { activeTheme, themeColor, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 import type { AgentEngine, PermissionMode } from "../../transport/types";
 import { ComposerPalettes } from "./ComposerPalettes";
+import { themeShadow } from "../../theme/elevation";
 
 const ENGINE_ITEMS: SelectItem[] = [
   { value: "claude-code", title: "Claude Code" },
@@ -85,7 +86,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 6,
-    fontSize: 12,
+    fontSize: 13,
     color: tokens().textPrimary,
   });
 
@@ -128,7 +129,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
           paddingTop: 12,
           paddingBottom: 10,
           gap: 8,
-          boxShadow: [{ x: 0, y: 4, blur: 16, color: "#00000024" }],
+          boxShadow: themeShadow("softPanel"),
         }}
       >
         <If when={composerAttachments().length > 0}>
@@ -150,7 +151,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                   }}
                 >
                   <Icon name="file-code" size={12} color={tokens().textSecondary} />
-                  <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{att().name}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{att().name}</Text>
                   <Button
                     onPress={() =>
                       composerAttachments.update((list) => list.filter((x) => x.id !== att().id))
@@ -167,7 +168,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
 
         <If when={composerComposing()}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text testID="solo-ime-indicator" style={{ fontSize: 11, color: tokens().info }}>
+            <Text testID="solo-ime-indicator" style={{ fontSize: 12, color: tokens().info }}>
               {tr("solo.imeComposing")}
             </Text>
           </View>
@@ -282,7 +283,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                   />
                   <Text
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: "500",
                       color: tokens().textPrimary,
                       numberOfLines: 1,
@@ -313,7 +314,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                     }}
                   >
                     <Icon name="git-branch" size={11} color={tokens().textTertiary} />
-                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                       {worktreeEligibilityHint()}
                     </Text>
                   </View>
@@ -345,7 +346,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                   trigger={
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 4 }}>
                       <Icon name="git-branch" size={11} color={tokens().textSecondary} />
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{worktreeBranch()}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{worktreeBranch()}</Text>
                     </View>
                   }
                 />
@@ -357,7 +358,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                 >
                   <Text
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: worktreeEnabled() ? "600" : "400",
                       color: worktreeEnabled() ? tokens().accentBg : tokens().textSecondary,
                     }}
@@ -394,7 +395,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                     gap: 5,
                   }}
                 >
-                  <View style={{ width: 14, height: 14, borderRadius: 7, overflow: "hidden" }}>
+                  <View style={{ width: 14, height: 14, borderRadius: 8, overflow: "hidden" }}>
                     <Image
                       src={
                         (activeSession()?.engine ?? "claude-code") === "codex"
@@ -404,7 +405,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                       style={{ width: 14, height: 14, objectFit: "cover" }}
                     />
                   </View>
-                  <Text style={{ fontSize: 11, fontWeight: "500", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textPrimary }}>
                     {engineLabel()}
                   </Text>
                   <Icon name="chevron-down" size={12} color={tokens().textTertiary} />
@@ -436,7 +437,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                     gap: 5,
                   }}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: "500", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textPrimary }}>
                     {modelLabel()}
                   </Text>
                   <Icon name="chevron-down" size={12} color={tokens().textTertiary} />
@@ -477,7 +478,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                   }}
                 >
                   <Icon name="shield" size={12} color={tokens().textSecondary} />
-                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{permLabel()}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{permLabel()}</Text>
                   <Icon name="chevron-down" size={12} color={tokens().textTertiary} />
                 </View>
               }
@@ -507,7 +508,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                     gap: 4,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                     {`推理:${activeSession()?.effort ?? "medium"}`}
                   </Text>
                 </View>
@@ -537,7 +538,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                 />
                 <Text
                   style={{
-                    fontSize: 11,
+                    fontSize: 12,
                     color: activeSession()?.fastMode ? tokens().warning : tokens().textSecondary,
                   }}
                 >
@@ -564,7 +565,7 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                 }}
               >
                 <Icon name="gauge" size={11} color={isStreaming() ? tokens().info : tokens().textTertiary} />
-                <Text style={{ fontSize: 10, fontWeight: "600", color: isStreaming() ? tokens().info : tokens().textSecondary }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: isStreaming() ? tokens().info : tokens().textSecondary }}>
                   {isStreaming()
                     ? `${streamingTokenCount()} tok · ${streamingTokensPerSec()} t/s`
                     : `${streamingTokenCount()} tok`}
@@ -584,14 +585,14 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                   height: 30,
                   paddingHorizontal: 10,
                   borderRadius: 15,
-                  backgroundColor: tokens().accentBg,
+                  backgroundColor: themeColor("send-btn-bg", tokens().accentBg),
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 4,
                 }}
               >
-                <Icon name="arrow-up" size={13} color={tokens().accentFg} />
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                <Icon name="arrow-up" size={13} color={themeColor("send-btn-icon", tokens().accentFg)} />
+                <Text style={{ fontSize: 12, fontWeight: "600", color: themeColor("send-btn-icon", tokens().accentFg) }}>
                   {tr("solo.queue.sendBtn")}
                 </Text>
               </Button>
@@ -609,16 +610,19 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                     composerMentionOpen.set(false);
                     void sendSoloMessage();
                   }}
+                  hoverStyle={{ backgroundColor: themeColor("send-btn-hover-bg", tokens().accentHover) }}
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 16,
-                    backgroundColor: tokens().accentBg,
+                    width: 28,
+                    height: 28,
+                    borderRadius: 14,
+                    // Upstream SendButton: `opacity-40` while there is nothing to send.
+                    opacity: composerDraft().trim().length > 0 || composerAttachments().length > 0 ? 1 : 0.4,
+                    backgroundColor: themeColor("send-btn-bg", tokens().accentBg),
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
-                  <Icon name="arrow-up" size={16} color={tokens().accentFg} />
+                  <Icon name="arrow-up" size={16} color={themeColor("send-btn-icon", tokens().accentFg)} />
                 </Button>
               }
             >
@@ -628,15 +632,23 @@ export function BeatriceComposer(props: { variant: "home" | "chat" }) {
                 accessibilityLabel={tr("solo.stop")}
                 onPress={() => stopStreaming()}
                 style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
-                  backgroundColor: tokens().destructive,
+                  width: 28,
+                  height: 28,
+                  borderRadius: 14,
+                  backgroundColor: themeColor("send-btn-bg", tokens().accentBg),
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <Icon name="square" size={12} color="#ffffff" />
+                {/* Upstream SendButton stop glyph: 10px square, 1.5px radius, send-btn-icon. */}
+                <View
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: 1.5,
+                    backgroundColor: themeColor("send-btn-icon", tokens().accentFg),
+                  }}
+                />
               </Button>
             </If>
           </View>

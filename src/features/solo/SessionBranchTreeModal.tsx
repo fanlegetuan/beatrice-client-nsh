@@ -104,7 +104,7 @@ export function SessionBranchTreeModal() {
                       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                         <Text
                           style={{
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: isCurrent() ? "700" : "500",
                             color: tokens().textPrimary,
                             numberOfLines: 1,
@@ -113,12 +113,12 @@ export function SessionBranchTreeModal() {
                         >
                           {node().session.title}
                         </Text>
-                        <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                        <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                           {`${node().session.engine} · ${node().session.model}`}
                         </Text>
                       </View>
                       <If when={isCurrent()}>
-                        <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
                           {tr("solo.branchTree.current")}
                         </Text>
                       </If>

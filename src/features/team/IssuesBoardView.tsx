@@ -300,7 +300,7 @@ export function IssuesBoardView() {
                     issueViewMode() === m().id ? tokens().accentSoft : tokens().surfaceCard,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                   {tr(m().key)}
                 </Text>
               </Button>
@@ -316,12 +316,12 @@ export function IssuesBoardView() {
                 style={{
                   paddingHorizontal: 6,
                   paddingVertical: 3,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   backgroundColor:
                     issueFilterPriority() === p() ? tokens().accentSoft : "transparent",
                 }}
               >
-                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{p()}</Text>
+                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{p()}</Text>
               </Button>
             )}
           </Each>
@@ -369,7 +369,7 @@ export function IssuesBoardView() {
             gap: 6,
           }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textPrimary }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
             {`${tr("team.batchSelected")}: ${selectedIssueIds().length}`}
           </Text>
           <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
@@ -378,27 +378,27 @@ export function IssuesBoardView() {
               onPress={() => {
                 void handleBatchPatch({ status: "Done" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Done</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>Done</Text>
             </Button>
             <Button
               testID="team-batch-urgent-btn"
               onPress={() => {
                 void handleBatchPatch({ priority: "urgent" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().warning }}>Urgent</Text>
+              <Text style={{ fontSize: 12, color: tokens().warning }}>Urgent</Text>
             </Button>
             <Button
               testID="team-batch-delete-btn"
               onPress={() => {
                 void handleBatchDelete();
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().destructive }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().destructive }}
             >
-              <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("team.batchDelete")}
               </Text>
             </Button>
@@ -417,11 +417,11 @@ export function IssuesBoardView() {
         style={{
           paddingHorizontal: 9,
           paddingVertical: 6,
-          borderRadius: 7,
+          borderRadius: 8,
           borderWidth: 1,
           borderColor: tokens().chatInputBorder,
           backgroundColor: tokens().chatInputBg,
-          fontSize: 12,
+          fontSize: 14,
           color: tokens().textPrimary,
           placeholderColor: tokens().textTertiary,
         }}
@@ -437,13 +437,13 @@ export function IssuesBoardView() {
           style={{
             paddingHorizontal: 6,
             paddingVertical: 3,
-            borderRadius: 5,
+            borderRadius: 6,
             borderWidth: 1,
             borderColor: tokens().borderSubtle,
             backgroundColor: tokens().surfaceCard,
           }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
             {sortMode() === "priority" ? tr("team.board.sortPriority") : tr("team.board.sortUpdated")}
           </Text>
         </Button>
@@ -453,11 +453,11 @@ export function IssuesBoardView() {
           style={{
             paddingHorizontal: 6,
             paddingVertical: 3,
-            borderRadius: 5,
+            borderRadius: 6,
             backgroundColor: assigneeFilter() === "all" ? tokens().accentSoft : "transparent",
           }}
         >
-          <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
             {tr("team.board.assigneeAll")}
           </Text>
         </Button>
@@ -469,11 +469,11 @@ export function IssuesBoardView() {
               style={{
                 paddingHorizontal: 6,
                 paddingVertical: 3,
-                borderRadius: 5,
+                borderRadius: 6,
                 backgroundColor: assigneeFilter() === opt().id ? tokens().accentSoft : "transparent",
               }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{opt().name}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{opt().name}</Text>
             </Button>
           )}
         </Each>
@@ -489,11 +489,11 @@ export function IssuesBoardView() {
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 5,
+              borderRadius: 6,
               backgroundColor: tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentBg }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
               {tr("team.board.clearFilters")}
             </Text>
           </Button>
@@ -516,11 +516,11 @@ export function IssuesBoardView() {
             style={{
               paddingHorizontal: 9,
               paddingVertical: 6,
-              borderRadius: 7,
+              borderRadius: 8,
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 12,
+              fontSize: 14,
               color: tokens().textPrimary,
               placeholderColor: tokens().textTertiary,
             }}
@@ -534,11 +534,11 @@ export function IssuesBoardView() {
           style={{
             paddingHorizontal: 10,
             paddingVertical: 6,
-            borderRadius: 7,
+            borderRadius: 8,
             backgroundColor: tokens().accentBg,
           }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+          <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
             {tr("team.newIssue")}
           </Text>
         </Button>
@@ -560,7 +560,7 @@ export function IssuesBoardView() {
                 };
                 return (
                   <View style={{ gap: 6 }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                       {`${st()} (${colItems().length})`}
                     </Text>
                     <Each of={colItems()} key={(it) => it.id}>
@@ -588,10 +588,10 @@ export function IssuesBoardView() {
                             style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}
                           >
                             <View style={{ gap: 3 }}>
-                              <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+                              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().accentBg }}>
                                 {`${it().identifier} · ${it().priority}`}
                               </Text>
-                              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                                 {it().title}
                               </Text>
                             </View>
@@ -614,7 +614,7 @@ export function IssuesBoardView() {
                                   backgroundColor: tokens().surfaceElevated,
                                 }}
                               >
-                                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>‹</Text>
+                                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>‹</Text>
                               </Button>
                             </If>
                             <If when={Boolean(nextStatus())}>
@@ -634,7 +634,7 @@ export function IssuesBoardView() {
                                   backgroundColor: tokens().surfaceElevated,
                                 }}
                               >
-                                <Text style={{ fontSize: 10, color: tokens().textSecondary }}>›</Text>
+                                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>›</Text>
                               </Button>
                             </If>
                           </View>
@@ -658,7 +658,7 @@ export function IssuesBoardView() {
                     alignItems: "center",
                     gap: 6,
                     padding: 9,
-                    borderRadius: 7,
+                    borderRadius: 8,
                     borderWidth: 1,
                     borderColor:
                       activeIssueId() === it().id ? tokens().accentBg : tokens().borderSubtle,
@@ -673,7 +673,7 @@ export function IssuesBoardView() {
                     }}
                     style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}
                   >
-                    <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: 14, color: tokens().textPrimary }}>
                       {`${it().identifier} [${it().status_name}] ${it().title}`}
                     </Text>
                   </Button>
@@ -692,7 +692,7 @@ export function IssuesBoardView() {
                   backgroundColor: tokens().surfaceCard,
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().accentBg }}>
+                <Text style={{ fontSize: 13, color: tokens().accentBg }}>
                   {`${tr("team.board.showMoreIssues")} (${windowedIssues().hiddenCount})`}
                 </Text>
               </Button>
@@ -711,9 +711,9 @@ export function IssuesBoardView() {
                 borderColor: tokens().borderDefault,
               }}
             >
-              <Text style={{ width: 64, fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>ID</Text>
-              <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>Title</Text>
-              <Text style={{ width: 84, fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>Assignee</Text>
+              <Text style={{ width: 64, fontSize: 12, fontWeight: "700", color: tokens().textTertiary }}>ID</Text>
+              <Text style={{ flex: 1, fontSize: 12, fontWeight: "700", color: tokens().textTertiary }}>Title</Text>
+              <Text style={{ width: 84, fontSize: 12, fontWeight: "700", color: tokens().textTertiary }}>Assignee</Text>
             </View>
             <Each of={windowedIssues().visible} key={(it) => it.id}>
               {(it) => (
@@ -732,13 +732,13 @@ export function IssuesBoardView() {
                   }}
                 >
                   <View style={{ flexDirection: "row", width: "100%", alignItems: "center", gap: 6 }}>
-                    <Text style={{ width: 64, fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
+                    <Text style={{ width: 64, fontSize: 13, fontWeight: "700", color: tokens().accentBg }}>
                       {it().identifier}
                     </Text>
-                    <Text style={{ flex: 1, fontSize: 11, color: tokens().textPrimary }}>
+                    <Text style={{ flex: 1, fontSize: 13, color: tokens().textPrimary }}>
                       {it().title}
                     </Text>
-                    <Text style={{ width: 84, fontSize: 10, color: tokens().textSecondary }}>
+                    <Text style={{ width: 84, fontSize: 12, color: tokens().textSecondary }}>
                       {resolveActorName(
                         it().space_id || activeSpaceId(),
                         it().assignee_type ?? "member",
@@ -762,7 +762,7 @@ export function IssuesBoardView() {
                   backgroundColor: tokens().surfaceCard,
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().accentBg }}>
+                <Text style={{ fontSize: 13, color: tokens().accentBg }}>
                   {`${tr("team.board.showMoreIssues")} (${windowedIssues().hiddenCount})`}
                 </Text>
               </Button>
@@ -775,7 +775,7 @@ export function IssuesBoardView() {
             <Each of={groupIssuesBySwimlane(filteredIssues())} key={(g) => g.lane}>
               {(group) => (
                 <View style={{ gap: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
                     {`${group().lane} (${group().items.length})`}
                   </Text>
                   <Each of={group().items} key={(it) => it.id}>
@@ -784,7 +784,7 @@ export function IssuesBoardView() {
                         style={{
                           paddingHorizontal: 9,
                           paddingVertical: 8,
-                          borderRadius: 7,
+                          borderRadius: 8,
                           borderWidth: 1,
                           borderColor:
                             activeIssueId() === it().id ? tokens().accentBg : tokens().borderSubtle,
@@ -800,10 +800,10 @@ export function IssuesBoardView() {
                           style={{ width: "100%", alignItems: "flex-start" }}
                         >
                           <View style={{ gap: 3, width: "100%", minWidth: 0 }}>
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg, lineHeight: 14 }}>
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().accentBg, lineHeight: 16 }}>
                               {`${it().identifier} · ${it().status_name} · ${it().priority}`}
                             </Text>
-                            <Text style={{ fontSize: 12, fontWeight: "500", color: tokens().textPrimary, lineHeight: 17 }}>
+                            <Text style={{ fontSize: 14, fontWeight: "500", color: tokens().textPrimary, lineHeight: 20 }}>
                               {it().title}
                             </Text>
                           </View>

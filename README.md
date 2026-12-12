@@ -10,7 +10,7 @@ The Beatrice backend (`control-plane`, `execution-node`) stays **100% unmodified
 |---|---|---|
 | Rust Native Module (`nshm`) | Wire protocol helpers (`4401`/`auth_required`, Codex cwd translation, `/term` frames, JSON-RPC), UTF-8 stream decoder, pure-Rust Mermaid SVG renderer (`mermaid-rs-renderer`), 4-table SQLite store (`rusqlite` bundled / wasm in-memory fallback) | `ext/beatrice-native/src/{lib,protocol,mermaid,store}.rs` |
 | Transport Layer | Control Plane auth & singleflight refresh, WS adapter (`websocket` with Bearer headers on desktop + `?token=` / proxy on web), Node RPC/PTY client, Team SSE & REST client | `src/transport/*.ts` |
-| Theme & Assets | Design-token sync script extracting all 11 built-in Beatrice themes and Umineko wallpapers (`.webp` + `.mp4`) from `../beatrice` | `tools/sync-tokens/sync.mjs`, `src/theme/*`, `assets/wallpapers/*` |
+| Theme & Assets | Design-token sync script extracting all 11 built-in Beatrice themes (curated `tokens` + the full upstream color registry as `colors`, read via `themeColor("msg-user-bg")`) and Umineko wallpapers (`.webp` + `.mp4`); DS-8 type / radius / spacing / motion / font scale in `src/theme/scale.ts` | `tools/sync-tokens/sync.mjs`, `src/theme/*`, `assets/wallpapers/*` |
 | Dual-Mode UI | Auth Login (+ explicit Local Interactive Demo), Solo (`workspaces`, `sessions`, streaming `<TextView>`, KaTeX, Rust Mermaid, Tool Call, Approval, IME composer), Team (`TEAM_NAV`, SSE, Inbox, Split Issue Detail + `<RichEditor>`), Right Sidebar (`Terminal`, `DiffView`, Files, `WebView` with modal guard), Settings `<Dialog>` | `App.tsx`, `src/app/AppShell.tsx`, `src/features/*` |
 | WSL2 Dev Proxy | Zero-dependency HTTP / unbuffered SSE / WebSocket Bearer-injection reverse proxy for browser testing against real Beatrice servers | `tools/dev-proxy/proxy.mjs` |
 
@@ -48,6 +48,15 @@ nsh package --target windows
 ```
 
 See [docs/WINDOWS-VERIFY-CHECKLIST.md](./docs/WINDOWS-VERIFY-CHECKLIST.md) for the Phase 1 Go/No-Go acceptance checklist.
+
+## Design Tokens
+
+```bash
+# Re-sync all themes from a read-only reference checkout (or set BEATRICE_REF_DIR / .upstream-sync paths)
+node tools/sync-tokens/sync.mjs --ref /path/to/beatrice/client
+```
+
+New UI code should use `FONT` / `RADIUS` / `SPACE` / `MOTION` from `src/theme/scale.ts` and `themeColor(key)` from `src/theme/themeStore.ts` instead of literal numbers or hex colors.
 
 ## Verification Commands
 

@@ -12,9 +12,22 @@ import {
   BUILTIN_THEME_MAP,
   BUILTIN_THEMES,
   mergeCustomTheme,
-  toNshTheme,
+  toNshTheme as toNshThemeBase,
+  type BeatriceColorKey,
   type BeatriceThemeDefinition,
 } from "./generated-themes";
+import { FONT_CODE, FONT_UI } from "./scale";
+
+/** Generated nsh theme + upstream UI/code font stacks (`--app-font-ui-default` / `--app-font-code-default`). */
+function toNshTheme(def: BeatriceThemeDefinition) {
+  const base = toNshThemeBase(def);
+  return {
+    cssVars: {
+      ...base.cssVars,
+      theme: { ...base.cssVars.theme, "font-sans": FONT_UI, "font-mono": FONT_CODE },
+    },
+  };
+}
 
 export type WallpaperId = "dream" | "studio" | "window";
 export type WallpaperMode = "off" | "static" | "video";
@@ -68,7 +81,16 @@ export const activeTheme = computed<BeatriceThemeDefinition>(() => {
   }
 });
 
-export const activeWallpaper = computed<WallpaperEntry>(() => {
+/**
+ * Reactive lookup of any upstream color token (`themes/colors.ts` key) for the active theme,
+ * e.g. `themeColor("msg-user-bg")`. Falls back to `fallback`, then to the theme's text color.
+ */
+export function themeColor(key: BeatriceColorKey, fallback?: string): string {
+  const def = activeTheme();
+  return def.colors[key] ?? fallback ?? def.tokens.textPrimary;
+}
+
+export const activeWallpaper =computed<WallpaperEntry>(() => {
   return WALLPAPERS.find((w) => w.id === wallpaperId()) ?? WALLPAPERS[0];
 });
 

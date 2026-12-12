@@ -24,7 +24,7 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
   });
 
   return (
-    <View testID={`team-p2-${props.mode}-controls`} style={{ gap: 6, padding: 8, borderRadius: 7, backgroundColor: tokens().surfaceElevated }}>
+    <View testID={`team-p2-${props.mode}-controls`} style={{ gap: 6, padding: 8, borderRadius: 8, backgroundColor: tokens().surfaceElevated }}>
       <If when={props.mode === "squad"}>
         <View style={{ gap: 6 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
@@ -38,9 +38,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                   refreshCurrentCredentials,
                 )
               }
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
             >
-              <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("team.p2.memberStatus")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().accentBg }}>{tr("team.p2.memberStatus")}</Text>
             </Button>
             <Button
               onPress={() =>
@@ -51,9 +51,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                   refreshCurrentCredentials,
                 )
               }
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("common.refresh")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("common.refresh")}</Text>
             </Button>
             <Button
               onPress={async () => {
@@ -65,9 +65,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 );
                 showToast({ title: msg, tone: "success" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.leaderMode")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.leaderMode")}</Text>
             </Button>
             <Button
               onPress={async () => {
@@ -88,16 +88,16 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 spaceSquads.set(spaceSquads().filter((s) => s.id !== props.targetId));
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.archiveSquad")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.p2.archiveSquad")}</Text>
             </Button>
           </View>
           <If when={(squadMembersStatusById()[props.targetId]?.length ?? 0) > 0}>
             <View style={{ gap: 3 }}>
               <Each of={squadMembersStatusById()[props.targetId] ?? []} key={(m) => m.member_id}>
                 {(m) => (
-                  <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                     {`${m().member_type}:${m().member_id} — ${m().status ?? "idle"}`}
                   </Text>
                 )}
@@ -121,9 +121,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 );
                 showToast({ title: msg, tone: "success" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.refreshSource")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.refreshSource")}</Text>
             </Button>
             <Button
               testID="skill-p2-edit-toggle-btn"
@@ -133,9 +133,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 }
                 skillEditorOpen.set(!skillEditorOpen());
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                 {skillEditorOpen() ? tr("team.p2.closeEditor") : tr("team.p2.editMarkdown")}
               </Text>
             </Button>
@@ -145,9 +145,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 const ver = currentSkill()?.version ?? 1;
                 void manageSquadSkillTemplateSpaceP2Action(connectionMode(), credentials(), { kind: "skill-version", skillId: props.targetId, versionId: ver }, refreshCurrentCredentials);
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.inspectDetail")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.inspectDetail")}</Text>
             </Button>
             <Button
               onPress={() =>
@@ -158,9 +158,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                   refreshCurrentCredentials,
                 )
               }
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().accentSoft }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().accentSoft }}
             >
-              <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+              <Text style={{ fontSize: 12, color: tokens().accentBg }}>
                 {`${tr("team.p2.serverLocalSkills")} (${myServerLocalSkills().length})`}
               </Text>
             </Button>
@@ -182,9 +182,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 spaceSkills.set(spaceSkills().filter((s) => s.id !== props.targetId));
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("team.p2.delete")}</Text>
             </Button>
           </View>
 
@@ -199,11 +199,11 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 style={{
                   minHeight: 72,
                   padding: 7,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 10,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -227,9 +227,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                   skillEditorOpen.set(false);
                   showToast({ title: msg, tone: "success" });
                 }}
-                style={{ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().accentBg }}
+                style={{ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                   {tr("team.settings.save")}
                 </Text>
               </Button>
@@ -238,7 +238,7 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
 
           <If when={spaceLabels().length > 0}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
-              <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tr("team.p2.tagSkill")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("team.p2.tagSkill")}</Text>
               <Each of={spaceLabels().slice(0, 6)} key={(l) => l.id}>
                 {(lbl) => (
                   <Button
@@ -253,7 +253,7 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                     }}
                     style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                   >
-                    <Text style={{ fontSize: 9, color: tokens().textPrimary }}>{`+ ${lbl().name}`}</Text>
+                    <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{`+ ${lbl().name}`}</Text>
                   </Button>
                 )}
               </Each>
@@ -270,11 +270,11 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 style={{
                   paddingHorizontal: 7,
                   paddingVertical: 4,
-                  borderRadius: 5,
+                  borderRadius: 6,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 10,
+                  fontSize: 12,
                   color: tokens().textPrimary,
                 }}
               />
@@ -291,9 +291,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 );
                 showToast({ title: msg, tone: "info" });
               }}
-              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+              style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("team.p2.fetchInfo")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{tr("team.p2.fetchInfo")}</Text>
             </Button>
             <Button
               testID="skill-p2-import-url-btn"
@@ -309,9 +309,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                 importUrlDraft.set("");
                 showToast({ title: msg, tone: "success" });
               }}
-              style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().accentBg }}
+              style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
             >
-              <Text style={{ fontSize: 10, color: tokens().accentFg }}>{tr("team.p2.importUrl")}</Text>
+              <Text style={{ fontSize: 12, color: tokens().accentFg }}>{tr("team.p2.importUrl")}</Text>
             </Button>
             <If when={myServerLocalSkills().length > 0}>
               <Button
@@ -328,9 +328,9 @@ export function SquadAndSkillP2Controls(props: { mode: "squad" | "skill"; target
                   );
                   showToast({ title: msg, tone: "success" });
                 }}
-                style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+                style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
               >
-                <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.p2.importLocal")}</Text>
+                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p2.importLocal")}</Text>
               </Button>
             </If>
           </View>

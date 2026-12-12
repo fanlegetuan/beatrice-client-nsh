@@ -1,10 +1,10 @@
-import { Clipboard, Text, View } from "nsh";
+import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Icon, type IconName } from "../../components/Icon";
-import { showToast } from "../../components/ui";
+import { Icon } from "../../components/Icon";
+import { Spinner } from "../../components/Spinner";
 import { tr } from "../../i18n";
-import { reportSilentError } from "../../state/diagnosticsStore";
-import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import { FONT, FONT_CODE, RADIUS } from "../../theme/scale";
+import { activeTheme, themeColor } from "../../theme/themeStore";
 import type { SoloToolCall } from "../../transport/types";
 
 export type ToolCallVisualKind = "bash" | "edit" | "read" | "search" | "web" | "agent" | "generic";
@@ -75,208 +75,240 @@ export function extractBashExitStatus(output: string): { isError: boolean; badge
   return { isError: false };
 }
 
-function visualMetaForKind(kind: ToolCallVisualKind): { icon: IconName; labelKey: string } {
+/** Upstream `chat.agentActionRow.verb.*` per tool family (edited / ran / read / searched / listed / fetched / used). */
+export function toolRowVerbKey(toolName: string): string {
+  const kind = classifyToolCallKind(toolName);
+  const low = toolName.trim().toLowerCase();
   switch (kind) {
     case "bash":
-      return { icon: "terminal", labelKey: "solo.tool.bashBadge" };
+      return "solo.tool.verb.ran";
     case "edit":
-      return { icon: "file-diff", labelKey: "solo.tool.editBadge" };
+      return /^write/.test(low) || low.includes("write_file") ? "solo.tool.verb.created" : "solo.tool.verb.edited";
     case "read":
-      return { icon: "file-code", labelKey: "solo.tool.readBadge" };
+      return "solo.tool.verb.read";
     case "search":
-      return { icon: "search", labelKey: "solo.tool.searchBadge" };
+      return /^(list_?dir|ls)/.test(low) ? "solo.tool.verb.listed" : "solo.tool.verb.searched";
     case "web":
-      return { icon: "globe", labelKey: "solo.tool.webBadge" };
-    case "agent":
-      return { icon: "bot", labelKey: "solo.tool.agentBadge" };
+      return "solo.tool.verb.fetched";
     default:
-      return { icon: "wrench", labelKey: "solo.tool.genericBadge" };
+      return "solo.tool.verb.used";
   }
 }
 
-/** Domain-specialized Solo tool call card (Bash, Edit/Diff, Read, Search, Web, Agent, Generic). */
+/** `+add / -del` stats for an edit row (upstream AgentActionRow `stats`), from the diff preview. */
+export function toolDiffStats(lines: ToolDiffLine[] | null): { add: number; del: number } | null {
+  if (!lines) return null;
+  let add = 0;
+  let del = 0;
+  for (const line of lines) {
+    if (line.kind === "add") add += 1;
+    else if (line.kind === "del") del += 1;
+  }
+  return add || del ? { add, del } : null;
+}
+
+function baseName(path: string): string {
+  const trimmed = path.trim().replace(/[\\/]+$/, "");
+  const idx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  return idx >= 0 ? trimmed.slice(idx + 1) : trimmed;
+}
+
+/**
+ * Compact tool activity row — port of upstream `components/chat/AgentActionRow.tsx` as used inside
+ * the work group: a 16px status slot (spinner while running, check when done), the verb, the
+ * display param (file chip for read/edit, plain text otherwise), `+a -d` stats, and an 18px chevron
+ * slot. Expanding opens the inline input/result box (msg-user bg/border, radius 6, mono 13).
+ */
 export function ToolCallCard(props: {
   toolCall: SoloToolCall;
   onToggle: () => void;
+  running?: boolean;
 }) {
   const tokens = () => activeTheme().tokens;
+  const muted = () => themeColor("msg-tool-card-chevron", tokens().textSecondary);
   const kind = () => classifyToolCallKind(props.toolCall.name);
-  const meta = () => visualMetaForKind(kind());
   const bashStatus = () => (kind() === "bash" ? extractBashExitStatus(props.toolCall.output) : { isError: false });
   const diffLines = () => (kind() === "edit" ? parseToolDiffLines(props.toolCall.output) : null);
-  const outputLinesCount = () => (props.toolCall.output ? props.toolCall.output.split("\n").length : 0);
-
-  const badgeColor = () => {
-    const k = kind();
-    if (k === "bash") return bashStatus().isError ? tokens().destructive : tokens().info;
-    if (k === "edit") return tokens().accentBg;
-    if (k === "web") return tokens().success;
-    if (k === "agent") return tokens().warning;
-    return tokens().textSecondary;
-  };
+  const stats = () => toolDiffStats(diffLines());
+  const fileChip = () => (kind() === "read" || kind() === "edit") && Boolean(props.toolCall.summary.trim());
+  const expanded = () => props.toolCall.expanded;
 
   return (
-    <View
-      testID={`tool-card-${kind()}-${props.toolCall.id}`}
-      style={{
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: bashStatus().isError ? tokens().destructive : tokens().borderSubtle,
-        backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "d8"),
-        gap: 6,
-      }}
-    >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Button
-          testID={`tool-toggle-${props.toolCall.id}`}
-          onPress={props.onToggle}
-          style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}
-        >
-          <Icon name={meta().icon} size={13} color={badgeColor()} />
-          <View
-            style={{
-              paddingHorizontal: 5,
-              paddingVertical: 1,
-              borderRadius: 4,
-              backgroundColor: tokens().surfaceElevated,
-            }}
+    <View testID={`tool-card-${kind()}-${props.toolCall.id}`} style={{ minWidth: 0 }}>
+      <Button
+        testID={`tool-toggle-${props.toolCall.id}`}
+        accessibilityLabel={`${tr(toolRowVerbKey(props.toolCall.name))} ${props.toolCall.summary}`}
+        onPress={props.onToggle}
+        hoverStyle={{ backgroundColor: themeColor("cmd-palette-item-hover", tokens().surfaceHover) }}
+        style={{
+          width: "100%",
+          minWidth: 0,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingHorizontal: 8,
+          paddingVertical: 3,
+          borderRadius: RADIUS.md,
+        }}
+      >
+        <View style={{ width: 16, height: 18, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <If
+            when={!props.running}
+            else={<Spinner size={13} color={muted()} testID={`tool-running-${props.toolCall.id}`} />}
           >
-            <Text style={{ fontSize: 10, fontWeight: "700", color: badgeColor() }}>
-              {tr(meta().labelKey)}
-            </Text>
-          </View>
-          <Text
-            style={{
-              flex: 1,
-              minWidth: 0,
-              fontSize: 12,
-              fontWeight: "500",
-              color: tokens().textPrimary,
-              numberOfLines: 1,
-              textOverflow: "ellipsis",
-            }}
-          >
-            {kind() === "bash"
-              ? `$ ${props.toolCall.summary}`
-              : `${props.toolCall.name}: ${props.toolCall.summary}`}
-          </Text>
-          <If when={Boolean(bashStatus().badge)}>
-            <View
-              style={{
-                paddingHorizontal: 5,
-                paddingVertical: 1,
-                borderRadius: 4,
-                backgroundColor: bashStatus().isError ? tokens().destructive : tokens().surfaceElevated,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 10,
-                  fontWeight: "600",
-                  color: bashStatus().isError ? "#ffffff" : tokens().success,
-                }}
-              >
-                {bashStatus().badge!}
-              </Text>
-            </View>
+            <Icon
+              name={bashStatus().isError ? "x" : "check"}
+              size={13}
+              color={bashStatus().isError ? tokens().destructive : muted()}
+            />
           </If>
-          <If when={!bashStatus().badge && outputLinesCount() > 0}>
-            <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
-              {`${outputLinesCount()} ${tr("solo.tool.lines")}`}
-            </Text>
-          </If>
-          <Icon
-            name={props.toolCall.expanded ? "chevron-down" : "chevron-right"}
-            size={13}
-            color={tokens().textTertiary}
-          />
-        </Button>
-
-        <If when={Boolean(props.toolCall.output)}>
-          <Button
-            testID={`tool-copy-${props.toolCall.id}`}
-            onPress={() => {
-              void Clipboard.writeText(props.toolCall.output).catch((err) =>
-                reportSilentError("solo.toolCopy", err),
-              );
-              showToast({ title: tr("solo.tool.copyOutput"), tone: "success" });
-            }}
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: 5,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: tokens().surfaceElevated,
-            }}
-          >
-            <Icon name="copy" size={11} color={tokens().textSecondary} />
-          </Button>
-        </If>
-      </View>
-
-      <If when={props.toolCall.expanded}>
+        </View>
+        <Text style={{ fontSize: FONT.sm, color: muted(), flexShrink: 0 }}>{tr(toolRowVerbKey(props.toolCall.name))}</Text>
         <If
-          when={Boolean(diffLines())}
+          when={fileChip()}
           else={
-            <View
+            <Text
               style={{
-                paddingHorizontal: 10,
-                paddingVertical: 8,
-                borderRadius: 7,
-                backgroundColor: tokens().surfaceElevated,
-                borderWidth: 1,
-                borderColor: tokens().borderSubtle,
+                flexShrink: 1,
+                minWidth: 0,
+                fontSize: FONT.sm,
+                fontWeight: "500",
+                color: muted(),
+                numberOfLines: 1,
+                textOverflow: "ellipsis",
               }}
             >
-              <Text
-                style={{
-                  fontSize: 11,
-                  lineHeight: 16,
-                  color: bashStatus().isError ? tokens().destructive : tokens().textSecondary,
-                }}
-              >
-                {props.toolCall.output || "—"}
-              </Text>
-            </View>
+              {props.toolCall.summary}
+            </Text>
           }
         >
           <View
-            testID={`tool-diff-preview-${props.toolCall.id}`}
             style={{
-              paddingHorizontal: 8,
-              paddingVertical: 6,
-              borderRadius: 7,
-              backgroundColor: tokens().surfaceElevated,
+              flexShrink: 1,
+              minWidth: 0,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 3,
+              paddingHorizontal: 5,
+              paddingVertical: 0.5,
+              borderRadius: RADIUS.sm,
               borderWidth: 1,
-              borderColor: tokens().borderSubtle,
-              gap: 1,
+              borderColor: themeColor("chat-input-chip-border", tokens().borderSubtle),
+              backgroundColor: themeColor("chat-input-chip-bg", tokens().surfaceChip),
             }}
           >
-            <Each of={diffLines() ?? []} key={(_line, idx) => `${props.toolCall.id}-d-${idx}`}>
-              {(line) => (
-                <Text
-                  style={{
-                    fontSize: 11,
-                    lineHeight: 15,
-                    color:
-                      line().kind === "add"
-                        ? tokens().success
-                        : line().kind === "del"
-                          ? tokens().destructive
-                          : line().kind === "hunk"
-                            ? tokens().info
-                            : tokens().textSecondary,
-                  }}
-                >
-                  {line().text}
-                </Text>
-              )}
-            </Each>
+            <Icon name="file-code" size={12} color={themeColor("chat-input-chip-icon", tokens().textTertiary)} />
+            <Text
+              style={{
+                flexShrink: 1,
+                minWidth: 0,
+                fontFamily: FONT_CODE,
+                fontSize: FONT["13"],
+                lineHeight: 18,
+                color: themeColor("chat-input-chip-text", tokens().textPrimary),
+                numberOfLines: 1,
+                textOverflow: "ellipsis",
+              }}
+            >
+              {baseName(props.toolCall.summary)}
+            </Text>
           </View>
         </If>
+        <View style={{ flex: 1 }} />
+        <If when={stats()}>
+          {(st) => (
+            <View style={{ flexDirection: "row", gap: 4, flexShrink: 0 }}>
+              <Text style={{ fontFamily: FONT_CODE, fontSize: FONT["13"], fontWeight: "500", color: themeColor("diff-add-fg", tokens().success) }}>
+                {`+${st().add}`}
+              </Text>
+              <Text style={{ fontFamily: FONT_CODE, fontSize: FONT["13"], fontWeight: "500", color: themeColor("diff-del-fg", tokens().destructive) }}>
+                {`-${st().del}`}
+              </Text>
+            </View>
+          )}
+        </If>
+        <If when={Boolean(bashStatus().badge) && bashStatus().isError}>
+          <Text style={{ fontFamily: FONT_CODE, fontSize: FONT.xs, color: tokens().destructive, flexShrink: 0 }}>
+            {bashStatus().badge!}
+          </Text>
+        </If>
+        <View style={{ width: 18, height: 18, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Icon name={expanded() ? "chevron-down" : "chevron-right"} size={13} color={muted()} />
+        </View>
+      </Button>
+
+      <If when={expanded()}>
+        <View
+          testID={`tool-inline-${props.toolCall.id}`}
+          style={{
+            marginHorizontal: 8,
+            marginVertical: 4,
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+            borderRadius: RADIUS.md,
+            borderWidth: 1,
+            borderColor: themeColor("msg-user-border", tokens().borderSubtle),
+            backgroundColor: themeColor("msg-user-bg", tokens().surfaceElevated),
+            gap: 8,
+          }}
+        >
+          <If when={Boolean(props.toolCall.summary)}>
+            <Text style={{ fontFamily: FONT_CODE, fontSize: FONT.xs, lineHeight: 17, color: tokens().textPrimary }}>
+              {props.toolCall.summary}
+            </Text>
+          </If>
+          <If when={Boolean(props.toolCall.summary) && Boolean(props.toolCall.output)}>
+            <View style={{ height: 1, backgroundColor: muted(), opacity: 0.2 }} />
+          </If>
+          <If
+            when={Boolean(diffLines())}
+            else={
+              <If
+                when={Boolean(props.toolCall.output)}
+                else={
+                  <If when={!props.toolCall.summary}>
+                    <Text style={{ fontSize: FONT.xs, color: muted() }}>{tr("solo.tool.noContent")}</Text>
+                  </If>
+                }
+              >
+                <Text
+                  style={{
+                    fontFamily: FONT_CODE,
+                    fontSize: FONT.xs,
+                    lineHeight: 17,
+                    color: bashStatus().isError ? tokens().destructive : muted(),
+                  }}
+                >
+                  {props.toolCall.output}
+                </Text>
+              </If>
+            }
+          >
+            <View testID={`tool-diff-preview-${props.toolCall.id}`} style={{ gap: 1 }}>
+              <Each of={diffLines() ?? []} key={(_line, idx) => `${props.toolCall.id}-d-${idx}`}>
+                {(line) => (
+                  <Text
+                    style={{
+                      fontFamily: FONT_CODE,
+                      fontSize: FONT.xs,
+                      lineHeight: 17,
+                      color:
+                        line().kind === "add"
+                          ? themeColor("diff-add-fg", tokens().success)
+                          : line().kind === "del"
+                            ? themeColor("diff-del-fg", tokens().destructive)
+                            : line().kind === "hunk"
+                              ? tokens().info
+                              : muted(),
+                    }}
+                  >
+                    {line().text}
+                  </Text>
+                )}
+              </Each>
+            </View>
+          </If>
+        </View>
       </If>
     </View>
   );

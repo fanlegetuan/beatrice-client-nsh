@@ -121,7 +121,7 @@ export function SettingsView() {
                 backgroundColor: "transparent",
                 borderWidth: 0,
                 paddingVertical: 2,
-                fontSize: 12,
+                fontSize: 13,
                 color: tokens().textPrimary,
                 placeholderColor: tokens().textTertiary,
                 caretColor: tokens().accentBg,
@@ -132,7 +132,7 @@ export function SettingsView() {
 
         <If when={sectionHits().length > 0}>
           <View testID="settings-deep-search-results" style={{ gap: 4 }}>
-            <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
               {tr("settings.deepSearchHits")}
             </Text>
             <Each of={sectionHits().slice(0, 5)} key={(s) => s.id}>
@@ -157,7 +157,7 @@ export function SettingsView() {
                 >
                   <Text
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: "600",
                       color: tokens().textPrimary,
                       numberOfLines: 1,
@@ -166,7 +166,7 @@ export function SettingsView() {
                   >
                     {currentLocale() === "zh-CN" ? sec().titleZh : sec().titleEn}
                   </Text>
-                  <Text style={{ fontSize: 10, color: tokens().accentBg }}>
+                  <Text style={{ fontSize: 11, color: tokens().accentBg }}>
                     {tr(`settings.tab.${sec().tab}`)}
                   </Text>
                 </Button>
@@ -208,7 +208,7 @@ export function SettingsView() {
                   />
                   <Text
                     style={{
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: selected() ? "600" : "400",
                       color: selected() ? tokens().sidebarItemActiveFg : tokens().textPrimary,
                     }}

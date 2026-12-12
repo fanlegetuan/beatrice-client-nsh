@@ -162,6 +162,42 @@
         "team-ux:live-at-mention-palette-kanban-facet-filter-sort-quick-move-rollback-and-head-windowed-lists",
         "full-module-hygiene:all-src-files-under-1000-lines-0-cycles-0-any-and-domain-split-protocol-test-suites-with-401-sse-resilience-tests"
       ]
+    },
+    "uiLayoutParity": {
+      "status": "partial",
+      "notes": "API/wire parity does not imply UI parity. Items below are verified by code against reference c836554 (apps/desktop/src/renderer); visual screenshot comparison is still pending (nsh not run in the cloud batch).",
+      "implemented": [
+        "design-tokens:full-upstream-color-registry-519-keys-per-theme-via-themeColor",
+        "design-tokens:ds8-type-radius-spacing-motion-font-scale-src-theme-scale-ts",
+        "design-tokens:literal-fontSize-radius-aligned-per-module-scripts-align-type-scale-mjs",
+        "layout:bottom-terminal-dock-host-spanning-chat-and-right-sidebar-default-bottom",
+        "layout:terminal-toggle-button-square-terminal-active-state-ctrl-backquote-bottom-toggle-sidebar-open",
+        "chat:work-group-worked-duration-exploration-summary-above-reply-live-preview-5",
+        "chat:thinking-card-borderless-sparkles-header-left-rail-italic-body",
+        "chat:jump-to-bottom-chip-100px-hysteresis-2s-idle",
+        "chat:auto-follow-tail-while-pinned-repin-on-send-and-session-switch",
+        "layout:settings-takeover-equivalent-full-screen-settings-overlay (port renders SettingsView over the shell; left sidebar not visible while open)",
+        "layout:right-sidebar-maximize-escape-and-auto-exit (collapse / session switch / leaving chat / settings)",
+        "layout:sidebar-rail-mode-78px-threshold-120-min-180-max-480-persisted (new/search, pinned tiles with upstream pinnedTileLabel, projects/dialogues, centred avatar)",
+        "chat:work-group-compact-tool-activity-rows-agent-action-row (status slot, verb, file chip, +a/-d stats, chevron slot, inline input/result box)",
+        "style:shadows-and-modal-scrims-from-upstream-shadow-menu-soft-panel-overlay-modal-tokens",
+        "style:switch-36x20-track-and-thumb-tokens",
+        "style:composer-send-stop-28px-send-btn-tokens-10px-stop-square"
+      ],
+      "missing": [
+        "layout:floating-chrome-actions-cluster-and-windows-window-controls",
+        "layout:fade-switcher-route-transition",
+        "layout:terminal-dock-tab-overview-and-tab-context-menu",
+        "chat:user-message-edit-selection-quote-copy-as-image",
+        "chat:markdown-table-code-highlight-stream-word-fade",
+        "chat:home-suggestion-list-orca-split-view",
+        "visual:screenshot-diff-against-reference-per-page",
+        "chat:message-nav-rail-and-new-message-indicator",
+        "chat:todo-card-and-generated-files-card",
+        "layout:sidebar-rail-hover-panels-and-peek-drawer (rail search/projects/dialogues expand the sidebar instead of opening hover panels; pinned tiles have no hover preview card / drag reorder / attention dots)",
+        "layout:right-sidebar-detach-window",
+        "style:remaining-literal-colors-are-intentional (team label user data, white-on-solid status buttons = upstream text-white, port-only wallpaper scrim)"
+      ]
     }
   }
 }

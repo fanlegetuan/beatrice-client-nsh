@@ -44,7 +44,7 @@ export function SubagentsTab() {
           gap: 6,
         }}
       >
-        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+        <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
           {tr("settings.subagentModelLabel")}
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
@@ -71,7 +71,7 @@ export function SubagentsTab() {
                     backgroundColor: active() ? tokens().accentSoft : tokens().surfaceElevated,
                   }}
                 >
-                  <Text style={{ fontSize: 10, fontWeight: active() ? "600" : "400", color: tokens().textPrimary }}>
+                  <Text style={{ fontSize: 11, fontWeight: active() ? "600" : "400", color: tokens().textPrimary }}>
                     {modelId()}
                   </Text>
                 </Button>
@@ -84,7 +84,7 @@ export function SubagentsTab() {
       <Scroll style={{ flex: 1, minHeight: 0 }}>
         <View style={{ gap: 8 }}>
           <If when={subagentRuns().length === 0}>
-            <Text style={{ fontSize: 12, color: tokens().textTertiary }}>
+            <Text style={{ fontSize: 13, color: tokens().textTertiary }}>
               {tr("rsb.subagents.empty")}
             </Text>
           </If>
@@ -119,7 +119,7 @@ export function SubagentsTab() {
                         style={{
                           flex: 1,
                           minWidth: 0,
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: "600",
                           color: tokens().textPrimary,
                           numberOfLines: 1,
@@ -130,7 +130,7 @@ export function SubagentsTab() {
                       </Text>
                     </View>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: statusColor() }}>
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: statusColor() }}>
                         {run().status}
                       </Text>
                       <Icon
@@ -140,10 +140,10 @@ export function SubagentsTab() {
                       />
                     </View>
                   </Button>
-                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                  <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                     {`${run().engine} · ${run().model} · ${run().startedAt}`}
                   </Text>
-                  <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{run().summary}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{run().summary}</Text>
                   <If when={run().status === "running"}>
                     <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
                       <Button
@@ -154,12 +154,12 @@ export function SubagentsTab() {
                         style={{
                           paddingHorizontal: 8,
                           paddingVertical: 2,
-                          borderRadius: 5,
+                          borderRadius: 6,
                           borderWidth: 1,
                           borderColor: tokens().destructive,
                         }}
                       >
-                        <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().destructive }}>
+                        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().destructive }}>
                           {tr("solo.stop")}
                         </Text>
                       </Button>
@@ -175,7 +175,7 @@ export function SubagentsTab() {
                         borderColor: tokens().borderSubtle,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{run().output}</Text>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{run().output}</Text>
                     </View>
                   </If>
                 </View>
@@ -196,7 +196,7 @@ export function BackgroundTasksTab() {
   return (
     <View testID="right-sidebar-tasks" style={{ flex: 1, minHeight: 0, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textSecondary }}>
+        <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textSecondary }}>
           {`${tr("rsb.tasks.heading")} (${tasks().length})`}
         </Text>
         <If when={connectionMode() === "demo"}>
@@ -216,7 +216,7 @@ export function BackgroundTasksTab() {
             }}
           >
             <Icon name="play" size={11} color={tokens().accentFg} />
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
               {tr("rsb.tasks.runDemo")}
             </Text>
           </Button>
@@ -226,7 +226,7 @@ export function BackgroundTasksTab() {
       <Scroll style={{ flex: 1, minHeight: 0 }}>
         <View style={{ gap: 8 }}>
           <If when={tasks().length === 0}>
-            <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("rsb.tasks.empty")}</Text>
+            <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("rsb.tasks.empty")}</Text>
           </If>
           <Each of={tasks()} key={(t) => t.id}>
             {(task) => {
@@ -259,7 +259,7 @@ export function BackgroundTasksTab() {
                         style={{
                           flex: 1,
                           minWidth: 0,
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: "600",
                           color: tokens().textPrimary,
                           numberOfLines: 1,
@@ -269,19 +269,19 @@ export function BackgroundTasksTab() {
                         {task().title}
                       </Text>
                     </View>
-                    <Text style={{ fontSize: 10, fontWeight: "600", color: badgeColor() }}>
+                    <Text style={{ fontSize: 11, fontWeight: "600", color: badgeColor() }}>
                       {task().status}
                     </Text>
                   </View>
 
                   <If when={Boolean(task().command)}>
-                    <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                    <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                       {`${task().kind} · ${task().command} · ${task().startedAt}`}
                     </Text>
                   </If>
 
                   <If when={Boolean(task().output)}>
-                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                    <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                       {task().output}
                     </Text>
                   </If>
@@ -290,7 +290,7 @@ export function BackgroundTasksTab() {
                     <View style={{ gap: 2, paddingLeft: 4 }}>
                       <Each of={task().workflowSteps ?? []} key={(s) => s.step}>
                         {(st) => (
-                          <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                          <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                             {`[${st().status}] ${st().step}`}
                           </Text>
                         )}
@@ -315,7 +315,7 @@ export function BackgroundTasksTab() {
                         backgroundColor: tokens().surfaceElevated,
                       }}
                     >
-                      <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                      <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
                         {tr("rsb.tasks.refreshTail")}
                       </Text>
                     </Button>
@@ -337,7 +337,7 @@ export function BackgroundTasksTab() {
                           backgroundColor: tokens().surfaceElevated,
                         }}
                       >
-                        <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+                        <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
                           {tr("rsb.tasks.workflowProgress")}
                         </Text>
                       </Button>
@@ -358,7 +358,7 @@ export function BackgroundTasksTab() {
                         }}
                       >
                         <Icon name="square" size={10} color={tokens().destructive} />
-                        <Text style={{ fontSize: 10, fontWeight: "600", color: tokens().destructive }}>
+                        <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().destructive }}>
                           {tr("solo.stop")}
                         </Text>
                       </Button>
@@ -400,7 +400,7 @@ export function SideChatTab() {
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text
             style={{
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: "600",
               color: tokens().textSecondary,
               numberOfLines: 1,
@@ -416,7 +416,7 @@ export function SideChatTab() {
             onPress={() => clearSideChat(wsKey())}
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>{tr("rsb.sidechat.clear")}</Text>
+            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("rsb.sidechat.clear")}</Text>
           </Button>
         </If>
       </View>
@@ -438,7 +438,7 @@ export function SideChatTab() {
               borderWidth: 1,
               borderColor: tokens().chatInputBorder,
               backgroundColor: tokens().chatInputBg,
-              fontSize: 12,
+              fontSize: 13,
               color: tokens().textPrimary,
               placeholderColor: tokens().textTertiary,
               caretColor: tokens().accentBg,
@@ -460,7 +460,7 @@ export function SideChatTab() {
             justifyContent: "center",
           }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
             {tr("solo.send")}
           </Text>
         </Button>
@@ -479,10 +479,10 @@ export function SideChatTab() {
                 gap: 4,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
                 {tr("rsb.sidechat.emptyTitle")}
               </Text>
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                 {tr("rsb.sidechat.emptyDesc")}
               </Text>
             </View>
@@ -501,12 +501,12 @@ export function SideChatTab() {
                 }}
               >
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                  <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
                     {msg().role === "user" ? tr("rsb.sidechat.you") : tr("app.title")}
                   </Text>
-                  <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{msg().createdAt}</Text>
+                  <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{msg().createdAt}</Text>
                 </View>
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{msg().content}</Text>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{msg().content}</Text>
               </View>
             )}
           </Each>

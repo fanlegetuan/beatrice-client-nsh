@@ -28,7 +28,21 @@ export function terminalWorkspaceKey(rootUri: string): string {
   return `awb://${workspace}`;
 }
 
-export const terminalDockMode = signal<TerminalDockMode>("sidebar");
+/** Matches upstream `features/workspace-terminal/useTerminalDock.ts` `DEFAULT_DOCK` (main-side prefs default). */
+export const TERMINAL_DOCK_DEFAULT: TerminalDockMode = "bottom";
+/** Upstream `TerminalDockHost` `DEFAULT_HEIGHT_PX` / `MIN_HEIGHT_PX`. */
+export const TERMINAL_DOCK_DEFAULT_HEIGHT = 280;
+export const TERMINAL_DOCK_MIN_HEIGHT = 120;
+
+/** Where the workspace terminal lives (persisted, like upstream `terminal-prefs.json`). */
+export const terminalDockMode = signal<TerminalDockMode>(TERMINAL_DOCK_DEFAULT);
+/**
+ * `dock === "bottom"`: whether the bottom strip is expanded. Pure view state — upstream does not
+ * persist it, so the strip starts collapsed after a restart.
+ */
+export const terminalBottomOpen = signal(false);
+/** Bottom strip height; view state only (upstream resets to the default height on re-open). */
+export const terminalBottomHeight = signal(TERMINAL_DOCK_DEFAULT_HEIGHT);
 export const terminalTabsByWorkspace = signal<Record<string, WorkspaceTerminalTab[]>>({});
 export const activeTerminalTabByWorkspace = signal<Record<string, string>>({});
 
@@ -119,6 +133,26 @@ export interface RemoteTermHandle {
 const remoteTermsByTab = new Map<string, { sessionKey: string; handle: RemoteTermHandle }>();
 const tabBufferByTab = new Map<string, string>();
 
+/**
+ * The terminal widget currently displaying each tab. A PTY outlives the view that opened it
+ * (hide/show of the bottom strip, sidebar <-> bottom moves, tab switches), so live output must be
+ * routed to whichever view is mounted now instead of the closure of the view that connected.
+ */
+const tabWriters = new Map<string, (chunk: string) => void>();
+
+/** Register the mounted view's writer for `tabId`; returns an unregister that only removes itself. */
+export function registerTabWriter(tabId: string, write: (chunk: string) => void): () => void {
+  tabWriters.set(tabId, write);
+  return () => {
+    if (tabWriters.get(tabId) === write) tabWriters.delete(tabId);
+  };
+}
+
+/** Write live PTY output to the view currently showing `tabId` (no-op while hidden; buffer replays). */
+export function writeToTabView(tabId: string, chunk: string): void {
+  tabWriters.get(tabId)?.(chunk);
+}
+
 export function getTabRemotePty(tabId: string): { sessionKey: string; handle: RemoteTermHandle } | undefined {
   return remoteTermsByTab.get(tabId);
 }
@@ -187,4 +221,7 @@ export function clearAllWorkspaceTerminals(): void {
   closeAllTerminalPtys();
   terminalTabsByWorkspace.set({});
   activeTerminalTabByWorkspace.set({});
+  // Upstream view state never survives: a fresh sign-in starts with the strip collapsed.
+  terminalBottomOpen.set(false);
+  terminalBottomHeight.set(TERMINAL_DOCK_DEFAULT_HEIGHT);
 }

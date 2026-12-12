@@ -39,7 +39,7 @@
 ### 2. 右侧栏（Right Sidebar）
 | 页签 / 能力 | 当前状态 | 说明 / 缺口 | 波次 |
 |---|---|---|---|
-| Terminal (`terminal`) | `[DONE]` | `TerminalTab.tsx`, `terminalDockStore.ts`（多标签工作区隔离终端坞、Store 托管 PTY WebSocket 生命周期防泄漏与登出清理、Real `/term` & `/ssh-term` + Demo PTY + UTF-8 分帧重组） | P1 / P3 |
+| Terminal (`terminal`) | `[DONE]` | `TerminalTab.tsx`, `TerminalDockHost.tsx`, `terminalDockActions.ts`, `terminalDockStore.ts`（默认停靠底部横条并横跨会话区+右栏、侧栏/底部互移即在新位置显示、顶栏 SquareTerminal 开关；`` Ctrl+` `` 底部停靠时切换、侧栏停靠时只打开；收起不杀 PTY，PTY 输出按页签路由到当前挂载的视图（换位置/重开后继续实时输出）；侧栏收起终端回到之前的页签；多标签工作区隔离终端坞、Store 托管 PTY WebSocket 生命周期防泄漏与登出清理、Real `/term` & `/ssh-term` + Demo PTY + UTF-8 分帧重组） | P1 / P3 |
 | Review Diff (`diff`) | `[DONE]` | `DiffTab.tsx`, `gitReviewActions.ts`, `nodeP2Client.ts`（`review_evidence` staged/unstaged、Split/Unified `<DiffView>`、`-w` 忽略空白、Stage/Unstage/Discard/Commit/Commit&Push/Push、`git_status`、`awb://` 分支切换及 `worktree_restore`/`worktree_remove` 生命周期） | Wave A / P1 / P2 / P3 |
 | Workspace Files (`files`) | `[DONE]` | `FilesTab.tsx`, `nodeP2Client.ts`（目录树、`<Editor>` 脏保存与防覆盖新建文件、`fs_grep`/`fs_rename`/`fs_delete` + `/fs/download`、`git_check_ignore` 置灰、`fs_write_bytes` UTF-8 Base64、`ssh_fs_read_chunk`/`ssh_fs_write_chunk` 路径锚定分块读写、Markdown/SVG/Image/PDF/Drawio 预览） | Wave A / P1 / P2 / P3 |
 | Savepoints (`savepoints`) | `[DONE]` | `SavepointsTab.tsx` 完整支持捕获/恢复、变更清单预览（`savepoint_changed_paths`）与删除快照（`savepoint_delete`），统一 `serverSessionId || id` 语义 | Wave A / P3 |
@@ -73,6 +73,18 @@
 | `usage`（额度、订阅配额窗与跨节点/组长用量） | `[DONE]` | `SettingsAdvancedPanels.tsx`, `SettingsP2UsagePanels.tsx`（`operator_usage` 柱条、`claude_subscription_usage`/`codex_subscription_usage` 订阅配额窗、Control Plane `/me/usage-history`/`/me/usage-task-ranking`/`/me/usage-task-totals`/`/me/node-usage` 个人历史与节点组长报表） | Wave D / P2 |
 | `remote-control`（Server SSH 主机与远端项目） | `[DONE]` | `SettingsAdvancedPanels.tsx`, `SettingsP2UsagePanels.tsx`（`ssh_host_update` 内联编辑、`ssh_host_secret` 已存凭证查验、`ssh_project_add`/`ssh_project_remove` 远端项目绑定与 Server 托管密钥指引，严格不读本机 `~/.ssh`） | Wave D / P2 |
 | `about`（版本、存储统计、转录检查、诊断上报与 AWB 反馈） | `[DONE]` | `diagnosticsStore.ts`, `SettingsAdvancedPanels.tsx`, `SettingsP1Panels.tsx`, `SettingsP2UsagePanels.tsx`（200 条脱敏日志上报、`personal_stat`、只读 `transcript_list`/`transcript_read`、帮助/排查卡及 `/team/v1/feedback-updates` + `issue_get` 反馈追踪） | Wave D / P1 / P2 |
+
+### 4.5 UI 布局与视觉对齐（与接口对齐分开计）
+> 接口/RPC 覆盖率不代表界面一致。本节按参考仓 `apps/desktop/src/renderer` 逐组件核对，详见 `parity-manifest.json` → `uiLayoutParity`。
+
+| 能力域 | 当前状态 | 说明 / 缺口 |
+|---|---|---|
+| 设计令牌（颜色 / 字号 / 圆角 / 间距 / 动效 / 字体栈） | `[DONE]` | `generated-themes.ts`（每主题 519 个上游颜色键，`themeColor(key)`）、`src/theme/scale.ts`、`scripts/align-type-scale.mjs`；阴影/遮罩改用上游 `shadow-menu`/`shadow-soft-panel`/`overlay-modal`（`src/theme/elevation.ts`），开关与发送/停止按钮改用 `switch-*`/`send-btn-*` 令牌。剩余字面颜色均为有意保留：团队标签（用户数据）、实心状态按钮上的白字（同上游 `text-white`）、移植版独有的壁纸遮罩 |
+| 底部终端坞与顶栏终端开关 | `[DONE]` | 见上表 Terminal 行；页签总览与页签右键菜单未做 |
+| 侧栏 Rail（78px）/ 悬停 Peek 抽屉、浮动 Chrome 按钮簇、窗口控制 | `[PARTIAL]` | 已完成：拖到 120px 以下进入 78px Rail（180–480 宽度钳制、持久化），新建/搜索圆钮、置顶会话瓷砖（上游 `pinnedTileLabel`）、项目/对话入口、居中头像。未完成：Rail 悬停二级面板（目前点击会展开侧栏）、置顶预览卡/拖拽排序/提醒点、Peek 抽屉、Chrome 按钮簇、窗口控制 |
+| 右栏最大化 / 弹出新窗口、路由淡入（FadeSwitcher）、设置页接管隐藏左栏 | `[PARTIAL]` | 已完成：右栏最大化（`rsb-maximize-btn`，Esc / 收起 / 切换会话 / 离开对话 / 打开设置时自动退出）；设置页为全屏覆盖层，与接管隐藏左栏等效。未完成：弹出新窗口、FadeSwitcher |
+| 消息流组件（导航轨、回到底部、工具调用分组、思考卡、Todo 卡、生成文件卡、用户消息编辑、引用选区、Markdown 表格/代码高亮/流式淡入） | `[PARTIAL]` | 已完成：工作组（完成后折叠为「已工作 Xs」+ 纯探索计数，位于回复上方，运行中预览最近 5 项与计时）、无边框思考卡、跳到底部按钮（100px 迟滞 / 2s 空闲隐藏）、贴底时流式自动跟随（发送消息/切换会话重新贴底）。工作组内紧凑工具活动行（状态槽、动词、文件 chip、+/- 统计、就地展开输入/结果框）。未完成：导航轨、新消息指示、Todo/生成文件卡、用户消息编辑框/引用选区、Markdown 表格/流式淡入 |
+| 逐页截图比对 | `[MISSING]` | 需在 Windows/Web 实机对两端同页面截图 |
 
 ### 5. 明确排除与延后清单（红线）
 - `[EXCLUDED]`（来自 `AWB-隐藏清单.md` & `ADR-0039`，**严禁迁移**）：

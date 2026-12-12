@@ -1,5 +1,7 @@
 # Beatrice NSH Migration Roadmap
 
+> 本文件记录**已完成**的历史里程碑。剩余工作（UI 深度对齐、视觉验收、平台发布、上游同步）的前瞻路线图见 [`PARITY-COMPLETION-ROADMAP.md`](./PARITY-COMPLETION-ROADMAP.md)。
+
 Target repository: `/home/allengl/repos/beatrice-client-nsh`  
 Reference repository (read-only): `/home/allengl/repos/beatrice`
 

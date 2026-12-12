@@ -191,15 +191,15 @@ export function WorkdirBrowseView() {
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textSecondary }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
             {tr("browse.filesTree")}
           </Text>
           <Button
             testID="browse-back-chat-btn"
             onPress={() => soloView.set("chat")}
-            style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceElevated }}
+            style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
           >
-            <Text style={{ fontSize: 10, color: tokens().accentBg }}>{tr("browse.backChat")}</Text>
+            <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("browse.backChat")}</Text>
           </Button>
         </View>
         <Input
@@ -214,7 +214,7 @@ export function WorkdirBrowseView() {
             borderWidth: 1,
             borderColor: tokens().chatInputBorder,
             backgroundColor: tokens().chatInputBg,
-            fontSize: 11,
+            fontSize: 12,
             color: tokens().textPrimary,
           }}
         />
@@ -247,7 +247,7 @@ export function WorkdirBrowseView() {
                     style={{
                       flex: 1,
                       minWidth: 0,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: tokens().textPrimary,
                       numberOfLines: 1,
                       textOverflow: "ellipsis",
@@ -293,7 +293,7 @@ export function WorkdirBrowseView() {
                     }}
                   >
                     <Button onPress={() => activeTabPath.set(t().path)}>
-                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
                         {`${t().path.split("/").pop() ?? t().path}${t().content !== t().baseline ? " •" : ""}`}
                       </Text>
                     </Button>
@@ -323,7 +323,7 @@ export function WorkdirBrowseView() {
                 }}
                 style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                   {activeTab()?.mode === "preview" ? tr("solo.plan.mode.edit") : tr("browse.preview")}
                 </Text>
               </Button>
@@ -343,7 +343,7 @@ export function WorkdirBrowseView() {
                 }}
               >
                 <Icon name="save" size={11} color={tokens().accentFg} />
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
                   {saving() ? "…" : tr("team.settings.save")}
                 </Text>
               </Button>
@@ -353,7 +353,7 @@ export function WorkdirBrowseView() {
               onPress={() => chatRailOpen.set(!chatRailOpen())}
               style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
             >
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
                 {chatRailOpen() ? tr("browse.hideRail") : tr("browse.showRail")}
               </Text>
             </Button>
@@ -364,7 +364,7 @@ export function WorkdirBrowseView() {
           when={activeTab()}
           else={
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{tr("browse.selectFile")}</Text>
+              <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("browse.selectFile")}</Text>
             </View>
           }
         >
@@ -423,8 +423,8 @@ export function WorkdirBrowseView() {
                   justifyContent: "space-between",
                 }}
               >
-                <Text style={{ fontSize: 10, color: tokens().textTertiary }}>{tab().path}</Text>
-                <Text style={{ fontSize: 10, color: tokens().textTertiary }}>
+                <Text style={{ fontSize: 11, color: tokens().textTertiary }}>{tab().path}</Text>
+                <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
                   {`${tab().size ?? tab().content.length} B`}
                 </Text>
               </View>
@@ -466,7 +466,7 @@ export function WorkdirBrowseView() {
                 backgroundColor: railMode() === "chat" ? tokens().accentSoft : tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>Lead</Text>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>Lead</Text>
             </Button>
             <Button
               testID="browse-rail-orca"
@@ -478,7 +478,7 @@ export function WorkdirBrowseView() {
                 backgroundColor: railMode() === "orca" ? tokens().accentSoft : tokens().surfaceCard,
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
                 {tr("orca.title")}
               </Text>
             </Button>

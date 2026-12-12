@@ -100,15 +100,15 @@ export function EmployeeChatView() {
         }}
       >
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textTertiary }}>
             {tr("team.nav.chat")}
           </Text>
           <Button
             testID="team-chat-show-archived-btn"
             onPress={() => showArchivedChats.set(!showArchivedChats())}
-            style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: tokens().surfaceCard }}
+            style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
           >
-            <Text style={{ fontSize: 10, color: tokens().textSecondary }}>
+            <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
               {showArchivedChats() ? tr("solo.hideArchived") : tr("solo.showArchived")}
             </Text>
           </Button>
@@ -153,16 +153,16 @@ export function EmployeeChatView() {
                 >
                   <View style={{ gap: 2, width: "100%" }}>
                     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
-                      <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
                         {`${c().pinned ? "📌 " : ""}${c().employee_name}`}
                       </Text>
                       <If when={c().unread_count > 0}>
-                        <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().accentBg }}>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().accentBg }}>
                           {String(c().unread_count)}
                         </Text>
                       </If>
                     </View>
-                    <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                    <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
                       {`${c().archived ? `[${tr("team.p2.archivedBadge")}] ` : ""}${c().title}`}
                     </Text>
                   </View>
@@ -173,7 +173,7 @@ export function EmployeeChatView() {
         </Scroll>
 
         <View style={{ gap: 6 }}>
-          <Text style={{ fontSize: 10, fontWeight: "700", color: tokens().textTertiary }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textTertiary }}>
             {tr("team.chatStart")}
           </Text>
           <Each of={spaceEmployees()} key={(emp) => emp.id}>
@@ -193,7 +193,7 @@ export function EmployeeChatView() {
                   alignItems: "flex-start",
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{`+ ${emp().display_name}`}</Text>
+                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{`+ ${emp().display_name}`}</Text>
               </Button>
             )}
           </Each>
@@ -219,7 +219,7 @@ export function EmployeeChatView() {
             </Text>
             <If when={activeChat()}>
               {(chat) => (
-                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{chat().title}</Text>
+                <Text style={{ fontSize: 13, color: tokens().textSecondary }}>{chat().title}</Text>
               )}
             </If>
           </View>
@@ -256,7 +256,7 @@ export function EmployeeChatView() {
                   }}
                   style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
                 >
-                  <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.chat.regenTitle")}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.chat.regenTitle")}</Text>
                 </Button>
                 <Button
                   testID="team-chat-read-btn"
@@ -270,7 +270,7 @@ export function EmployeeChatView() {
                   }}
                   style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
                 >
-                  <Text style={{ fontSize: 10, color: tokens().textPrimary }}>{tr("team.chat.markRead")}</Text>
+                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.chat.markRead")}</Text>
                 </Button>
                 <Button
                   testID="team-chat-archive-btn"
@@ -320,7 +320,7 @@ export function EmployeeChatView() {
                   testID={`team-chat-msg-${m().role}`}
                   style={{
                     padding: 12,
-                    borderRadius: 9,
+                    borderRadius: 8,
                     borderWidth: 1,
                     borderColor: m().failure_reason ? tokens().destructive : tokens().borderSubtle,
                     backgroundColor:
@@ -331,7 +331,7 @@ export function EmployeeChatView() {
                   }}
                 >
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().accentBg }}>
                       {m().author_name}
                     </Text>
                     <If when={Boolean(m().failure_reason)}>
@@ -349,7 +349,7 @@ export function EmployeeChatView() {
                         }}
                         style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceCard }}
                       >
-                        <Text style={{ fontSize: 9, color: tokens().destructive }}>
+                        <Text style={{ fontSize: 11, color: tokens().destructive }}>
                           {`${m().failure_reason} · ${tr("team.p2.dismissError")}`}
                         </Text>
                       </Button>
@@ -399,7 +399,7 @@ export function EmployeeChatView() {
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 13,
+                  fontSize: 14,
                   color: tokens().textPrimary,
                   placeholderColor: tokens().textTertiary,
                   caretColor: tokens().accentBg,
@@ -420,7 +420,7 @@ export function EmployeeChatView() {
                 justifyContent: "center",
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
                 {tr("solo.send")}
               </Text>
             </Button>

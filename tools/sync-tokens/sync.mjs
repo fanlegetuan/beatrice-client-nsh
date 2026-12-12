@@ -2,10 +2,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BEATRICE_THEMES_DIR = '/home/allengl/repos/beatrice/client/apps/desktop/src/renderer/themes';
+const ROOT = path.resolve(import.meta.dirname, '../..');
+const OUT_PATH = path.join(ROOT, 'src/theme/generated-themes.ts');
+const THEMES_SUBPATH = 'apps/desktop/src/renderer/themes';
+
+/**
+ * Locate the read-only reference `beatrice/client` checkout.
+ * Priority: `--ref <dir>` > `BEATRICE_REF_DIR` > `.upstream-sync` referenceSearchPaths.
+ */
+function resolveRefClientDir() {
+  const argIdx = process.argv.indexOf('--ref');
+  const candidates = [];
+  if (argIdx !== -1 && process.argv[argIdx + 1]) candidates.push(path.resolve(process.argv[argIdx + 1]));
+  if (process.env.BEATRICE_REF_DIR) candidates.push(path.resolve(process.env.BEATRICE_REF_DIR));
+  const syncPath = path.join(ROOT, '.upstream-sync');
+  if (fs.existsSync(syncPath)) {
+    const cfg = JSON.parse(fs.readFileSync(syncPath, 'utf8'));
+    for (const c of cfg.referenceSearchPaths || []) candidates.push(path.resolve(ROOT, c));
+  }
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, THEMES_SUBPATH, 'colors.ts'))) return dir;
+  }
+  throw new Error(
+    `Reference beatrice/client not found. Pass --ref <beatrice/client> or set BEATRICE_REF_DIR. Tried:\n  ${candidates.join('\n  ')}`,
+  );
+}
+
+const BEATRICE_THEMES_DIR = path.join(resolveRefClientDir(), THEMES_SUBPATH);
 const COLORS_TS_PATH = path.join(BEATRICE_THEMES_DIR, 'colors.ts');
 const BUILTIN_DIR = path.join(BEATRICE_THEMES_DIR, 'builtin');
-const OUT_PATH = path.resolve(import.meta.dirname, '../../src/theme/generated-themes.ts');
 
 const THEME_ORDER = [
   'default-dark',
@@ -141,6 +166,15 @@ function normalizeColor(raw) {
     const a = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
     return a < 0.999 ? `#${r}${g}${b}${toHexByte(a * 255)}` : `#${r}${g}${b}`;
   }
+  const rgbSpace = s.match(/^rgba?\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i);
+  if (rgbSpace) {
+    const aRaw = rgbSpace[4];
+    const a = aRaw === undefined ? 1 : aRaw.endsWith('%') ? Number(aRaw.slice(0, -1)) / 100 : Number(aRaw);
+    const hex = `#${toHexByte(Number(rgbSpace[1]))}${toHexByte(Number(rgbSpace[2]))}${toHexByte(Number(rgbSpace[3]))}`;
+    return a < 0.999 ? `${hex}${toHexByte(a * 255)}` : hex;
+  }
+  const hslFn = s.match(/^hsla?\(\s*(.+?)\s*\)$/i);
+  if (hslFn) return normalizeColor(hslFn[1].replace(/,/g, ' ').replace(/\s+/g, ' '));
   const hslBare = s.match(/^([\d.]+)\s+([\d.]+)%\s+([\d.]+)%(?:\s*\/\s*([\d.]+))?$/);
   if (hslBare) {
     return hslToHex(
@@ -153,11 +187,45 @@ function normalizeColor(raw) {
   return s;
 }
 
+function parseHexRgba(hex) {
+  if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(hex)) return null;
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+    hex.length === 9 ? parseInt(hex.slice(7, 9), 16) / 255 : 1,
+  ];
+}
+
+/**
+ * Resolve `color-mix(in srgb|oklab, A p%, B q%?)` once both operands are already concrete colors.
+ * oklab mixes are approximated in premultiplied sRGB (only used for `X n%, transparent` fades upstream).
+ */
+function resolveColorMix(value) {
+  const m = value.match(/^color-mix\(\s*in\s+[a-z]+\s*,\s*(\S+)(?:\s+([\d.]+)%)?\s*,\s*(\S+)(?:\s+([\d.]+)%)?\s*\)$/i);
+  if (!m) return value;
+  const a = parseHexRgba(normalizeColor(m[1]));
+  const b = parseHexRgba(normalizeColor(m[3]));
+  if (!a || !b) return value;
+  let pa = m[2] !== undefined ? Number(m[2]) / 100 : undefined;
+  let pb = m[4] !== undefined ? Number(m[4]) / 100 : undefined;
+  if (pa === undefined && pb === undefined) pa = pb = 0.5;
+  else if (pa === undefined) pa = 1 - pb;
+  else if (pb === undefined) pb = 1 - pa;
+  const alpha = a[3] * pa + b[3] * pb;
+  if (alpha <= 0) return '#00000000';
+  const ch = (i) => (a[i] * a[3] * pa + b[i] * b[3] * pb) / alpha;
+  const hex = `#${toHexByte(ch(0))}${toHexByte(ch(1))}${toHexByte(ch(2))}`;
+  return alpha < 0.999 ? `${hex}${toHexByte(alpha * 255)}` : hex;
+}
+
+const isConcreteColor = (v) => typeof v === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(v);
+
 function resolveColorMap(defaults, themeDef) {
   const mode = themeDef.type;
   const rawMap = {};
   for (const [k, pair] of Object.entries(defaults)) {
-    const val = pair && typeof pair === 'object' ? pair[mode] : null;
+    const val = pair && typeof pair === 'object' ? (pair[mode] ?? pair.light ?? pair.dark) : null;
     if (typeof val === 'string') rawMap[k] = val;
   }
   for (const [k, v] of Object.entries(themeDef.overrides)) {
@@ -180,7 +248,7 @@ function resolveColorMap(defaults, themeDef) {
     } else if (val.includes('var(--')) {
       val = val.replace(/var\(--([a-zA-Z0-9_-]+)\)/g, (_, ref) => resolveKey(ref, nextStack));
     }
-    const normalized = normalizeColor(val);
+    const normalized = resolveColorMix(normalizeColor(val));
     cache.set(key, normalized);
     return normalized;
   }
@@ -198,7 +266,13 @@ function resolveColorMap(defaults, themeDef) {
         ? '#ffffff24'
         : '#2626261a';
 
-  return {
+  const colors = {};
+  for (const key of Object.keys(rawMap).sort()) {
+    const v = resolveKey(key);
+    if (isConcreteColor(v)) colors[key] = v;
+  }
+
+  const tokens = {
     surface: pick('surface', mode === 'dark' ? '#1f1f1e' : '#f8f8f6'),
     surfaceElevated: pick('surface-elevated', mode === 'dark' ? '#2c2c2a' : '#ffffff'),
     surfaceCard: pick('surface-card-ivory', mode === 'dark' ? '#2c2c2a' : '#faf9f5'),
@@ -230,6 +304,7 @@ function resolveColorMap(defaults, themeDef) {
     mdTableBg: pick('md-table-bg', mode === 'dark' ? '#2c2c2a8c' : '#ececea8c'),
     permAutoSelectedText: pick('perm-auto-selected-text', '#417cdd'),
   };
+  return { tokens, colors };
 }
 
 function main() {
@@ -242,12 +317,16 @@ function main() {
     return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
   });
 
-  const themes = parsed.map((def) => ({
-    id: def.id,
-    name: def.name,
-    type: def.type,
-    tokens: resolveColorMap(defaults, def),
-  }));
+  const themes = parsed.map((def) => {
+    const { tokens, colors } = resolveColorMap(defaults, def);
+    return { id: def.id, name: def.name, type: def.type, tokens, colors };
+  });
+  const colorKeys = [...new Set(themes.flatMap((t) => Object.keys(t.colors)))].sort();
+  // Compact one-line-per-theme JSON keeps the generated file diffable without 5k+ lines.
+  const themesLiteral = `[\n${themes
+    .map((t) => `  ${JSON.stringify({ id: t.id, name: t.name, type: t.type, tokens: t.tokens })
+      .replace(/}$/, `,"colors":${JSON.stringify(t.colors)}}`)}`)
+    .join(',\n')}\n]`;
 
   const header = `// Generated by tools/sync-tokens/sync.mjs from beatrice/client design-tokens & builtin themes.
 // Do not edit manually; re-run \`node tools/sync-tokens/sync.mjs\` to refresh.
@@ -289,14 +368,23 @@ export interface BeatriceThemeTokens {
   permAutoSelectedText: string;
 }
 
+/**
+ * Full upstream color registry key (\`apps/desktop/src/renderer/themes/colors.ts\` GENERATED_DEFAULTS),
+ * resolved per theme to concrete hex. Use via \`themeColor("msg-user-bg")\` for 1:1 component colors.
+ */
+export type BeatriceColorKey =
+${colorKeys.map((k) => `  | ${JSON.stringify(k)}`).join('\n')};
+
 export interface BeatriceThemeDefinition {
   id: string;
   name: string;
   type: ThemeAppearance;
   tokens: BeatriceThemeTokens;
+  /** Every upstream color token resolved to hex (\`var()\` / \`color-mix()\` / HSL flattened). */
+  colors: Partial<Record<BeatriceColorKey, string>>;
 }
 
-export const BUILTIN_THEMES: readonly BeatriceThemeDefinition[] = ${JSON.stringify(themes, null, 2)} as const;
+export const BUILTIN_THEMES: readonly BeatriceThemeDefinition[] = ${themesLiteral};
 
 export const BUILTIN_THEME_MAP: Record<string, BeatriceThemeDefinition> = Object.fromEntries(
   BUILTIN_THEMES.map((item) => [item.id, item]),
@@ -377,6 +465,7 @@ export function mergeCustomTheme(
     name: parsed.name?.trim() || "Custom Theme",
     type: parsed.type === "light" || parsed.type === "dark" ? parsed.type : base.type,
     tokens: nextTokens,
+    colors: { ...base.colors, ...(colors as Partial<Record<BeatriceColorKey, string>>) },
   };
 }
 `;

@@ -1,4 +1,5 @@
 import { Storage, computed, signal } from "nsh";
+import { LEFT_SIDEBAR_MAX_WIDTH, LEFT_SIDEBAR_MIN_WIDTH, resolveLeftSidebarDrag } from "../../components/sidebar/railModel";
 import { BeatriceStore } from "beatrice-native";
 import { closeAllLiveAgents } from "../../agent/agentManager";
 import { setAppLocale, tr, type AppLocale } from "../../i18n";
@@ -117,11 +118,31 @@ export const leftSidebarCollapsed = signal(false);
 
 export const leftSidebarWidth = signal<number>(260);
 
+export {
+  LEFT_SIDEBAR_MAX_WIDTH,
+  LEFT_SIDEBAR_MIN_WIDTH,
+  LEFT_SIDEBAR_RAIL_THRESHOLD,
+  LEFT_SIDEBAR_RAIL_WIDTH,
+} from "../../components/sidebar/railModel";
+
+/**
+ * Rail mode (upstream MainLayout `isRailMode`, persisted as `sidebar-rail`): entered only by dragging
+ * the left sidebar edge below 120px, left by dragging back past it. Independent of collapse (Mod+B).
+ */
+export const leftSidebarRail = signal(false);
+
 export const rightSidebarOpen = signal(true);
 
 export const rightSidebarWidth = signal<number>(380);
 
-export const rightSidebarTab = signal<RightSidebarTab>("terminal");
+/**
+ * Right sidebar maximized over the chat area (upstream MainLayout `isRightSidebarMaximized`):
+ * view state only, exits on Escape, collapse, session switch or leaving the chat view.
+ */
+export const rightSidebarMaximized = signal(false);
+
+// Not "terminal": upstream starts with the terminal hidden (`useTerminalDock` showing=false).
+export const rightSidebarTab = signal<RightSidebarTab>("diff");
 
 export const settingsOpen = signal(false);
 
@@ -138,10 +159,24 @@ export const hasOpenModal = computed(
     Boolean(mediaLightboxState()),
 );
 
+export function setLeftSidebarRail(on: boolean): void {
+  if (leftSidebarRail() === on) return;
+  leftSidebarRail.set(on);
+  savePreference("leftSidebarRail", on ? "1" : "0");
+}
+
+/**
+ * Upstream `useHorizontalResize` rail rule: a raw width under the threshold enters rail mode (the
+ * expanded width is kept for when it is dragged back out), at/above it leaves rail and the width
+ * is clamped to 180–480.
+ */
 export function setLeftSidebarWidth(width: number): void {
-  const clamped = Math.round(Math.min(380, Math.max(200, width)));
-  leftSidebarWidth.set(clamped);
-  savePreference("leftSidebarWidth", String(clamped));
+  const next = resolveLeftSidebarDrag(width);
+  if (!next) return;
+  setLeftSidebarRail(next.rail);
+  if (next.width === null) return;
+  leftSidebarWidth.set(next.width);
+  savePreference("leftSidebarWidth", String(next.width));
 }
 
 export function setRightSidebarWidth(width: number): void {
@@ -413,7 +448,9 @@ export function applyUiPreference(key: PersistedUiPrefKey, value: string): void 
     setAppLocale(value);
   } else if (key === "leftSidebarWidth") {
     const w = Number(value);
-    if (Number.isFinite(w) && w >= 200 && w <= 380) leftSidebarWidth.set(w);
+    if (Number.isFinite(w) && w >= LEFT_SIDEBAR_MIN_WIDTH && w <= LEFT_SIDEBAR_MAX_WIDTH) leftSidebarWidth.set(w);
+  } else if (key === "leftSidebarRail") {
+    leftSidebarRail.set(value === "1");
   } else if (key === "rightSidebarWidth") {
     const w = Number(value);
     if (Number.isFinite(w) && w >= 300 && w <= 640) rightSidebarWidth.set(w);

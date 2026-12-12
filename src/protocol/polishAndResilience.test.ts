@@ -20,6 +20,7 @@ import { createDebouncedAccountPersister } from "../state/persistence";
 import { spaceMembers } from "../state/teamSpaceSettingsStore";
 import { spaceEmployees, spaceSquads } from "../state/teamStore";
 import { nodeRpc } from "../transport/nodeClient";
+import { buildWebProxyWsUrl, resolveWebProxyOrigin } from "../transport/wsAdapter";
 import { startTeamEventStream, type TeamEventFrame } from "../transport/teamClient";
 import type { AwbSessionCredentials, TeamIssueSummary } from "../transport/types";
 import { base64ToBytes, bytesToBase64, encodeUtf8Base64 } from "../utils/base64";
@@ -509,4 +510,45 @@ test("Resilience: nodeRpc 401 refresh-and-retry once & Team SSE 401/mid-stream d
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("WebSocket proxy URL resolves parent/realm origin inside NSH about:blank iframe realm", () => {
+  // 1. NSH browser realm runs app code inside about:blank iframe -> fall through to parent.location
+  const iframeUrl = buildWebProxyWsUrl("https://node1.example.com", "/codex-app-server", "tok-1", {
+    location: { protocol: "about:", host: "" },
+    parentLocation: { protocol: "http:", host: "127.0.0.1:8788" },
+    realmBase: "http://127.0.0.1:8788/",
+  });
+  expect(iframeUrl).toBe(
+    "ws://127.0.0.1:8788/_node/codex-app-server?_node=https%3A%2F%2Fnode1.example.com&token=tok-1",
+  );
+
+  // 2. Cross-origin / missing parentLocation falls back cleanly to HTTPS __nsh_browser_realm.base -> wss:
+  const httpsRealmUrl = buildWebProxyWsUrl("https://node1.example.com", "/cc-mgr?session_id=s1", "tok-2", {
+    location: { protocol: "about:", host: "" },
+    parentLocation: null,
+    realmBase: "https://beatrice.example.com/subpath/",
+  });
+  expect(httpsRealmUrl).toBe(
+    "wss://beatrice.example.com/_node/cc-mgr?session_id=s1&_node=https%3A%2F%2Fnode1.example.com&token=tok-2",
+  );
+
+  // 3. Direct http/https globalThis.location takes highest precedence
+  expect(
+    resolveWebProxyOrigin({
+      location: { protocol: "http:", host: "127.0.0.1:8799" },
+      parentLocation: { protocol: "http:", host: "127.0.0.1:8788" },
+    }),
+  ).toEqual({ proto: "ws:", host: "127.0.0.1:8799" });
+
+  // 4. Headless / missing origin defaults to 127.0.0.1:8780
+  expect(
+    resolveWebProxyOrigin({
+      location: { protocol: "about:", host: "" },
+      parentLocation: null,
+      realmBase: null,
+      realmEntry: "blob:null/1234",
+      moduleUrl: "file:///tmp/app.js",
+    }),
+  ).toEqual({ proto: "ws:", host: "127.0.0.1:8780" });
 });

@@ -20,10 +20,92 @@ export interface OpenBeatriceSocketOptions {
   onError?: (err: Error) => void;
 }
 
-function buildWebProxyWsUrl(nodeUrl: string, path: string, token: string): string {
-  const loc = (globalThis as { location?: { protocol?: string; host?: string } }).location;
-  const proto = loc?.protocol === "https:" ? "wss:" : "ws:";
-  const host = loc?.host || "127.0.0.1:8780";
+export interface WebProxyOriginEnv {
+  location?: { protocol?: string; host?: string } | null;
+  parentLocation?: { protocol?: string; host?: string } | null;
+  realmBase?: string | null;
+  realmEntry?: string | null;
+  moduleUrl?: string | null;
+}
+
+function originFromLocationLike(
+  loc: { protocol?: string; host?: string } | null | undefined,
+): { proto: "ws:" | "wss:"; host: string } | null {
+  if (!loc) return null;
+  const host = typeof loc.host === "string" ? loc.host.trim() : "";
+  if (!host) return null;
+  if (loc.protocol === "https:") return { proto: "wss:", host };
+  if (loc.protocol === "http:") return { proto: "ws:", host };
+  return null;
+}
+
+function originFromUrlString(raw: string | null | undefined): { proto: "ws:" | "wss:"; host: string } | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    return originFromLocationLike(new URL(raw.trim()));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the browser origin hosting the Web app. NSH executes `app.*.js`
+ * inside an isolated `about:blank` iframe realm (`__nsh_browser_realm`), so
+ * `globalThis.location` is `about:blank` with an empty host; fall back to
+ * `parent.location`, `__nsh_browser_realm.{base,entry}`, and `import.meta.url`
+ * before defaulting to `127.0.0.1:8780`.
+ */
+export function resolveWebProxyOrigin(
+  envOverride?: WebProxyOriginEnv,
+): { proto: "ws:" | "wss:"; host: string } {
+  if (envOverride) {
+    return (
+      originFromLocationLike(envOverride.location) ??
+      originFromLocationLike(envOverride.parentLocation) ??
+      originFromUrlString(envOverride.realmBase) ??
+      originFromUrlString(envOverride.realmEntry) ??
+      originFromUrlString(envOverride.moduleUrl) ??
+      { proto: "ws:", host: "127.0.0.1:8780" }
+    );
+  }
+
+  const g = globalThis as {
+    location?: { protocol?: string; host?: string };
+    parent?: { location?: { protocol?: string; host?: string } };
+    __nsh_browser_realm?: { base?: string; entry?: string };
+  };
+
+  let parentLocation: { protocol?: string; host?: string } | null = null;
+  try {
+    parentLocation = g.parent?.location ?? null;
+  } catch {
+    parentLocation = null;
+  }
+
+  let moduleUrl: string | null = null;
+  try {
+    moduleUrl = import.meta.url;
+  } catch {
+    moduleUrl = null;
+  }
+
+  return (
+    originFromLocationLike(g.location) ??
+    originFromLocationLike(parentLocation) ??
+    originFromUrlString(g.__nsh_browser_realm?.base) ??
+    originFromUrlString(g.__nsh_browser_realm?.entry) ??
+    originFromUrlString(moduleUrl) ??
+    { proto: "ws:", host: "127.0.0.1:8780" }
+  );
+}
+
+export function buildWebProxyWsUrl(
+  nodeUrl: string,
+  path: string,
+  token: string,
+  envOverride?: WebProxyOriginEnv,
+): string {
+  const { proto, host } = resolveWebProxyOrigin(envOverride);
   const sep = path.includes("?") ? "&" : "?";
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   return `${proto}//${host}/_node${cleanPath}${sep}_node=${encodeURIComponent(nodeUrl)}&token=${encodeURIComponent(token)}`;
@@ -54,19 +136,38 @@ export async function openBeatriceSocket(
 
   if (platform.os === "web") {
     const url = buildWebProxyWsUrl(opts.nodeUrl, opts.path, opts.token);
+    const endpointLabel = opts.path.split("?")[0] || opts.path;
+    let safeNodeOrigin = opts.nodeUrl;
+    try {
+      safeNodeOrigin = new URL(opts.nodeUrl).origin;
+    } catch {
+      // Keep nodeUrl fallback if non-standard
+    }
+    let targetHint = `${endpointLabel} -> ${safeNodeOrigin}`;
+    try {
+      const parsed = new URL(url);
+      targetHint = `${parsed.protocol}//${parsed.host}${parsed.pathname} -> ${safeNodeOrigin}`;
+    } catch {
+      // Fallback already formatted cleanly
+    }
+
     const ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
-      let timer: number | undefined;
+      let sawError = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let errorTimer: ReturnType<typeof setTimeout> | undefined;
       const cleanupHandshake = () => {
         if (timer !== undefined) clearTimeout(timer);
+        if (errorTimer !== undefined) clearTimeout(errorTimer);
       };
       ws.addEventListener("open", () => {
         timer = setTimeout(() => {
           if (!settled) {
             settled = true;
+            cleanupHandshake();
             resolve();
           }
         }, settleMs);
@@ -99,7 +200,11 @@ export async function openBeatriceSocket(
           if (code === 4401) {
             reject(new UnauthorizedNodeSocketError(reason || "close 4401"));
           } else {
-            reject(new Error(`WebSocket closed (${code}): ${reason || "closed"}`));
+            reject(
+              new Error(
+                `WebSocket closed (${code}): ${reason || (sawError ? "connection error" : "closed")} [${targetHint}]`,
+              ),
+            );
           }
           return;
         }
@@ -109,9 +214,16 @@ export async function openBeatriceSocket(
       });
       ws.addEventListener("error", () => {
         if (!settled) {
-          settled = true;
-          cleanupHandshake();
-          reject(new Error("WebSocket connection error"));
+          sawError = true;
+          if (errorTimer === undefined) {
+            errorTimer = setTimeout(() => {
+              if (!settled) {
+                settled = true;
+                cleanupHandshake();
+                reject(new Error(`WebSocket connection error [${targetHint}]`));
+              }
+            }, 150);
+          }
           return;
         }
         opts.onError?.(new Error("WebSocket error"));
