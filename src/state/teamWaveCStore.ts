@@ -31,10 +31,12 @@ import {
   previewAutopilotCron,
   previewTeamTemplate,
   regenerateTeamChatTitle,
+  renameTeamChat,
   removeIssueLabel,
   removeProjectMember,
   removeSquadMember,
   replayAutopilotRun,
+  resolveIssueStatusFields,
   restoreSkillVersion,
   runIssueQuickAction,
   stopAutopilotRun,
@@ -42,6 +44,7 @@ import {
   undoTeamTemplateInstall,
   unlinkIssuePullRequest,
 } from "../transport/teamClient";
+import { currentLocale } from "../i18n";
 import type {
   AwbSessionCredentials,
   ConnectionMode,
@@ -264,39 +267,77 @@ export function toggleIssueSelected(issueId: string): void {
   );
 }
 
+export function setIssuesSelected(issueIds: readonly string[], on: boolean): void {
+  selectedIssueIds.update((prev) => {
+    const next = new Set(prev);
+    for (const id of issueIds) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    return [...next];
+  });
+}
+
 export function clearIssueSelection(): void {
   selectedIssueIds.set([]);
 }
+
+export type BatchIssuePatchFields = {
+  status?: string;
+  priority?: TeamIssueSummary["priority"];
+  assignee_type?: "member" | "employee" | "squad" | null;
+  assignee_id?: string | null;
+  assignee_name?: string;
+  project_id?: string | null;
+};
 
 export async function batchUpdateSelectedIssuesAction(params: {
   mode: ConnectionMode;
   creds: AwbSessionCredentials | null;
   spaceId: string;
-  fields: { status?: string; priority?: TeamIssueSummary["priority"] };
+  fields: BatchIssuePatchFields;
   refreshToken: RefreshTokenFn;
-  updateDetailMap: (ids: string[], fields: { status?: string; priority?: TeamIssueSummary["priority"] }) => void;
-}): Promise<number> {
+  updateDetailMap: (ids: string[], fields: BatchIssuePatchFields & { status_key?: string; status_category?: string }) => void;
+}): Promise<{ updated: number; unchanged: number; skipped: number }> {
   const ids = [...selectedIssueIds()];
-  if (!ids.length) return 0;
+  if (!ids.length) return { updated: 0, unchanged: 0, skipped: 0 };
+  const statuses = spaceStatuses();
+  let result = { updated: ids.length, unchanged: 0, skippedIds: [] as string[] };
   if (params.mode === "real" && params.creds) {
-    await batchUpdateSpaceIssues(params.creds, params.spaceId, ids, params.fields, params.refreshToken, spaceStatuses());
+    result = await batchUpdateSpaceIssues(params.creds, params.spaceId, ids, params.fields, params.refreshToken, statuses);
   }
-  const idSet = new Set(ids);
+  const skippedSet = new Set(result.skippedIds);
+  const appliedIds = ids.filter((id) => !skippedSet.has(id));
+  const idSet = new Set(appliedIds);
+  const statusPatch = params.fields.status ? resolveIssueStatusFields(params.fields.status, statuses) : null;
   const patchList = (list: TeamIssueSummary[]) =>
     list.map((it) =>
       idSet.has(it.id)
         ? {
             ...it,
-            ...(params.fields.status ? { status_name: params.fields.status } : {}),
+            ...(statusPatch ?? {}),
             ...(params.fields.priority ? { priority: params.fields.priority } : {}),
+            ...(params.fields.assignee_type !== undefined
+              ? { assignee_type: params.fields.assignee_type ?? undefined }
+              : {}),
+            ...(params.fields.assignee_id !== undefined
+              ? { assignee_id: params.fields.assignee_id ?? undefined }
+              : {}),
+            ...(params.fields.assignee_name !== undefined ? { assignee_name: params.fields.assignee_name } : {}),
+            ...(params.fields.project_id !== undefined ? { project_id: params.fields.project_id ?? undefined } : {}),
           }
         : it,
     );
-  spaceIssues.update(patchList);
-  myIssues.update(patchList);
-  params.updateDetailMap(ids, params.fields);
-  selectedIssueIds.set([]);
-  return ids.length;
+  if (appliedIds.length > 0) {
+    spaceIssues.update(patchList);
+    myIssues.update(patchList);
+    params.updateDetailMap(appliedIds, {
+      ...params.fields,
+      ...(statusPatch ? { status: statusPatch.status_name, status_key: statusPatch.status_key, status_category: statusPatch.status_category } : {}),
+    });
+  }
+  selectedIssueIds.set(result.skippedIds);
+  return { updated: result.updated, unchanged: result.unchanged, skipped: result.skippedIds.length };
 }
 
 export async function batchDeleteSelectedIssuesAction(params: {
@@ -799,9 +840,10 @@ export async function togglePinTeamChatAction(params: {
   if (params.mode === "real" && params.creds) {
     await pinTeamChat(params.creds, params.chatId, pinned, params.refreshToken);
   }
+  const pinnedAt = pinned ? new Date().toISOString() : null;
   teamChats.update((list) =>
     list
-      .map((c) => (c.id === params.chatId ? { ...c, pinned } : c))
+      .map((c) => (c.id === params.chatId ? { ...c, pinned, pinned_at: pinnedAt } : c))
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))),
   );
 }
@@ -814,12 +856,16 @@ export async function toggleArchiveTeamChatAction(params: {
 }): Promise<void> {
   const target = teamChats().find((c) => c.id === params.chatId);
   if (!target) return;
-  const archived = !Boolean(target.archived);
+  const archived = !(Boolean(target.archived) || target.status === "archived");
   if (params.mode === "real" && params.creds) {
     await archiveTeamChat(params.creds, params.chatId, archived, params.refreshToken);
   }
   teamChats.update((list) =>
-    list.map((c) => (c.id === params.chatId ? { ...c, archived } : c)),
+    list.map((c) =>
+      c.id === params.chatId
+        ? { ...c, archived, status: archived ? "archived" : "active" }
+        : c,
+    ),
   );
 }
 
@@ -849,7 +895,7 @@ export async function markTeamChatReadAction(params: {
     await markTeamChatRead(params.creds, params.chatId, params.refreshToken);
   }
   teamChats.update((list) =>
-    list.map((c) => (c.id === params.chatId ? { ...c, unread_count: 0 } : c)),
+    list.map((c) => (c.id === params.chatId ? { ...c, unread_count: 0, has_unread: false } : c)),
   );
 }
 
@@ -861,14 +907,22 @@ export async function regenerateTeamChatTitleAction(params: {
 }): Promise<void> {
   let nextTitle = "";
   if (params.mode === "real" && params.creds) {
-    nextTitle = await regenerateTeamChatTitle(params.creds, params.chatId, params.refreshToken);
+    nextTitle = await regenerateTeamChatTitle(
+      params.creds,
+      params.chatId,
+      params.refreshToken,
+      currentLocale(),
+    );
+    if (nextTitle.trim()) {
+      await renameTeamChat(params.creds, params.chatId, nextTitle.trim(), params.refreshToken);
+    }
   } else {
     const cur = teamChats().find((c) => c.id === params.chatId);
     nextTitle = `${cur?.employee_name ?? "员工"} · 智能主题摘要`;
   }
-  if (nextTitle) {
+  if (nextTitle.trim()) {
     teamChats.update((list) =>
-      list.map((c) => (c.id === params.chatId ? { ...c, title: nextTitle } : c)),
+      list.map((c) => (c.id === params.chatId ? { ...c, title: nextTitle.trim() } : c)),
     );
   }
 }
@@ -911,10 +965,11 @@ export async function installTemplateAction(params: {
   template: TeamTemplateItem;
   spaceId: string;
   refreshToken: RefreshTokenFn;
+  items?: Record<string, Record<string, unknown>>;
 }): Promise<TeamTemplateInstallRecord> {
   const res =
     params.mode === "real" && params.creds
-      ? await installTeamTemplate(params.creds, params.template.id, params.spaceId, params.refreshToken)
+      ? await installTeamTemplate(params.creds, params.template.id, params.spaceId, params.refreshToken, params.items)
       : { installId: `inst-${Date.now().toString(36)}` };
   const record: TeamTemplateInstallRecord = {
     id: res.installId,

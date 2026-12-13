@@ -52,6 +52,9 @@ import {
   HelpAssistantAndChangelogPanel,
   InteractiveKeybindingRecorderPanel,
 } from "./SettingsP1Panels";
+import { parseSshProjectWorkingDir } from "../../protocol/awbProfile";
+import { AppUpdaterCard } from "./AppUpdaterCard";
+import { openAwbSshBrowseDialog } from "./awbSshBrowseModel";
 import {
   AwbFeedbackTrackerPanel,
   ServerProfileP2Card,
@@ -409,6 +412,30 @@ export function SettingsRemoteAndToolsPanels(props: {
                             <Text style={{ fontSize: 12, color: tokens().textPrimary }}>测试连接</Text>
                           </Button>
                           <Button
+                            testID={`ssh-browse-${h().id}`}
+                            onPress={() => {
+                              const current = h();
+                              const projects = workspaces()
+                                .map((w) => parseSshProjectWorkingDir(w.rootUri))
+                                .filter((p): p is { host: string; dir: string } => Boolean(p && p.host === current.id))
+                                .map((p) => ({ dir: p.dir }));
+                              openAwbSshBrowseDialog({
+                                host: {
+                                  id: current.id,
+                                  host: current.host,
+                                  port: current.port,
+                                  user: current.user,
+                                  projects,
+                                },
+                              });
+                            }}
+                            style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
+                          >
+                            <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                              {tr("settings.remoteControl.awbHosts.browseBtn")}
+                            </Text>
+                          </Button>
+                          <Button
                             testID={`ssh-add-ws-${h().id}`}
                             onPress={() => addSshProject(h().id, sshDirDraft().trim() || "/srv/workspace")}
                             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentSoft }}
@@ -682,6 +709,8 @@ export function SettingsRemoteAndToolsPanels(props: {
               基于 Native Shell (GPUI + TSX + Rust beatrice-native) 构建，完整兼容 AWB Control Plane 与 Execution Node。
             </Text>
           </View>
+
+          <AppUpdaterCard cardStyle={props.cardStyle} />
 
           <HelpAssistantAndChangelogPanel />
 

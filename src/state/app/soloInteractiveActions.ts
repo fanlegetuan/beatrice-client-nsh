@@ -1,5 +1,5 @@
 import { closeLiveAgent, resolveLiveApproval, rewindLiveAgentFiles } from "../../agent/agentManager";
-import { tr } from "../../i18n";
+import { tr, trVars } from "../../i18n";
 import { parseSshProjectWorkingDir } from "../../protocol/awbProfile";
 import {
   execWorkspaceGitBatch,
@@ -9,6 +9,10 @@ import {
   savepointMarker,
   savepointRestore,
 } from "../../transport/nodeM3Client";
+import {
+  redactSensitiveText,
+  type ErrorDiagnosisSource,
+} from "../../components/chat/chatErrorsModel";
 import { reportSilentError } from "../diagnosticsStore";
 import {
   buildBatchedGitApplyCommands,
@@ -27,6 +31,8 @@ import {
   updatePendingPlan,
   userUuidByMessageId,
 } from "../soloInteractionStore";
+import { liveErrorBySession, setLiveSessionError } from "../chatBannersStore";
+import { stopAllMediaPlayback } from "../lightboxStore";
 import type { SoloSessionItem } from "../../transport/types";
 import {
   credentials,
@@ -42,7 +48,7 @@ import {
   syncRealPersistence,
   refreshCurrentCredentials,
 } from "./coreSignals";
-import { refreshReviewEvidence } from "./workspaceActions";
+import { createSoloSession, refreshReviewEvidence } from "./workspaceActions";
 import { appendMessage, patchMessage, sendSoloMessage, stopStreaming } from "./soloTurnActions";
 
 // ---------------------------------------------------------------------------
@@ -234,6 +240,7 @@ export function forkSessionAtMessage(sessionId: string, messageId: string): Solo
     forkedFromResumeId: source.resumeId ?? null,
     pendingNativeFork: Boolean(source.resumeId),
   });
+  stopAllMediaPlayback();
   activeSessionId.set(newId);
   if (target.role === "user") {
     composerDraft.set(target.content);
@@ -246,22 +253,61 @@ export async function editLastUserMessageAndResend(
   sessionId: string,
   messageId: string,
   newText: string,
-  allowFileRestore = false,
+  allowFileRestore = true,
+  opts?: { quotesEncoded?: boolean },
 ): Promise<void> {
   const clean = newText.trim();
-  if (!clean) return;
+  if (!clean) {
+    throw new Error("EDIT_EMPTY_TEXT");
+  }
   const list = messagesBySession()[sessionId] ?? [];
   const idx = list.findIndex((m) => m.id === messageId && m.role === "user");
-  if (idx < 0) return;
+  if (idx < 0) {
+    throw new Error("EDIT_NOT_LAST_MESSAGE");
+  }
+  let lastUserIdx = -1;
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (list[i].role === "user") {
+      lastUserIdx = i;
+      break;
+    }
+  }
+  if (idx !== lastUserIdx) {
+    throw new Error("EDIT_NOT_LAST_MESSAGE");
+  }
 
   if (isStreaming()) {
     stopStreaming();
   }
-  editingMessageId.set(null);
-  editingMessageDraft.set("");
 
   if (allowFileRestore) {
-    await executeRewind(sessionId, messageId, true);
+    const sess = sessions().find((s) => s.id === sessionId);
+    const ws = workspaces().find((w) => w.id === sess?.workspaceId) ?? activeWorkspace();
+    const isSsh = Boolean(ws && parseSshProjectWorkingDir(ws.rootUri));
+    const userUuid = userUuidByMessageId()[messageId];
+    let baselineCommit: string | undefined;
+    if (
+      connectionMode() === "real" &&
+      !isSsh &&
+      sess &&
+      ws &&
+      !userUuid &&
+      sess.serverSessionId &&
+      credentials()
+    ) {
+      try {
+        const entries = await savepointList(
+          credentials()!,
+          ws.rootUri,
+          sess.serverSessionId,
+          refreshCurrentCredentials,
+        );
+        baselineCommit = entries[0]?.commit;
+      } catch (err) {
+        reportSilentError("solo.editBaselineLookup", err);
+      }
+    }
+    await executeRewind(sessionId, messageId, true, baselineCommit, userUuid);
   } else {
     messagesBySession.set({
       ...messagesBySession(),
@@ -270,18 +316,129 @@ export async function editLastUserMessageAndResend(
     syncRealPersistence(sessionId);
   }
 
-  try {
-    await sendSoloMessage(clean);
-  } catch {
-    composerDraft.set(clean);
+  await sendSoloMessage(clean, opts);
+  editingMessageId.set(null);
+  editingMessageDraft.set("");
+}
+
+/**
+ * Single-message local deletion matching upstream `useDeleteMessage.ts` rules:
+ * - Blocked while a turn is actively streaming (returns false).
+ * - User message: removes only that message.
+ * - Assistant message: removes the assistant turn following the preceding user message.
+ */
+export function deleteSoloMessage(sessionId: string, messageId: string): boolean {
+  if (isStreaming()) return false;
+  const list = messagesBySession()[sessionId] ?? [];
+  const idx = list.findIndex((m) => m.id === messageId);
+  if (idx < 0) return false;
+
+  const target = list[idx];
+  let next: typeof list;
+  if (target.role === "user") {
+    next = [...list.slice(0, idx), ...list.slice(idx + 1)];
+  } else {
+    let start = idx;
+    while (start > 0 && list[start - 1].role !== "user") start -= 1;
+    let end = idx + 1;
+    while (end < list.length && list[end].role !== "user") end += 1;
+    next = [...list.slice(0, start), ...list.slice(end)];
   }
+
+  messagesBySession.set({
+    ...messagesBySession(),
+    [sessionId]: next,
+  });
+  if (editingMessageId() === messageId) {
+    editingMessageId.set(null);
+    editingMessageDraft.set("");
+  }
+  syncRealPersistence(sessionId);
+  return true;
 }
 
 export async function retryLastFailedTurn(sessionId: string): Promise<void> {
-  const prompt = errorRetryTextBySession()[sessionId];
+  const prompt = errorRetryTextBySession()[sessionId] ?? liveErrorBySession()[sessionId]?.retryText;
   if (!prompt) return;
   setErrorRetryText(sessionId, undefined);
+  setLiveSessionError(sessionId, null);
   await sendSoloMessage(prompt);
+}
+
+/** Dismisses the active live error banner and marks any matching undismissed trailing error row dismissed in SQLite. */
+export function dismissLiveSessionError(sessionId: string): void {
+  setLiveSessionError(sessionId, null);
+  setErrorRetryText(sessionId, undefined);
+  const msgs = messagesBySession()[sessionId] ?? [];
+  const last = msgs[msgs.length - 1];
+  if (last?.errorRecord && !last.errorRecord.dismissed) {
+    patchMessage(sessionId, last.id, (m) =>
+      m.errorRecord
+        ? {
+            ...m,
+            errorRecord: { ...m.errorRecord, dismissed: true },
+          }
+        : m,
+    );
+    syncRealPersistence(sessionId);
+  }
+}
+
+/** Marks a persisted trailing error message as dismissed in SQLite so it demotes to a static ErrorMessageCard. */
+export function dismissTailErrorMessage(sessionId: string, messageId: string): void {
+  patchMessage(sessionId, messageId, (m) =>
+    m.errorRecord
+      ? {
+          ...m,
+          errorRecord: { ...m.errorRecord, dismissed: true },
+        }
+      : m,
+  );
+  syncRealPersistence(sessionId);
+}
+
+/** Sends a continuation turn after an interrupted or failed trailing error row. */
+export async function continueAfterTailError(
+  sessionId: string,
+  messageId?: string,
+): Promise<void> {
+  if (messageId) {
+    dismissTailErrorMessage(sessionId, messageId);
+  }
+  setLiveSessionError(sessionId, null);
+  setErrorRetryText(sessionId, undefined);
+  await sendSoloMessage("Please continue from where the previous turn stopped without repeating already completed steps.");
+}
+
+/** Cancels scheduled AWB quota auto-continue on the active session's live/tail error state. */
+export function cancelAwbQuotaAutoResume(sessionId: string, messageId?: string): void {
+  const live = liveErrorBySession()[sessionId];
+  if (live && live.awbQuotaResumeAt != null) {
+    setLiveSessionError(sessionId, { ...live, awbQuotaResumeAt: null });
+  }
+  if (messageId) {
+    patchMessage(sessionId, messageId, (m) =>
+      m.errorRecord ? { ...m, errorRecord: { ...m.errorRecord, quotaResumeAt: null } } : m,
+    );
+    syncRealPersistence(sessionId);
+  }
+}
+
+/** Opens a new Solo session in the same workspace pre-seeded with the localized diagnose error prompt. */
+export function diagnoseSessionError(sessionId: string, source: ErrorDiagnosisSource): void {
+  const sess = sessions().find((s) => s.id === sessionId);
+  const wsId = sess?.workspaceId ?? activeWorkspace()?.id;
+  createSoloSession(wsId);
+  const redactedDetails = redactSensitiveText(source.details).trim();
+  const detailsWithReason = source.reason
+    ? `${redactedDetails}\nreason: ${redactSensitiveText(source.reason).trim()}`
+    : redactedDetails;
+  const prompt = trVars("chat.errorBanner.diagnosePrompt", {
+    sessionUrl: `beatrice://session/${sessionId}`,
+    message: redactSensitiveText(source.message).trim(),
+    details: detailsWithReason,
+  });
+  composerDraft.set(prompt);
 }
 
 export async function openRewindPreview(sessionId: string, messageId: string): Promise<void> {

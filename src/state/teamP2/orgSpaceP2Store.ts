@@ -3,6 +3,7 @@ import { tr } from "../../i18n";
 import { spaceAutopilots, spaceEmployees, spaceSkills, spaceSquads } from "../teamStore";
 import { spaceLabels, spaceQuickActions, spaceWorkflows } from "../teamSpaceSettingsStore";
 import { savedIssueViews } from "../teamP1Store";
+import { templateInstalls } from "../teamWaveCStore";
 import type { RefreshTokenFn } from "../../transport/nodeClient";
 import {
   addTeamSkillLabel,
@@ -75,7 +76,7 @@ import {
   type ServerProfileInfo,
   type SquadMemberStatusEntry,
 } from "../../transport/teamP2Client";
-import type { AwbSessionCredentials, ConnectionMode } from "../../transport/types";
+import type { AwbSessionCredentials, ConnectionMode, TeamTemplateInstallRecord } from "../../transport/types";
 
 // ---------------------------------------------------------------------------
 // Signals — Employees, Goals, Projects, Squads, Skills, Templates, Space & Profile
@@ -115,8 +116,29 @@ export const guestSpacePreview = signal<{
 } | null>(null);
 export const activeWorkflowBriefPreview = signal<string>("");
 export const activeAutopilotRunDetail = signal<Record<string, unknown> | null>(null);
-export const spaceShareLinks = signal<Array<{ id: string; code: string; role: string; created_at?: string; expires_at?: string | null }>>([]);
+export const spaceShareLinks = signal<Array<{ id: string; code: string; role: string; url?: string; use_count?: number; created_at?: string; expires_at?: string | null }>>([]);
+export const lastRotatedVcsSecret = signal<{ connId: string; webhook_secret: string } | null>(null);
 
+function normalizeTemplateInstalls(rows: Array<Record<string, unknown>>): TeamTemplateInstallRecord[] {
+  return rows.map((r) => ({
+    id: String(r.id ?? ""),
+    template_id: String(r.template_id ?? ""),
+    template_name: String(r.template_name ?? ""),
+    template_version: typeof r.template_version === "number" ? r.template_version : undefined,
+    latest_version: typeof r.latest_version === "number" ? r.latest_version : undefined,
+    installed_by_name: typeof r.installed_by_name === "string" ? r.installed_by_name : undefined,
+    installed_at: String(r.installed_at ?? ""),
+    undone: Boolean(r.undone ?? r.undone_at),
+    items: Array.isArray(r.items)
+      ? (r.items as Array<Record<string, unknown>>).map((it) => ({
+          kind: String(it.kind ?? ""),
+          id: String(it.id ?? ""),
+          name: String(it.name ?? ""),
+          present: it.present !== false,
+        }))
+      : undefined,
+  }));
+}
 
 export function resetOrgSpaceP2State(): void {
   employeeDiskUsageById.set({});
@@ -141,6 +163,7 @@ export function resetOrgSpaceP2State(): void {
   activeWorkflowBriefPreview.set("");
   activeAutopilotRunDetail.set(null);
   spaceShareLinks.set([]);
+  lastRotatedVcsSecret.set(null);
 }
 
 export function seedDemoOrgSpaceP2State(): void {
@@ -458,7 +481,11 @@ export async function manageSquadSkillTemplateSpaceP2Action(
     } else if (op.kind === "autopilot-run-detail") {
       activeAutopilotRunDetail.set({ id: op.runId, status: "completed", raw_body: "{\"event\":\"push\"}", response_body: "{\"ok\":true}" });
     } else if (op.kind === "template-installs") {
-      spaceTemplateInstalls.set([{ id: "inst-demo-1", template_name: "Engineering Delivery Kit", installed_at: "2h ago" }]);
+      const demoRows = [{ id: "inst-demo-1", template_id: "tpl-eng", template_name: "Engineering Delivery Kit", installed_at: "2h ago" }];
+      spaceTemplateInstalls.set(demoRows);
+      if (templateInstalls().length === 0) templateInstalls.set(normalizeTemplateInstalls(demoRows));
+    } else if (op.kind === "vcs-rotate-webhook") {
+      lastRotatedVcsSecret.set({ connId: op.connId, webhook_secret: `whsec_demo_${Date.now().toString(36)}` });
     } else if (op.kind === "share-links-load") {
       if (spaceShareLinks().length === 0) {
         spaceShareLinks.set([
@@ -570,9 +597,12 @@ export async function manageSquadSkillTemplateSpaceP2Action(
         refreshToken,
       );
       return "Template published";
-    case "template-installs":
-      spaceTemplateInstalls.set(await fetchSpaceTemplateInstalls(creds, op.spaceId, refreshToken));
+    case "template-installs": {
+      const installs = await fetchSpaceTemplateInstalls(creds, op.spaceId, refreshToken);
+      spaceTemplateInstalls.set(installs);
+      templateInstalls.set(normalizeTemplateInstalls(installs));
       return "Loaded install history";
+    }
     case "template-detail":
       activeTemplateDetail.set(await fetchTemplateDetailById(creds, op.templateId, refreshToken));
       return "Loaded template detail";
@@ -626,6 +656,9 @@ export async function manageSquadSkillTemplateSpaceP2Action(
       return "Loaded guest portal";
     case "vcs-rotate-webhook": {
       const res = await rotateVcsConnectionWebhook(creds, op.connId, refreshToken);
+      if (res.webhook_secret) {
+        lastRotatedVcsSecret.set({ connId: op.connId, webhook_secret: res.webhook_secret });
+      }
       return res.webhook_secret ? "Webhook secret rotated" : "Webhook rotated";
     }
     case "workflow-brief": {

@@ -1,5 +1,13 @@
 import { Storage, signal } from "nsh";
+import {
+  loadTeamSpaceUiPrefsForAccount,
+  resetTeamSpaceUiPrefs,
+} from "../../features/team/spaceSettingsModel";
 import { listWorkspaceDir, readWorkspaceFile, type RefreshTokenFn } from "../../transport/nodeClient";
+import {
+  patchVcsConnectionNamespace,
+  updateSpaceProperty,
+} from "../../transport/team/spaceSettingsGuestApi";
 import {
   acceptShareLinkJoin,
   archiveSpaceProperty,
@@ -67,12 +75,15 @@ const EMPTY_USAGE_OVERVIEW: SpaceUsageOverviewPayload = {
 export const spaceWakeupConfig = signal<SpaceWakeupChildDoneConfig>({
   builtin_instruction: "Notify parent issue owner when all sub-issues finish.",
   customized: 0,
-  instruction_max_bytes: 2000,
+  instruction_max_bytes: 4000,
 });
 export const spaceWakeupInstruction = signal("");
 export const spaceWakeupEnabled = signal(true);
 export const spaceCustomProperties = signal<SpaceCustomProperty[]>([]);
 export const spaceNotificationPrefs = signal<Record<string, "all" | "muted" | "key_updates">>({});
+export const spaceNotificationPrefsLoaded = signal(false);
+export const spaceNotificationPrefsError = signal<string | null>(null);
+export const spacePropertiesError = signal<string | null>(null);
 export const spaceVcsConnections = signal<SpaceVcsConnection[]>([]);
 export const teamDevicePrefs = signal<TeamDevicePreferences>({ ...DEFAULT_TEAM_DEVICE_PREFS });
 export const shareLinkPreviewResult = signal<{
@@ -81,6 +92,7 @@ export const shareLinkPreviewResult = signal<{
   role: string;
   creator_name?: string;
   already_member?: boolean;
+  space_id?: string;
 } | null>(null);
 
 // Item 13 Signals
@@ -90,19 +102,26 @@ export const employeeWorkspacePreview = signal<{ path: string; content: string }
 export const employeeBoundSkillsById = signal<Record<string, EmployeeBoundSkill[]>>({});
 export const employeeLocalSkillsById = signal<Record<string, EmployeeLocalSkill[]>>({});
 export const spaceUsageOverview = signal<SpaceUsageOverviewPayload>({ ...EMPTY_USAGE_OVERVIEW });
+export const spaceUsageLoading = signal(false);
+export const spaceUsageError = signal<string | null>(null);
+export const spaceUsageUpdatedAt = signal<number | null>(null);
 
 export function resetSpaceSettingsP1State(): void {
   spaceWakeupConfig.set({
     builtin_instruction: "Notify parent issue owner when all sub-issues finish.",
     customized: 0,
-    instruction_max_bytes: 2000,
+    instruction_max_bytes: 4000,
   });
   spaceWakeupInstruction.set("");
   spaceWakeupEnabled.set(true);
   spaceCustomProperties.set([]);
   spaceNotificationPrefs.set({});
+  spaceNotificationPrefsLoaded.set(false);
+  spaceNotificationPrefsError.set(null);
+  spacePropertiesError.set(null);
   spaceVcsConnections.set([]);
   teamDevicePrefs.set({ ...DEFAULT_TEAM_DEVICE_PREFS });
+  resetTeamSpaceUiPrefs();
   shareLinkPreviewResult.set(null);
   employeeWorkspaceAccessById.set({});
   employeeWorkspaceFiles.set([]);
@@ -110,9 +129,26 @@ export function resetSpaceSettingsP1State(): void {
   employeeBoundSkillsById.set({});
   employeeLocalSkillsById.set({});
   spaceUsageOverview.set({ ...EMPTY_USAGE_OVERVIEW });
+  spaceUsageLoading.set(false);
+  spaceUsageError.set(null);
+  spaceUsageUpdatedAt.set(null);
+}
+
+export function hydrateSpaceWakeupFromSettings(settings?: Record<string, unknown> | null): void {
+  const s = settings ?? {};
+  spaceWakeupEnabled.set(s.system_wakeup_child_done !== false);
+  const instr = s.system_wakeup_child_done_instruction;
+  spaceWakeupInstruction.set(typeof instr === "string" ? instr : "");
+}
+
+export function resetSpaceNotificationPrefsLoadState(): void {
+  spaceNotificationPrefsLoaded.set(false);
+  spaceNotificationPrefsError.set(null);
+  spaceNotificationPrefs.set({});
 }
 
 export async function hydrateTeamDevicePrefsForAccount(owner: string): Promise<void> {
+  await loadTeamSpaceUiPrefsForAccount(owner);
   const key = scopedStorageKey(TEAM_DEVICE_PREFS_SUFFIX, owner);
   if (!key) return;
   try {
@@ -127,7 +163,13 @@ export async function hydrateTeamDevicePrefsForAccount(owner: string): Promise<v
 
 export function seedDemoSpaceSettingsP1State(): void {
   spaceCustomProperties.set([
-    { id: "prop-demo-1", name: "Release Wave", type: "select", description: "Target delivery wave", config: { options: [{ name: "P1-Wave 4" }] } },
+    {
+      id: "prop-demo-1",
+      name: "Release Wave",
+      type: "select",
+      description: "Target delivery wave",
+      config: { options: [{ id: "opt-1", name: "P1-Wave 4", color: "#3b82f6" }] },
+    },
   ]);
   spaceNotificationPrefs.set({
     others_issues: "key_updates",
@@ -135,29 +177,56 @@ export function seedDemoSpaceSettingsP1State(): void {
     status_changes: "muted",
     comments: "all",
     mentions: "all",
+    updates: "all",
     agent_activity: "all",
+    reactions: "all",
+    new_issues: "all",
+    squad_handoffs: "all",
+    auto_archive_completed: "all",
+    auto_archive_agent_trigger: "muted",
+    system_notifications: "all",
     chat_replies: "all",
   });
+  spaceNotificationPrefsLoaded.set(true);
+  spaceNotificationPrefsError.set(null);
+  spacePropertiesError.set(null);
   spaceVcsConnections.set([
-    { id: "vcs-demo-1", instance_url: "https://gitlab.internal", repo_namespace: "eng" },
+    { id: "vcs-demo-1", instance_url: "https://gitlab.internal", repo_namespace: "eng", webhook_url: "https://cp.demo.local/team/hooks/vcs/vcs-demo-1" },
   ]);
   spaceUsageOverview.set({
     daily: [
-      { date: "2026-12-09", run_count: 14, input_tokens: 82000, output_tokens: 18400, cost_usd: 1.42 },
-      { date: "2026-12-10", run_count: 19, input_tokens: 112000, output_tokens: 26800, cost_usd: 2.11 },
-      { date: "2026-12-11", run_count: 23, input_tokens: 139000, output_tokens: 31200, cost_usd: 2.68 },
+      { date: "2026-12-09", run_count: 14, input_tokens: 82000, output_tokens: 18400, cost_usd: 1.42, total_seconds: 1260, failed_count: 0, cancelled_count: 1, issue_count: 5 },
+      { date: "2026-12-10", run_count: 19, input_tokens: 112000, output_tokens: 26800, cost_usd: 2.11, total_seconds: 1840, failed_count: 2, cancelled_count: 0, issue_count: 7 },
+      { date: "2026-12-11", run_count: 23, input_tokens: 139000, output_tokens: 31200, cost_usd: 2.68, total_seconds: 2150, failed_count: 1, cancelled_count: 1, issue_count: 9 },
     ],
     by_employee: [
-      { employee_id: "emp-amadeus", name: "Amadeus", run_count: 34, input_tokens: 210000, output_tokens: 48200 },
-      { employee_id: "emp-codex", name: "Codex Ops", run_count: 22, input_tokens: 123000, output_tokens: 28200 },
+      { employee_id: "emp-amadeus", name: "Amadeus (数字员工)", run_count: 34, input_tokens: 210000, output_tokens: 48200, cost_usd: 3.85, total_seconds: 3120, failed_count: 2, cancelled_count: 1, issue_count: 12, archived: false },
+      { employee_id: "emp-codex", name: "Codex Worker", run_count: 22, input_tokens: 123000, output_tokens: 28200, cost_usd: 2.36, total_seconds: 2130, failed_count: 1, cancelled_count: 1, issue_count: 9, archived: false },
+    ],
+    by_squad: [
+      {
+        squad_id: "sq-core",
+        run_count: 56,
+        input_tokens: 333000,
+        output_tokens: 76400,
+        cost_usd: 6.21,
+        total_seconds: 5250,
+        failed_count: 3,
+        cancelled_count: 2,
+        issue_count: 16,
+        members: [
+          { employee_id: "emp-amadeus", run_count: 34, input_tokens: 210000, output_tokens: 48200, cost_usd: 3.85, total_seconds: 3120 },
+          { employee_id: "emp-codex", run_count: 22, input_tokens: 123000, output_tokens: 28200, cost_usd: 2.36, total_seconds: 2130 },
+        ],
+      },
     ],
     failures_daily: [
       { date: "2026-12-10", status: "failed", failure_reason: "quota_exceeded", run_count: 2 },
       { date: "2026-12-11", status: "failed", failure_reason: "tool_timeout", run_count: 1 },
     ],
     failures_by_employee: [
-      { employee_id: "emp-amadeus", name: "Amadeus", status: "failed", failure_reason: "quota_exceeded", run_count: 2 },
-      { employee_id: "emp-codex", name: "Codex Ops", status: "failed", failure_reason: "tool_timeout", run_count: 1 },
+      { employee_id: "emp-amadeus", name: "Amadeus (数字员工)", status: "failed", failure_reason: "quota_exceeded", run_count: 2 },
+      { employee_id: "emp-codex", name: "Codex Worker", status: "failed", failure_reason: "tool_timeout", run_count: 1 },
     ],
     failed_runs: {
       runs: [
@@ -166,6 +235,7 @@ export function seedDemoSpaceSettingsP1State(): void {
           employee_id: "emp-amadeus",
           status: "failed",
           reason: "quota_exceeded",
+          issue_id: "iss-101",
           issue_identifier: "BEA-101",
           issue_title: "Migrate Solo P1 interactive components",
           created_at: "2026-12-11T08:15:00Z",
@@ -175,6 +245,7 @@ export function seedDemoSpaceSettingsP1State(): void {
           employee_id: "emp-codex",
           status: "failed",
           reason: "tool_timeout",
+          issue_id: "iss-102",
           issue_identifier: "BEA-102",
           issue_title: "Verify Team Control Plane wire contracts",
           created_at: "2026-12-11T10:42:00Z",
@@ -183,6 +254,7 @@ export function seedDemoSpaceSettingsP1State(): void {
       hidden: [],
     },
   });
+  spaceUsageUpdatedAt.set(Date.now());
 }
 
 // Actions — Item 12 (Remaining Space Settings & Guest Onboarding)
@@ -194,36 +266,61 @@ export async function loadSpaceSettingsP1Action(
   spaceId: string,
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
-  if (mode === "demo" || !creds) return;
-  const [wakeup, props, notif, vcs] = await Promise.all([
-    fetchSpaceSystemWakeupConfig(creds, spaceId, refreshToken).catch(() => spaceWakeupConfig()),
-    fetchSpaceProperties(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceNotificationPrefs(creds, spaceId, refreshToken).catch(() => spaceNotificationPrefs()),
-    fetchSpaceVcsConnections(creds, spaceId, refreshToken).catch(() => []),
+  if (mode === "demo" || !creds) {
+    spaceNotificationPrefsLoaded.set(true);
+    spaceNotificationPrefsError.set(null);
+    spacePropertiesError.set(null);
+    return;
+  }
+  resetSpaceNotificationPrefsLoadState();
+  spacePropertiesError.set(null);
+  const [wakeupRes, propsRes, notifRes, vcsRes] = await Promise.allSettled([
+    fetchSpaceSystemWakeupConfig(creds, spaceId, refreshToken),
+    fetchSpaceProperties(creds, spaceId, refreshToken),
+    fetchSpaceNotificationPrefs(creds, spaceId, refreshToken),
+    fetchSpaceVcsConnections(creds, spaceId, refreshToken),
   ]);
-  spaceWakeupConfig.set(wakeup);
-  const wRec = wakeup as unknown as Record<string, unknown>;
-  if (typeof wRec.enabled === "boolean") spaceWakeupEnabled.set(wRec.enabled);
-  if (typeof wRec.custom_instruction === "string") spaceWakeupInstruction.set(wRec.custom_instruction);
-  else if (wRec.custom_instruction === null) spaceWakeupInstruction.set("");
-  spaceCustomProperties.set(props);
-  spaceNotificationPrefs.set({ ...spaceNotificationPrefs(), ...notif });
-  spaceVcsConnections.set(vcs);
+  if (wakeupRes.status === "fulfilled") {
+    spaceWakeupConfig.set(wakeupRes.value);
+  }
+  if (propsRes.status === "fulfilled") {
+    spaceCustomProperties.set(propsRes.value);
+  } else {
+    spacePropertiesError.set(propsRes.reason instanceof Error ? propsRes.reason.message : String(propsRes.reason));
+  }
+  if (notifRes.status === "fulfilled") {
+    spaceNotificationPrefs.set(notifRes.value);
+    spaceNotificationPrefsLoaded.set(true);
+  } else {
+    spaceNotificationPrefsLoaded.set(false);
+    spaceNotificationPrefsError.set(
+      notifRes.reason instanceof Error ? notifRes.reason.message : String(notifRes.reason),
+    );
+  }
+  if (vcsRes.status === "fulfilled") {
+    spaceVcsConnections.set(vcsRes.value);
+  }
 }
 
 export async function saveSpaceWakeupAction(
   mode: ConnectionMode,
   creds: AwbSessionCredentials | null,
   spaceId: string,
-  enabled: boolean,
-  customInstruction: string,
+  enabled: boolean | undefined,
+  customInstruction: string | undefined,
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
-  const clean = customInstruction.trim();
-  spaceWakeupEnabled.set(enabled);
-  spaceWakeupInstruction.set(clean);
+  const clean = customInstruction !== undefined ? customInstruction.trim() : undefined;
+  if (enabled !== undefined) spaceWakeupEnabled.set(enabled);
+  if (clean !== undefined) spaceWakeupInstruction.set(clean);
   if (mode === "real" && creds) {
-    await saveSpaceSystemWakeupConfig(creds, spaceId, enabled, clean || null, refreshToken);
+    await saveSpaceSystemWakeupConfig(
+      creds,
+      spaceId,
+      enabled,
+      clean !== undefined ? clean || null : undefined,
+      refreshToken,
+    );
   }
 }
 
@@ -235,18 +332,56 @@ export async function createSpacePropertyAction(
   type: SpaceCustomProperty["type"],
   description: string,
   refreshToken?: RefreshTokenFn,
+  options?: Array<{ id?: string; name: string; color?: string }>,
 ): Promise<void> {
   const clean = name.trim();
   if (!clean) return;
+  const config = options && options.length > 0 ? { options } : undefined;
   if (mode === "real" && creds) {
-    const created = await createSpaceProperty(creds, spaceId, { name: clean, type, description }, refreshToken);
+    const created = await createSpaceProperty(
+      creds,
+      spaceId,
+      { name: clean, type, description, ...(config ? { config } : {}) },
+      refreshToken,
+    );
     spaceCustomProperties.set([...spaceCustomProperties(), created]);
     return;
   }
   spaceCustomProperties.set([
     ...spaceCustomProperties(),
-    { id: `prop-${Date.now()}`, name: clean, type, description, archived: false },
+    { id: `prop-${Date.now()}`, name: clean, type, description, archived: false, ...(config ? { config } : {}) },
   ]);
+}
+
+export async function updateSpacePropertyAction(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  propertyId: string,
+  patch: { name: string; description: string; options?: Array<{ id?: string; name: string; color?: string }> },
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  const clean = patch.name.trim();
+  if (!clean) return;
+  const body = {
+    name: clean,
+    description: patch.description.trim(),
+    ...(patch.options ? { config: { options: patch.options } } : {}),
+  };
+  if (mode === "real" && creds) {
+    await updateSpaceProperty(creds, propertyId, body, refreshToken);
+  }
+  spaceCustomProperties.set(
+    spaceCustomProperties().map((p) =>
+      p.id === propertyId
+        ? {
+            ...p,
+            name: body.name,
+            description: body.description,
+            ...(body.config ? { config: body.config } : {}),
+          }
+        : p,
+    ),
+  );
 }
 
 export async function toggleArchivePropertyAction(
@@ -281,13 +416,22 @@ export async function updateNotificationPrefAction(
   creds: AwbSessionCredentials | null,
   spaceId: string,
   key: string,
-  value: "all" | "muted" | "key_updates",
+  value: "all" | "muted" | "key_updates" | undefined,
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
-  const next = { ...spaceNotificationPrefs(), [key]: value };
+  if (mode === "real" && !spaceNotificationPrefsLoaded()) return;
+  const prev = spaceNotificationPrefs();
+  const next = { ...prev };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
   spaceNotificationPrefs.set(next);
   if (mode === "real" && creds) {
-    await saveSpaceNotificationPrefs(creds, spaceId, next, refreshToken);
+    try {
+      await saveSpaceNotificationPrefs(creds, spaceId, next, refreshToken);
+    } catch (err) {
+      spaceNotificationPrefs.set(prev);
+      throw err;
+    }
   }
 }
 
@@ -315,19 +459,40 @@ export async function addVcsConnectionAction(
   instanceUrl: string,
   accessToken: string,
   refreshToken?: RefreshTokenFn,
-): Promise<void> {
+): Promise<SpaceVcsConnection | null> {
   const url = instanceUrl.trim();
   const tok = accessToken.trim();
-  if (!url || !tok) return;
+  if (!url || !tok) return null;
   if (mode === "real" && creds) {
     const created = await createSpaceVcsConnection(creds, spaceId, { instance_url: url, access_token: tok }, refreshToken);
     spaceVcsConnections.set([...spaceVcsConnections(), created]);
-    return;
+    return created;
   }
-  spaceVcsConnections.set([
-    ...spaceVcsConnections(),
-    { id: `vcs-${Date.now()}`, instance_url: url, repo_namespace: "eng", webhook_url: `${url}/hooks/demo` },
-  ]);
+  const demo: SpaceVcsConnection = {
+    id: `vcs-${Date.now()}`,
+    instance_url: url,
+    repo_namespace: "",
+    webhook_url: `${url.replace(/\/+$/, "")}/hooks/vcs-demo`,
+    webhook_secret: `whsec_demo_${Date.now().toString(36)}`,
+  };
+  spaceVcsConnections.set([...spaceVcsConnections(), demo]);
+  return demo;
+}
+
+export async function updateVcsNamespaceAction(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  connId: string,
+  repoNamespace: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  const clean = repoNamespace.trim();
+  if (mode === "real" && creds) {
+    await patchVcsConnectionNamespace(creds, connId, clean, refreshToken);
+  }
+  spaceVcsConnections.set(
+    spaceVcsConnections().map((c) => (c.id === connId ? { ...c, repo_namespace: clean } : c)),
+  );
 }
 
 export async function removeVcsConnectionAction(
@@ -353,7 +518,7 @@ export async function previewAndJoinShareLinkAction(
   if (!clean) return { ok: false, message: "Share code is required" };
   if (mode === "demo") {
     if (!confirmJoin) {
-      shareLinkPreviewResult.set({ code: clean, space_name: "Beatrice Partner Space", role: "member", creator_name: "Admin" });
+      shareLinkPreviewResult.set({ code: clean, space_name: "Partner Demo Space", role: "member", creator_name: "Admin" });
       return { ok: true, message: "Share link verified" };
     }
     shareLinkPreviewResult.set(null);
@@ -417,7 +582,7 @@ export async function openEmployeeWorkspaceAction(
         node: { id: "node-emp", url: "https://node.demo.local" },
         token: "demo-ticket",
         workspaces: [
-          { name: `emp-${employeeId}-main`, kind: "project", title: "Beatrice Core", identifier: "ENG-101", running: true, ssh: null, scratch: false },
+          { name: `emp-${employeeId}-main`, kind: "project", title: "Workspace Core", identifier: "ENG-101", running: true, ssh: null, scratch: false },
         ],
         ssh_hosts: [],
       },
@@ -588,10 +753,29 @@ export async function loadSpaceUsageOverviewAction(
   spaceId: string,
   days = 30,
   refreshToken?: RefreshTokenFn,
+  projectId?: string,
 ): Promise<void> {
-  if (mode === "demo" || !creds) return;
-  const overview = await fetchSpaceUsageOverview(creds, spaceId, days, undefined, refreshToken).catch(
-    () => spaceUsageOverview(),
-  );
-  spaceUsageOverview.set(overview);
+  if (mode === "demo" || !creds) {
+    spaceUsageUpdatedAt.set(Date.now());
+    return;
+  }
+  spaceUsageLoading.set(true);
+  spaceUsageError.set(null);
+  try {
+    const overview = await fetchSpaceUsageOverview(
+      creds,
+      spaceId,
+      days,
+      undefined,
+      refreshToken,
+      projectId,
+    );
+    spaceUsageOverview.set(overview);
+    spaceUsageUpdatedAt.set(Date.now());
+  } catch (err) {
+    reportSilentError("state.teamP1Store.usageOverview", err);
+    spaceUsageError.set(err instanceof Error ? err.message : String(err));
+  } finally {
+    spaceUsageLoading.set(false);
+  }
 }

@@ -1,5 +1,10 @@
 import { signal } from "nsh";
+import { reportSilentError } from "./diagnosticsStore";
+import { homeUsageDashboardCollapsed, homeUsageDashboardRefreshing } from "./m3Store";
+import { operatorUsageRecords } from "./settingsWaveDStore";
+import { DEMO_FIXED_TS } from "../transport/mockScenario";
 import type { RefreshTokenFn } from "../transport/nodeClient";
+import { fetchOperatorUsage } from "../transport/nodeM3Client";
 import {
   addSshProjectRpc,
   checkGitIgnoredPaths,
@@ -34,6 +39,9 @@ import {
 } from "../transport/nodeP2Client";
 import type { AgentEngine, AwbSessionCredentials, ConnectionMode } from "../transport/types";
 
+const HOME_USAGE_HEATMAP_DAYS = 140;
+const HOME_USAGE_DEBOUNCE_MS = 2000;
+
 function formatYmd(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -56,6 +64,10 @@ export const codexSubUsage = signal<CodexSubscriptionUsageResult | null>(null);
 export const personalUsageHistoryRows = signal<UsageHistoryRow[]>([]);
 export const personalUsageTaskRanking = signal<PersonalUsageTaskRow[]>([]);
 export const sessionTokenTotalsById = signal<Record<string, number>>({});
+export const homeUsageDashboardLoaded = signal(false);
+
+let homeUsageSeq = 0;
+let homeUsageDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const nodeUsageScope = signal<"personal" | "node">("personal");
 export const nodeUsageAllowed = signal(false);
@@ -82,6 +94,13 @@ export const worktreeRestoreProbeStatus = signal<{
 export const activeFeedbackIssueDetail = signal<FeedbackIssueDetail | null>(null);
 
 export function resetP2NodeState(): void {
+  homeUsageSeq += 1;
+  if (homeUsageDebounceTimer !== null) {
+    clearTimeout(homeUsageDebounceTimer);
+    homeUsageDebounceTimer = null;
+  }
+  homeUsageDashboardLoaded.set(false);
+  homeUsageDashboardRefreshing.set(false);
   claudeSubUsage.set(null);
   codexSubUsage.set(null);
   personalUsageHistoryRows.set([]);
@@ -101,12 +120,14 @@ export function resetP2NodeState(): void {
 }
 
 export function seedDemoP2NodeState(): void {
+  const fixedSec = Math.floor(DEMO_FIXED_TS / 1000);
+  homeUsageDashboardLoaded.set(true);
   claudeSubUsage.set({
     available: true,
     planDisplayName: "Claude Max",
-    fiveHour: { utilization: 34, resetsAt: Math.floor(Date.now() / 1000) + 7200 },
-    sevenDay: { utilization: 21, resetsAt: Math.floor(Date.now() / 1000) + 259200 },
-    updatedAt: Date.now(),
+    fiveHour: { utilization: 34, resetsAt: fixedSec + 7200 },
+    sevenDay: { utilization: 21, resetsAt: fixedSec + 259200 },
+    updatedAt: DEMO_FIXED_TS,
   });
   codexSubUsage.set({
     available: true,
@@ -219,6 +240,63 @@ export async function refreshPersonalAndNodeUsageAction(
     if (quotas) nodeUsageQuotas.set(quotas);
     if (nHist) nodeUsageHistory.set(nHist);
   }
+}
+
+/**
+ * Fetches the full 140-day (20-week) window for HomeUsageDashboard from both Execution Node
+ * `operator_usage` and Control Plane `POST /me/usage-history` (upstream `useUsageHistory.ts:101`).
+ */
+export async function refreshHomeUsageDashboardAction(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  if (mode === "demo") {
+    homeUsageDashboardLoaded.set(true);
+    return;
+  }
+  if (!creds) return;
+  const mySeq = ++homeUsageSeq;
+  homeUsageDashboardRefreshing.set(true);
+  try {
+    const [opRows, hist] = await Promise.all([
+      fetchOperatorUsage(creds, HOME_USAGE_HEATMAP_DAYS, refreshToken).catch((err) => {
+        reportSilentError("p2NodeStore.homeUsage.operator", err);
+        return null;
+      }),
+      fetchPersonalUsageHistory(creds, HOME_USAGE_HEATMAP_DAYS, refreshToken).catch((err) => {
+        reportSilentError("p2NodeStore.homeUsage.history", err);
+        return null;
+      }),
+    ]);
+    if (mySeq !== homeUsageSeq) return;
+    if (opRows) operatorUsageRecords.set(opRows);
+    if (hist) personalUsageHistoryRows.set(hist.daily_by_engine_model);
+    if (opRows !== null || hist !== null) {
+      homeUsageDashboardLoaded.set(true);
+    }
+  } finally {
+    if (mySeq === homeUsageSeq) {
+      homeUsageDashboardRefreshing.set(false);
+    }
+  }
+}
+
+/** Upstream `useUsageHistory.ts:14-17,102`: 2s debounced refresh after turn completion; no-op while collapsed. */
+export function scheduleHomeUsageDashboardRefresh(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  refreshToken?: RefreshTokenFn,
+): void {
+  if (mode !== "real" || !creds || homeUsageDashboardCollapsed()) return;
+  if (homeUsageDebounceTimer !== null) {
+    clearTimeout(homeUsageDebounceTimer);
+  }
+  homeUsageDebounceTimer = setTimeout(() => {
+    homeUsageDebounceTimer = null;
+    if (homeUsageDashboardCollapsed()) return;
+    void refreshHomeUsageDashboardAction(mode, creds, refreshToken);
+  }, HOME_USAGE_DEBOUNCE_MS);
 }
 
 export async function hydrateSessionTokenTotalsAction(

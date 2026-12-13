@@ -3,6 +3,7 @@
   "id": "ai.beatrice.client",
   "version": "0.1.0",
   "build": 1,
+  "singleInstance": true,
   "dependencies": {
     "beatrice-native": {
       "path": "ext/beatrice-native"

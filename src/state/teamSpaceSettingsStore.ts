@@ -1,5 +1,6 @@
 import { signal } from "nsh";
 import { reportSilentError } from "./diagnosticsStore";
+import { hydrateSpaceWakeupFromSettings } from "./teamP1/spaceSettingsP1Store";
 import type { RefreshTokenFn } from "../transport/nodeClient";
 import {
   addEmployeeSshHost,
@@ -18,6 +19,7 @@ import {
   fetchEmployeeEnv,
   fetchEmployeeMcpServers,
   fetchEmployeeSshHosts,
+  fetchSpaceDetail,
   fetchSpaceLabels,
   fetchSpaceMcpServers,
   fetchSpaceMembers,
@@ -29,7 +31,11 @@ import {
   removeSpaceMember,
   reorderSpaceStatuses,
   unassignEmployeeMcpServer,
+  updateSpaceLabel,
+  updateSpaceMcpServer,
   updateSpaceMemberRole,
+  updateSpaceQuickAction,
+  updateSpaceStatus,
 } from "../transport/teamClient";
 import type {
   AgentEngine,
@@ -41,6 +47,7 @@ import type {
   TeamLabelEntry,
   TeamMcpServerItem,
   TeamQuickActionItem,
+  TeamSpaceItem,
   TeamSpaceMember,
   TeamStatusEntry,
   TeamWorkflowItem,
@@ -106,6 +113,7 @@ export function validateEmployeeCreateInput(input: {
 }
 
 export const spaceSettingsTab = signal<TeamSpaceSettingsTab>("general");
+export const spaceDetailSnapshot = signal<TeamSpaceItem | null>(null);
 export const spaceMembers = signal<TeamSpaceMember[]>([]);
 export const spaceLabels = signal<TeamLabelEntry[]>([]);
 export const spaceStatuses = signal<TeamStatusEntry[]>([]);
@@ -121,6 +129,7 @@ export const employeeMcpById = signal<Record<string, string[]>>({});
 
 export function resetTeamSpaceSettingsState(): void {
   spaceSettingsTab.set("general");
+  spaceDetailSnapshot.set(null);
   spaceInviteUrl.set("");
   spaceMembers.set([]);
   spaceLabels.set([]);
@@ -136,6 +145,7 @@ export function resetTeamSpaceSettingsState(): void {
 
 export function seedDemoTeamSpaceSettings(spaceId: string): void {
   spaceSettingsTab.set("general");
+  spaceDetailSnapshot.set(null);
   spaceInviteUrl.set(`https://demo.local/team/join/${spaceId}-invite`);
   spaceMembers.set([
     { user_id: "usr-demo-1", username: "allengl", display_name: "Allen (Local Demo)", role: "owner", kind: "human" },
@@ -220,16 +230,44 @@ export async function loadRealTeamSpaceSettings(
   spaceId: string,
   refreshToken: RefreshTokenFn,
 ): Promise<void> {
-  const [members, labels, statuses, workflows, quickActions, mcpServers] = await Promise.all([
-    fetchSpaceMembers(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceLabels(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceStatuses(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceWorkflows(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceQuickActions(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceMcpServers(creds, spaceId, refreshToken).catch(() => []),
+  const [detail, members, issueLabels, skillLabels, statuses, workflows, quickActions, mcpServers] = await Promise.all([
+    fetchSpaceDetail(creds, spaceId, refreshToken).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchSpaceDetail", e);
+      return null;
+    }),
+    fetchSpaceMembers(creds, spaceId, refreshToken).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchSpaceMembers", e);
+      return [];
+    }),
+    fetchSpaceLabels(creds, spaceId, refreshToken, "issue").catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchSpaceLabels.issue", e);
+      return [];
+    }),
+    fetchSpaceLabels(creds, spaceId, refreshToken, "skill").catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchSpaceLabels.skill", e);
+      return [];
+    }),
+    fetchSpaceStatuses(creds, spaceId, refreshToken).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchSpaceStatuses", e);
+      return [];
+    }),
+    fetchSpaceWorkflows(creds, spaceId, refreshToken).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchSpaceWorkflows", e);
+      return [];
+    }),
+    fetchSpaceQuickActions(creds, spaceId, refreshToken, true).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchSpaceQuickActions", e);
+      return [];
+    }),
+    fetchSpaceMcpServers(creds, spaceId, refreshToken).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchSpaceMcpServers", e);
+      return [];
+    }),
   ]);
+  spaceDetailSnapshot.set(detail);
+  if (detail) hydrateSpaceWakeupFromSettings(detail.settings);
   spaceMembers.set(members);
-  spaceLabels.set(labels);
+  spaceLabels.set([...issueLabels, ...skillLabels]);
   spaceStatuses.set(statuses);
   spaceWorkflows.set(workflows);
   spaceQuickActions.set(quickActions);
@@ -244,9 +282,18 @@ export async function loadEmployeeDetailResources(
 ): Promise<void> {
   if (mode === "demo" || !creds) return;
   const [env, hosts, assignedMcp] = await Promise.all([
-    fetchEmployeeEnv(creds, employeeId, refreshToken).catch(() => ({})),
-    fetchEmployeeSshHosts(creds, employeeId, refreshToken).catch(() => []),
-    fetchEmployeeMcpServers(creds, employeeId, refreshToken).catch(() => []),
+    fetchEmployeeEnv(creds, employeeId, refreshToken).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchEmployeeEnv", e);
+      return {};
+    }),
+    fetchEmployeeSshHosts(creds, employeeId, refreshToken).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchEmployeeSshHosts", e);
+      return [];
+    }),
+    fetchEmployeeMcpServers(creds, employeeId, refreshToken).catch((e) => {
+      reportSilentError("teamSpaceSettings.fetchEmployeeMcpServers", e);
+      return [];
+    }),
   ]);
   employeeEnvById.update((prev) => ({ ...prev, [employeeId]: env }));
   employeeSshById.update((prev) => ({ ...prev, [employeeId]: hosts }));
@@ -280,6 +327,7 @@ export async function addSpaceMemberAction(params: {
     display_name: clean,
     role: params.role,
     kind: "human",
+    created_at: new Date().toISOString(),
   };
   spaceMembers.update((list) => [...list.filter((m) => m.user_id !== entry.user_id), entry]);
 }
@@ -289,7 +337,7 @@ export async function changeSpaceMemberRoleAction(params: {
   creds: AwbSessionCredentials | null;
   spaceId: string;
   userId: string;
-  role: "admin" | "member";
+  role: "owner" | "admin" | "member";
   refreshToken: RefreshTokenFn;
 }): Promise<void> {
   if (params.mode === "real" && params.creds) {
@@ -320,17 +368,19 @@ export async function createSpaceLabelAction(params: {
   name: string;
   color: string;
   description?: string;
+  resource_type?: "issue" | "skill";
   refreshToken: RefreshTokenFn;
 }): Promise<TeamLabelEntry | null> {
   const name = params.name.trim();
   if (!name) return null;
+  const resourceType = params.resource_type ?? "issue";
   const color = /^#[0-9a-fA-F]{6}$/.test(params.color.trim()) ? params.color.trim() : "#3b82f6";
   const created =
     params.mode === "real" && params.creds
       ? await createSpaceLabel(
           params.creds,
           params.spaceId,
-          { name, color, description: params.description?.trim(), resource_type: "issue" },
+          { name, color, description: params.description?.trim(), resource_type: resourceType },
           params.refreshToken,
         )
       : {
@@ -338,10 +388,36 @@ export async function createSpaceLabelAction(params: {
           name,
           color,
           description: params.description?.trim() ?? "",
-          resource_type: "issue" as const,
+          resource_type: resourceType,
+          usage_count: 0,
+          updated_at: new Date().toISOString(),
         };
   spaceLabels.update((list) => [...list, created]);
   return created;
+}
+
+export async function updateSpaceLabelAction(params: {
+  mode: ConnectionMode;
+  creds: AwbSessionCredentials | null;
+  labelId: string;
+  name: string;
+  description: string;
+  color: string;
+  refreshToken: RefreshTokenFn;
+}): Promise<boolean> {
+  const name = params.name.trim();
+  if (!name) return false;
+  const color = /^#[0-9a-fA-F]{6}$/.test(params.color.trim()) ? params.color.trim() : "#3b82f6";
+  const description = params.description.trim();
+  if (params.mode === "real" && params.creds) {
+    await updateSpaceLabel(params.creds, params.labelId, { name, description, color }, params.refreshToken);
+  }
+  spaceLabels.update((list) =>
+    list.map((l) =>
+      l.id === params.labelId ? { ...l, name, description, color, updated_at: new Date().toISOString() } : l,
+    ),
+  );
+  return true;
 }
 
 export async function deleteSpaceLabelAction(params: {
@@ -363,6 +439,7 @@ export async function createSpaceStatusAction(params: {
   name: string;
   category: "unstarted" | "started" | "done" | "closed";
   color?: string;
+  description?: string;
   refreshToken: RefreshTokenFn;
 }): Promise<void> {
   const name = params.name.trim();
@@ -372,19 +449,49 @@ export async function createSpaceStatusAction(params: {
       ? await createSpaceStatus(
           params.creds,
           params.spaceId,
-          { name, category: params.category, color: params.color ?? "#0ea5e9" },
+          { name, category: params.category, color: params.color ?? "#0ea5e9", description: params.description?.trim() ?? "" },
           params.refreshToken,
         )
       : {
           id: `st-${Date.now()}`,
           key: deriveSpaceSlug(name).replace(/-/g, "_"),
           name,
+          description: params.description?.trim() ?? "",
           category: params.category,
           color: params.color ?? "#0ea5e9",
           is_system: false,
           position: spaceStatuses().length,
         };
   spaceStatuses.update((list) => [...list, created]);
+}
+
+export async function updateSpaceStatusAction(params: {
+  mode: ConnectionMode;
+  creds: AwbSessionCredentials | null;
+  statusId: string;
+  name: string;
+  color: string;
+  description: string;
+  refreshToken: RefreshTokenFn;
+}): Promise<boolean> {
+  const name = params.name.trim();
+  if (!name || !/^#[0-9a-fA-F]{6}$/.test(params.color.trim())) return false;
+  if (params.mode === "real" && params.creds) {
+    await updateSpaceStatus(
+      params.creds,
+      params.statusId,
+      { name, color: params.color.trim(), description: params.description.trim() },
+      params.refreshToken,
+    );
+  }
+  spaceStatuses.update((list) =>
+    list.map((s) =>
+      s.id === params.statusId
+        ? { ...s, name, color: params.color.trim(), description: params.description.trim() }
+        : s,
+    ),
+  );
+  return true;
 }
 
 export async function moveSpaceStatusAction(params: {
@@ -396,16 +503,23 @@ export async function moveSpaceStatusAction(params: {
   refreshToken: RefreshTokenFn;
 }): Promise<void> {
   const list = [...spaceStatuses()];
-  const idx = list.findIndex((s) => s.id === params.statusId);
-  const nextIdx = idx + params.direction;
-  if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return;
-  const [item] = list.splice(idx, 1);
-  list.splice(nextIdx, 0, item);
+  const target = list.find((s) => s.id === params.statusId);
+  if (!target) return;
+  const category = target.category ?? "started";
+  const sameCatIndices = list.map((s, i) => ((s.category ?? "started") === category ? i : -1)).filter((i) => i >= 0);
+  const posInCat = sameCatIndices.indexOf(list.findIndex((s) => s.id === params.statusId));
+  const nextPosInCat = posInCat + params.direction;
+  if (posInCat < 0 || nextPosInCat < 0 || nextPosInCat >= sameCatIndices.length) return;
+  const fromIdx = sameCatIndices[posInCat];
+  const toIdx = sameCatIndices[nextPosInCat];
+  const [moved] = list.splice(fromIdx, 1);
+  list.splice(toIdx, 0, moved);
   spaceStatuses.set(list.map((s, i) => ({ ...s, position: i })));
   if (params.mode === "real" && params.creds) {
-    const category = item.category ?? "started";
     const categoryIds = list.filter((s) => (s.category ?? "started") === category).map((s) => s.id);
-    await reorderSpaceStatuses(params.creds, params.spaceId, category, categoryIds, params.refreshToken).catch((err) => reportSilentError("state.teamSpaceSettingsStore", err));
+    await reorderSpaceStatuses(params.creds, params.spaceId, category, categoryIds, params.refreshToken).catch((err) =>
+      reportSilentError("state.teamSpaceSettingsStore", err),
+    );
   }
 }
 
@@ -427,6 +541,7 @@ export async function createSpaceWorkflowAction(params: {
   spaceId: string;
   name: string;
   description?: string;
+  steps?: Array<Record<string, unknown>>;
   refreshToken: RefreshTokenFn;
 }): Promise<void> {
   const name = params.name.trim();
@@ -436,7 +551,7 @@ export async function createSpaceWorkflowAction(params: {
       ? await createSpaceWorkflow(
           params.creds,
           params.spaceId,
-          { name, description: params.description?.trim() },
+          { name, description: params.description?.trim(), ...(params.steps ? { steps: params.steps } : {}) },
           params.refreshToken,
         )
       : {
@@ -445,11 +560,21 @@ export async function createSpaceWorkflowAction(params: {
           name,
           description: params.description?.trim() ?? "",
           is_default: false,
-          steps: [
-            { status_key: "open", handler_type: "none" },
-            { status_key: "in_progress", handler_type: "employee" },
-            { status_key: "done", handler_type: "none" },
-          ],
+          owner_id: "usr-demo-1",
+          project_ids: [],
+          steps: params.steps?.length
+            ? params.steps.map((st) => {
+                const ns = st.new_status && typeof st.new_status === "object" ? (st.new_status as { name?: string }) : null;
+                return {
+                  status_key: String(st.status_key ?? st.status ?? ns?.name?.toLowerCase().replace(/\s+/g, "_") ?? st.name ?? "in_progress"),
+                  handler_type: "none",
+                };
+              })
+            : [
+                { status_key: "open", handler_type: "none" },
+                { status_key: "in_progress", handler_type: "employee" },
+                { status_key: "done", handler_type: "none" },
+              ],
         };
   spaceWorkflows.update((list) => [...list, created]);
 }
@@ -496,10 +621,33 @@ export async function createSpaceQuickActionItem(params: {
           id: `qa-${Date.now()}`,
           space_id: params.spaceId,
           ...payload,
+          created_by: "usr-demo-1",
+          use_count: 0,
+          target_public: true,
+          updated_at: new Date().toISOString(),
           status: "active" as const,
         };
   spaceQuickActions.update((list) => [created, ...list]);
   return created;
+}
+
+export async function updateSpaceQuickActionItem(params: {
+  mode: ConnectionMode;
+  creds: AwbSessionCredentials | null;
+  quickActionId: string;
+  patch: Parameters<typeof updateSpaceQuickAction>[2];
+  refreshToken: RefreshTokenFn;
+}): Promise<void> {
+  if (params.mode === "real" && params.creds) {
+    await updateSpaceQuickAction(params.creds, params.quickActionId, params.patch, params.refreshToken);
+  }
+  spaceQuickActions.update((list) =>
+    list.map((qa) =>
+      qa.id === params.quickActionId
+        ? { ...qa, ...params.patch, updated_at: new Date().toISOString() }
+        : qa,
+    ),
+  );
 }
 
 export async function deleteSpaceQuickActionItem(params: {
@@ -548,6 +696,53 @@ export async function createSpaceMcpServerAction(params: {
         };
   spaceMcpServers.update((list) => [...list, item]);
   return { ok: true, item };
+}
+
+export async function updateSpaceMcpServerAction(params: {
+  mode: ConnectionMode;
+  creds: AwbSessionCredentials | null;
+  spaceId: string;
+  serverId: string;
+  name?: string;
+  configJson?: string;
+  refreshToken: RefreshTokenFn;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const body: { name?: string; config?: Record<string, unknown> } = {};
+  if (params.name !== undefined) {
+    const clean = params.name.trim();
+    if (!clean) return { ok: false, error: "MCP 服务名称不能为空" };
+    body.name = clean;
+  }
+  if (params.configJson !== undefined) {
+    try {
+      const parsed = JSON.parse(params.configJson.trim() || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return { ok: false, error: "MCP config 必须是 JSON 对象" };
+      }
+      body.config = parsed as Record<string, unknown>;
+    } catch {
+      return { ok: false, error: "MCP config 不是合法 JSON" };
+    }
+  }
+  if (params.mode === "real" && params.creds) {
+    const updated = await updateSpaceMcpServer(params.creds, params.spaceId, params.serverId, body, params.refreshToken);
+    spaceMcpServers.update((list) => list.map((s) => (s.id === params.serverId ? { ...s, ...updated } : s)));
+    return { ok: true };
+  }
+  spaceMcpServers.update((list) =>
+    list.map((s) =>
+      s.id === params.serverId
+        ? {
+            ...s,
+            ...(body.name ? { name: body.name } : {}),
+            ...(body.config
+              ? { config: body.config, transport: body.config.command ? "stdio" : "http" }
+              : {}),
+          }
+        : s,
+    ),
+  );
+  return { ok: true };
 }
 
 export async function deleteSpaceMcpServerAction(params: {

@@ -1,155 +1,250 @@
-import { Text, View } from "nsh";
-import { Button } from "nsh/base";
-import { Icon } from "../../components/Icon";
-import { tr } from "../../i18n";
-import { composerDraft, filesEntries } from "../../state/appStore";
-import { composerMentionOpen, composerSlashOpen, personalSkills } from "../../state/m3Store";
-import { activeTheme } from "../../theme/themeStore";
+import { View } from "nsh";
+import { buildSessionDeepLink } from "../../components/chat/inlineChipsModel";
+import { AtMentionPanel } from "../../components/new-chat/AtMentionPanel";
+import { SlashCommandPalette } from "../../components/new-chat/SlashCommandPalette";
+import { composerDocJson } from "../../components/new-chat/composerEditorBus";
+import { insertComposerMentionChip } from "../../components/new-chat/composerEditorCommands";
+import { detectComposerTriggers } from "../../components/new-chat/composerEditorNodesModel";
+import {
+  buildAtMentionView,
+  buildSlashCommandCatalog,
+  filterAndGroupSlashCommands,
+  isAtMentionEntryDisabled,
+  MAX_EXTRA_DIRS,
+  nextEnabledMentionIndex,
+  nextSlashCommandIndex,
+  type AtMentionEntry,
+  type SlashCommandItem,
+} from "../../components/new-chat/composerPalettesModel";
+import { tr, trVars } from "../../i18n";
+import {
+  activeSession,
+  activeSessionId,
+  activeWorkspace,
+  attachFilesToComposer,
+  composerDraft,
+  filesEntries,
+  sessions,
+} from "../../state/appStore";
+import {
+  composerMentionOpen,
+  composerPaletteFocusIndex,
+  composerSlashOpen,
+  personalSkills,
+  pluginsByEngine,
+  referenceDirsByWorkspace,
+} from "../../state/m3Store";
 
-/** Popover palettes for Slash commands (/) and @ workspace file mentions inside BeatriceComposer. */
-export function ComposerPalettes() {
-  const tokens = () => activeTheme().tokens;
-  const builtinSlash = () => [
-    { cmd: "/plan", desc: tr("solo.slash.plan") },
-    { cmd: "/compact", desc: tr("solo.slash.compact") },
-    { cmd: "/savepoint", desc: tr("solo.slash.savepoint") },
-    { cmd: "/goal", desc: tr("solo.slash.goal") },
-    { cmd: "/clear", desc: tr("solo.slash.clear") },
-  ];
-  const skillCmds = () =>
-    personalSkills()
-      .filter((s) => s.enabled)
-      .map((s) => ({ cmd: `/${s.name}`, desc: s.description ?? tr("solo.slash.personalSkill") }));
+function activeEngineForPalette() {
+  return activeSession()?.engine ?? "claude-code";
+}
 
-  const filteredSlashCmds = () => {
-    const all = [...builtinSlash(), ...skillCmds()];
-    const m = composerDraft().trimStart().match(/^\/([^\s]*)/);
-    const q = (m?.[1] ?? "").toLowerCase();
-    if (!q) return all;
-    return all.filter((it) => it.cmd.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q));
-  };
-
-  const filteredMentions = () => {
-    const m = composerDraft().match(/@([^\s@]*)$/);
-    const q = (m?.[1] ?? "").toLowerCase();
-    const list = filesEntries();
-    if (!q) return list.slice(0, 8);
-    return list
-      .filter((e) => e.path.toLowerCase().includes(q) || e.name.toLowerCase().includes(q))
-      .slice(0, 8);
-  };
-
-  function applySlash(cmd: string): void {
-    composerSlashOpen.set(false);
-    if (cmd === "/clear") {
-      composerDraft.set("");
-      return;
-    }
-    const existing = composerDraft().trimStart();
-    composerDraft.set(existing.startsWith("/") ? `${cmd} ` : `${cmd} ${existing}`.trimEnd() + " ");
+function getSlashQuery(): string {
+  const doc = composerDocJson();
+  if (doc) {
+    const t = detectComposerTriggers(doc);
+    if (t.slashOpen) return t.slashQuery;
   }
+  const m = composerDraft().trimStart().match(/^\/([^\s]*)/);
+  return m?.[1] ?? "";
+}
 
-  function applyMention(path: string): void {
+function getMentionQuery(): string {
+  const doc = composerDocJson();
+  if (doc) {
+    const t = detectComposerTriggers(doc);
+    if (t.mentionOpen) return t.mentionQuery;
+  }
+  const m = composerDraft().match(/(?:^|\s)@([^\s@]*)$/);
+  return m?.[1] ?? "";
+}
+
+function getSlashCatalog(): SlashCommandItem[] {
+  const engine = activeEngineForPalette();
+  return buildSlashCommandCatalog({
+    engine,
+    skills: personalSkills(),
+    plugins: pluginsByEngine()[engine] ?? [],
+    personalSkillFallback: tr("solo.slash.personalSkill"),
+    descriptions: {
+      help: tr("commandPalette.commands.help"),
+      clear: tr("commandPalette.commands.clear"),
+      goal: tr("commandPalette.commands.goal"),
+      plan: tr("commandPalette.commands.plan"),
+      savepoint: tr("commandPalette.commands.savepoint"),
+      pwd: tr("commandPalette.commands.pwd"),
+      status: tr("commandPalette.commands.status"),
+      compact: tr("commandPalette.commands.compact"),
+      context: tr("commandPalette.commands.context"),
+      cost: tr("commandPalette.commands.cost"),
+      issue: trVars("commandPalette.commands.issue", { appTitle: tr("app.title") }),
+    },
+  });
+}
+
+function getStandaloneMentionView() {
+  const engine = activeEngineForPalette();
+  const root = activeWorkspace()?.rootUri ?? "";
+  return buildAtMentionView({
+    query: getMentionQuery(),
+    embedded: false,
+    files: filesEntries(),
+    plugins: pluginsByEngine()[engine] ?? [],
+    sessions: sessions(),
+    activeSessionId: activeSessionId(),
+    referenceDirsCount: root ? (referenceDirsByWorkspace()[root]?.length ?? 0) : 0,
+    disabledPluginsLabel: tr("extraDirs.pluginDisabled"),
+    atLimitLabel: trVars("extraDirs.atLimit", { max: MAX_EXTRA_DIRS }),
+  });
+}
+
+function applySlashCommand(cmd: SlashCommandItem): void {
+  composerSlashOpen.set(false);
+  composerPaletteFocusIndex.set(0);
+  if (cmd.name === "/clear") {
+    composerDraft.set("");
+    return;
+  }
+  const cleanName = cmd.name.replace(/^\/+/, "");
+  insertComposerMentionChip(
+    { kind: "slash", label: cleanName, path: cleanName },
+    "/",
+  );
+}
+
+function applyMentionFile(relPath: string): void {
+  composerMentionOpen.set(false);
+  composerPaletteFocusIndex.set(0);
+  const cleanPath = relPath.replace(/\/+$/, "");
+  const base = cleanPath.split(/[\\/]/).filter(Boolean).pop() || cleanPath;
+  insertComposerMentionChip(
+    { kind: relPath.endsWith("/") ? "dir" : "file", label: base, path: cleanPath },
+    "@",
+  );
+}
+
+function applyMentionSession(sessionId: string, title?: string): void {
+  composerMentionOpen.set(false);
+  composerPaletteFocusIndex.set(0);
+  insertComposerMentionChip(
+    {
+      kind: "session",
+      label: title || sessionId,
+      path: buildSessionDeepLink(sessionId),
+      titled: Boolean(title),
+    },
+    "@",
+  );
+}
+
+function applyMentionPlugin(name: string): void {
+  composerMentionOpen.set(false);
+  composerPaletteFocusIndex.set(0);
+  const cleanName = name.replace(/^\/+/, "");
+  insertComposerMentionChip(
+    { kind: "slash", label: cleanName, path: cleanName },
+    "@",
+  );
+}
+
+function applyStandaloneMentionEntry(entry: AtMentionEntry): void {
+  if (isAtMentionEntryDisabled(entry)) return;
+  if (entry.kind === "action" && entry.id === "add-files") {
     composerMentionOpen.set(false);
-    const cur = composerDraft();
-    const cleaned = cur.replace(/@[^\s@]*$/, "");
-    composerDraft.set(`${cleaned}@${path} `);
+    composerPaletteFocusIndex.set(0);
+    void attachFilesToComposer();
+    return;
   }
+  if (entry.kind === "file") {
+    applyMentionFile(entry.relPath);
+    return;
+  }
+  if (entry.kind === "session") {
+    applyMentionSession(entry.sessionId, entry.title);
+    return;
+  }
+  if (entry.kind === "plugin") {
+    applyMentionPlugin(entry.name);
+  }
+}
 
+/** Moves keyboard focus inside an open standalone `/` or `@` composer palette. Returns true if consumed. */
+export function stepOpenComposerPalette(delta: 1 | -1): boolean {
+  if (composerSlashOpen()) {
+    const flat = filterAndGroupSlashCommands(getSlashCatalog(), getSlashQuery()).flat;
+    if (flat.length === 0) return false;
+    composerPaletteFocusIndex.set(
+      nextSlashCommandIndex(composerPaletteFocusIndex(), delta, flat.length),
+    );
+    return true;
+  }
+  if (composerMentionOpen()) {
+    const flat = getStandaloneMentionView().flatNavigable;
+    if (flat.length === 0) return false;
+    composerPaletteFocusIndex.set(
+      nextEnabledMentionIndex(flat, composerPaletteFocusIndex(), delta),
+    );
+    return true;
+  }
+  return false;
+}
+
+/** Accepts the focused item of an open standalone `/` or `@` palette on Enter. Returns true if consumed. */
+export function acceptOpenComposerPalette(): boolean {
+  if (composerSlashOpen()) {
+    const flat = filterAndGroupSlashCommands(getSlashCatalog(), getSlashQuery()).flat;
+    if (flat.length === 0) return false;
+    const idx = Math.max(0, Math.min(composerPaletteFocusIndex(), flat.length - 1));
+    const target = flat[idx];
+    if (!target) return false;
+    applySlashCommand(target);
+    return true;
+  }
+  if (composerMentionOpen()) {
+    const flat = getStandaloneMentionView().flatNavigable;
+    if (flat.length === 0) return false;
+    const idx = Math.max(0, Math.min(composerPaletteFocusIndex(), flat.length - 1));
+    const target = flat[idx];
+    if (!target || isAtMentionEntryDisabled(target)) return false;
+    applyStandaloneMentionEntry(target);
+    return true;
+  }
+  return false;
+}
+
+/** Popover palettes for Slash commands (`/`) and `@` workspace resource mentions inside BeatriceComposer. */
+export function ComposerPalettes() {
   return (
     <View style={{ gap: 6 }}>
       <If when={composerSlashOpen()}>
-        <View
-          testID="composer-slash-palette"
-          style={{
-            padding: 8,
-            borderRadius: 10,
-            borderWidth: 1,
-            borderColor: tokens().borderDefault,
-            backgroundColor: tokens().surfaceElevated,
-            gap: 4,
-          }}
-        >
-          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
-            {tr("solo.slash.heading")}
-          </Text>
-          <Each of={filteredSlashCmds()} key={(it) => it.cmd}>
-            {(item) => (
-              <Button
-                testID={`composer-slash-item-${item().cmd.slice(1)}`}
-                onPress={() => applySlash(item().cmd)}
-                hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-                style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 6,
-                  borderRadius: 6,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 10,
-                }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentBg }}>
-                  {item().cmd}
-                </Text>
-                <Text
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    fontSize: 12,
-                    color: tokens().textSecondary,
-                    numberOfLines: 1,
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {item().desc}
-                </Text>
-              </Button>
-            )}
-          </Each>
-        </View>
+        <SlashCommandPalette
+          commands={getSlashCatalog}
+          query={getSlashQuery}
+          focusedIndex={composerPaletteFocusIndex}
+          onFocusedIndexChange={(idx) => composerPaletteFocusIndex.set(idx)}
+          onSelect={(cmd) => applySlashCommand(cmd)}
+        />
       </If>
 
       <If when={composerMentionOpen()}>
-        <View
-          testID="composer-mention-palette"
-          style={{
-            padding: 8,
-            borderRadius: 10,
-            borderWidth: 1,
-            borderColor: tokens().borderDefault,
-            backgroundColor: tokens().surfaceElevated,
-            gap: 4,
+        <AtMentionPanel
+          query={getMentionQuery}
+          files={filesEntries}
+          plugins={() => pluginsByEngine()[activeEngineForPalette()] ?? []}
+          sessions={sessions}
+          activeSessionId={activeSessionId}
+          workingDir={() => activeWorkspace()?.rootUri ?? ""}
+          focusedIndex={composerPaletteFocusIndex}
+          onFocusedIndexChange={(idx) => composerPaletteFocusIndex.set(idx)}
+          onAttachFiles={() => void attachFilesToComposer()}
+          onSelectFile={(relPath) => applyMentionFile(relPath)}
+          onSelectSession={({ sessionId, title }) => applyMentionSession(sessionId, title)}
+          onSelectPlugin={(name) => applyMentionPlugin(name)}
+          onClose={() => {
+            composerMentionOpen.set(false);
+            composerPaletteFocusIndex.set(0);
           }}
-        >
-          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 6 }}>
-            {tr("solo.mention.heading")}
-          </Text>
-          <Each of={filteredMentions()} key={(entry) => entry.path}>
-            {(entry) => (
-              <Button
-                testID={`composer-mention-item-${entry().name}`}
-                onPress={() => applyMention(entry().path)}
-                hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-                style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 5,
-                  borderRadius: 6,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 7,
-                }}
-              >
-                <Icon
-                  name={entry().type === "dir" ? "folder" : "file-code"}
-                  size={13}
-                  color={tokens().textSecondary}
-                />
-                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{entry().path}</Text>
-              </Button>
-            )}
-          </Each>
-        </View>
+        />
       </If>
     </View>
   );

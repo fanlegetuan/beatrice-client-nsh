@@ -1,8 +1,12 @@
-import { Scroll, Text, View, signal } from "nsh";
-import { Button, Editor, Input, TextView } from "nsh/base";
+import { Scroll, Text, View } from "nsh";
+import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { PinnedPlanPanel } from "../../components/new-chat/PinnedPlanPanel";
+import { PlanActionCard } from "../../components/new-chat/PlanActionCard";
+import { PlanViewerCard } from "../../components/new-chat/PlanViewerCard";
 import { tr } from "../../i18n";
 import {
+  activeMessages,
   activeSession,
   approvePendingPlanAction,
   cancelPendingPlanAction,
@@ -14,19 +18,21 @@ import {
 } from "../../state/appStore";
 import {
   askAnswerKey,
+  dismissSessionTodoPill,
+  dismissedTodoSignatureBySession,
   encodeAskAnswer,
-  extractPlanOutline,
   pendingAskBySession,
   pendingPlanBySession,
+  planFeedbackEditing,
   rewindPreviewModal,
   setPlanViewerMode,
-  shouldShowStickyTodoBar,
+  setSessionTodoExpanded,
   todosBySession,
-  toggleSessionTodoExpanded,
   updatePendingAsk,
   updatePendingPlan,
   visibleAskOptions,
 } from "../../state/soloInteractionStore";
+import { SPACE } from "../../theme/scale";
 import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
 
 /** Multi-step AskUserQuestion wizard matching Beatrice AskUserQuestionPrompt.tsx. */
@@ -332,351 +338,86 @@ export function AskUserQuestionWizardCard() {
   );
 }
 
-/** 4-state Plan Viewer & Plan Action Card (expanded with Outline, half, minimized, edit). */
+/** 4-state Plan Viewer & Plan Action Card (upstream PlanViewerCard + PlanActionCard). */
 export function PlanViewerAndActionCard() {
-  const tokens = () => activeTheme().tokens;
   const sessionId = () => activeSession()?.id ?? "";
   const state = () => (sessionId() ? pendingPlanBySession()[sessionId()] : undefined);
-  const showFeedback = signal(false);
 
   return (
     <If when={state()}>
-      {(st) => {
-        const headings = () => extractPlanOutline(st().editedPlan);
-        return (
-          <View
-            testID="solo-plan-viewer-card"
-            style={{
-              width: "100%",
-              maxWidth: 860,
-              alignSelf: "center",
-              padding: 12,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: tokens().info,
-              backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "f4"),
-              gap: 10,
+      {(st) => (
+        <View style={{ width: "100%", gap: SPACE["2"] }}>
+          <PlanViewerCard
+            plan={() => st().editedPlan}
+            viewerState={() => st().viewerState}
+            lastExpandedState={() => st().lastExpandedState}
+            onStateChange={(next) => setPlanViewerMode(st().sessionId, next)}
+            onPlanContentChange={(nextContent) =>
+              updatePendingPlan(st().sessionId, (prev) => ({ ...prev, editedPlan: nextContent }))
+            }
+            onCancel={() => {
+              planFeedbackEditing.set(false);
+              void cancelPendingPlanAction(st().sessionId);
             }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Icon name="file-text" size={14} color={tokens().info} />
-                <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textPrimary }}>
-                  {tr("solo.plan.title")}
-                </Text>
-                <If when={Boolean(st().planFilePath)}>
-                  <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{st().planFilePath}</Text>
-                </If>
-              </View>
-              <View style={{ flexDirection: "row", gap: 4 }}>
-                {(["expanded", "half", "edit", "minimized"] as const).map((mode) => (
-                  <Button
-                    testID={`solo-plan-mode-${mode}`}
-                    onPress={() => setPlanViewerMode(st().sessionId, mode)}
-                    style={{
-                      paddingHorizontal: 7,
-                      paddingVertical: 3,
-                      borderRadius: 6,
-                      backgroundColor:
-                        st().viewerState === mode ? tokens().accentSoft : tokens().surfaceElevated,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 11,
-                        fontWeight: st().viewerState === mode ? "700" : "500",
-                        color: st().viewerState === mode ? tokens().accentBg : tokens().textSecondary,
-                      }}
-                    >
-                      {tr(`solo.plan.mode.${mode}`)}
-                    </Text>
-                  </Button>
-                ))}
-              </View>
-            </View>
-
-            <If when={st().viewerState === "edit"}>
-              <View
-                style={{
-                  height: 210,
-                  borderRadius: 8,
-                  borderWidth: 1,
-                  borderColor: tokens().borderDefault,
-                  overflow: "hidden",
-                }}
-              >
-                <Editor
-                  testID="solo-plan-editor"
-                  value={st().editedPlan}
-                  language="markdown"
-                  softWrap
-                  onChange={({ value }) =>
-                    updatePendingPlan(st().sessionId, (prev) => ({ ...prev, editedPlan: value }))
-                  }
-                  style={{ flex: 1 }}
-                />
-              </View>
-            </If>
-
-            <If when={st().viewerState === "expanded" || st().viewerState === "half"}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  gap: 10,
-                  maxHeight: st().viewerState === "half" ? 170 : 280,
-                }}
-              >
-                <If when={st().viewerState === "expanded" && headings().length > 0}>
-                  <View
-                    testID="solo-plan-outline"
-                    style={{
-                      width: 170,
-                      padding: 8,
-                      borderRadius: 8,
-                      borderWidth: 1,
-                      borderColor: tokens().borderSubtle,
-                      backgroundColor: tokens().surfaceElevated,
-                      gap: 4,
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
-                      {tr("solo.plan.outline")}
-                    </Text>
-                    <Scroll style={{ flex: 1 }}>
-                      <View style={{ gap: 3 }}>
-                        <Each of={headings()} key={(h) => `${h.slug}-${h.level}`}>
-                          {(h) => (
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                paddingLeft: (h().level - 1) * 8,
-                                color: h().level === 1 ? tokens().textPrimary : tokens().textSecondary,
-                                numberOfLines: 1,
-                                textOverflow: "ellipsis",
-                              }}
-                            >
-                              {h().text}
-                            </Text>
-                          )}
-                        </Each>
-                      </View>
-                    </Scroll>
-                  </View>
-                </If>
-                <Scroll style={{ flex: 1, minHeight: 0 }}>
-                  <TextView
-                    testID="solo-plan-markdown"
-                    markdown={st().editedPlan}
-                    options={{ math: true, alerts: true }}
-                    selectable
-                  />
-                </Scroll>
-              </View>
-            </If>
-
-            <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                <View style={{ flexDirection: "row", gap: 6 }}>
-                  <Button
-                    testID="solo-plan-approve-btn"
-                    onPress={() => {
-                      void approvePendingPlanAction(st().sessionId);
-                    }}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: 8,
-                      backgroundColor: tokens().success,
-                    }}
-                  >
-                    <Text style={{ fontSize: 13, fontWeight: "600", color: "#ffffff" }}>
-                      {tr("solo.plan.approve")}
-                    </Text>
-                  </Button>
-                  <Button
-                    testID="solo-plan-feedback-toggle"
-                    onPress={() => showFeedback.set(!showFeedback())}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
-                      borderRadius: 8,
-                      borderWidth: 1,
-                      borderColor: tokens().borderDefault,
-                      backgroundColor: tokens().surfaceElevated,
-                    }}
-                  >
-                    <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
-                      {tr("solo.plan.revise")}
-                    </Text>
-                  </Button>
-                </View>
-                <Button
-                  testID="solo-plan-cancel-btn"
-                  onPress={() => {
-                    void cancelPendingPlanAction(st().sessionId);
-                  }}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    borderColor: tokens().destructive,
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: tokens().destructive }}>{tr("dialog.cancel")}</Text>
-                </Button>
-              </View>
-
-              <If when={showFeedback()}>
-                <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                  <View style={{ flex: 1 }}>
-                    <Input
-                      testID="solo-plan-feedback-input"
-                      value={st().feedbackDraft}
-                      placeholder={tr("solo.plan.feedbackPlaceholder")}
-                      onChange={({ value }) =>
-                        updatePendingPlan(st().sessionId, (prev) => ({ ...prev, feedbackDraft: value }))
-                      }
-                      onSubmit={() => {
-                        showFeedback.set(false);
-                        void revisePendingPlanAction(st().sessionId);
-                      }}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: tokens().chatInputBorder,
-                        backgroundColor: tokens().chatInputBg,
-                        fontSize: 13,
-                        color: tokens().textPrimary,
-                      }}
-                    />
-                  </View>
-                  <Button
-                    testID="solo-plan-feedback-send"
-                    onPress={() => {
-                      showFeedback.set(false);
-                      void revisePendingPlanAction(st().sessionId);
-                    }}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: 8,
-                      backgroundColor: tokens().accentBg,
-                    }}
-                  >
-                    <Text style={{ fontSize: 13, color: tokens().accentFg }}>{tr("solo.send")}</Text>
-                  </Button>
-                </View>
-              </If>
-            </View>
-          </View>
-        );
-      }}
+          />
+          <PlanActionCard
+            requestId={() => st().requestId}
+            feedbackDraft={() => st().feedbackDraft}
+            onFeedbackDraftChange={(next) =>
+              updatePendingPlan(st().sessionId, (prev) => ({ ...prev, feedbackDraft: next }))
+            }
+            editing={planFeedbackEditing}
+            onEditingChange={(editing) => planFeedbackEditing.set(editing)}
+            onRespond={(_reqId, approved, feedback) => {
+              planFeedbackEditing.set(false);
+              if (approved) {
+                void approvePendingPlanAction(st().sessionId);
+                return;
+              }
+              if (feedback) {
+                updatePendingPlan(st().sessionId, (prev) => ({ ...prev, feedbackDraft: feedback }));
+                void revisePendingPlanAction(st().sessionId);
+              }
+            }}
+          />
+        </View>
+      )}
     </If>
   );
 }
 
-/** Sticky Todo Progress Card pill floating above Composer when >= 2 active todo items exist. */
+/** Floating Todo Progress Pill (upstream PinnedPlanPanel wrapping TodoListCard) above Composer. */
 export function StickyTodoProgressBar() {
-  const tokens = () => activeTheme().tokens;
   const sessionId = () => activeSession()?.id ?? "";
   const todoState = () => (sessionId() ? todosBySession()[sessionId()] : undefined);
-  const visible = () => shouldShowStickyTodoBar(todoState(), isStreaming());
+  const dismissedSig = () => (sessionId() ? dismissedTodoSignatureBySession()[sessionId()] : undefined);
+  // Upstream CCAgentSessionView.tsx:4754: hide PinnedPlanPanel while an interaction card takes
+  // over the composer bottom (keep visible for Demo sess-demo-plan fixture which showcases both).
+  const panelVisible = () => {
+    const sid = sessionId();
+    if (!sid) return false;
+    if (pendingAskBySession()[sid]) return false;
+    const plan = pendingPlanBySession()[sid];
+    if (plan && !plan.isDemo) return false;
+    return true;
+  };
 
   return (
-    <If when={visible() && todoState()}>
-      <View
-        testID="solo-sticky-todo-bar"
-        style={{
-          width: "100%",
-          maxWidth: 860,
-          alignSelf: "center",
-          paddingHorizontal: 12,
-          paddingVertical: 7,
-          borderRadius: 10,
-          borderWidth: 1,
-          borderColor: tokens().borderDefault,
-          backgroundColor: withBackdropAlpha(tokens().surfaceCard, wallpaperMode(), "ec"),
-          gap: 6,
-        }}
-      >
-        <Button
-          testID="solo-sticky-todo-toggle"
-          onPress={() => toggleSessionTodoExpanded(sessionId())}
-          style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
-            <Icon
-              name={isStreaming() ? "loader" : "check-square"}
-              size={13}
-              color={tokens().accentBg}
-            />
-            <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textPrimary }}>
-              {`${tr("solo.todo.step")} ${todoState()!.items.filter((i) => i.status === "completed").length} / ${todoState()!.items.length}`}
-            </Text>
-            <Text
-              style={{
-                flex: 1,
-                minWidth: 0,
-                fontSize: 12,
-                color: tokens().textSecondary,
-                numberOfLines: 1,
-                textOverflow: "ellipsis",
-              }}
-            >
-              {todoState()!.items.find((i) => i.status === "in_progress")?.activeForm ??
-                todoState()!.items.find((i) => i.status === "in_progress")?.content ??
-                todoState()!.items.find((i) => i.status === "pending")?.content ??
-                tr("solo.todo.allDone")}
-            </Text>
-          </View>
-          <Icon
-            name={todoState()!.expanded ? "chevron-down" : "chevron-up"}
-            size={13}
-            color={tokens().textTertiary}
-          />
-        </Button>
-
-        <If when={todoState()!.expanded}>
-          <View testID="solo-sticky-todo-list" style={{ gap: 4, paddingTop: 4, borderTopWidth: 1, borderColor: tokens().borderSubtle }}>
-            <Each of={todoState()!.items} key={(it) => it.id}>
-              {(it) => (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <Icon
-                    name={
-                      it().status === "completed"
-                        ? "check-circle-2"
-                        : it().status === "in_progress"
-                          ? "clock"
-                          : "circle"
-                    }
-                    size={12}
-                    color={
-                      it().status === "completed"
-                        ? tokens().success
-                        : it().status === "in_progress"
-                          ? tokens().accentBg
-                          : tokens().textTertiary
-                    }
-                  />
-                  <Text
-                    style={{
-                      flex: 1,
-                      fontSize: 12,
-                      color: it().status === "completed" ? tokens().textTertiary : tokens().textPrimary,
-                    }}
-                  >
-                    {it().content}
-                  </Text>
-                </View>
-              )}
-            </Each>
-          </View>
-        </If>
-      </View>
-    </If>
+    <PinnedPlanPanel
+      sessionId={sessionId}
+      todoState={todoState}
+      messages={activeMessages}
+      animated={isStreaming}
+      streaming={isStreaming}
+      visible={panelVisible}
+      pinned={() => Boolean(todoState()?.expanded)}
+      onPinnedChange={(next) => setSessionTodoExpanded(sessionId(), next)}
+      dismissedSignature={dismissedSig}
+      onDismiss={(sig) => dismissSessionTodoPill(sessionId(), sig)}
+      testID="solo-sticky-todo-bar"
+      toggleTestID="solo-sticky-todo-toggle"
+      listTestID="solo-sticky-todo-list"
+    />
   );
 }
 

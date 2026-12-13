@@ -446,6 +446,40 @@ export async function fetchArchivedInboxPage(
   };
 }
 
+/** Upstream `InboxPage.tsx:807-812,1383`: bulk inbox actions on space inbox. */
+export async function bulkTeamInboxAction(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  action: "mark-all-read" | "archive-all" | "archive-all-read" | "archive-completed",
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  await teamRequest(
+    creds,
+    "POST",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/inbox/${action}`,
+    {},
+    refreshToken,
+  );
+}
+
+/** Upstream `useInboxList.ts:96`: loads snoozed notifications for a team space. */
+export async function fetchSnoozedInbox(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<Array<Record<string, unknown>>> {
+  const res = await teamRequest<
+    Array<Record<string, unknown>> | { items?: Array<Record<string, unknown>> }
+  >(
+    creds,
+    "GET",
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/inbox/snoozed`,
+    undefined,
+    refreshToken,
+  );
+  return Array.isArray(res) ? res : (res?.items ?? []);
+}
+
 export async function fetchRunsBatch(
   creds: AwbSessionCredentials,
   runIds: string[],

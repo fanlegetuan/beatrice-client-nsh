@@ -291,6 +291,14 @@ function checkI18nAndBrandGuards(srcFiles) {
   const zhFile = path.join(i18nDir, 'zh-CN.ts');
   const enFile = path.join(i18nDir, 'en-US.ts');
   const i18nFile = path.join(i18nDir, 'index.ts');
+  const listLocaleFiles = (prefix) =>
+    fs.existsSync(i18nDir)
+      ? fs
+          .readdirSync(i18nDir)
+          .filter((name) => name === `${prefix}.ts` || (name.startsWith(`${prefix}-`) && name.endsWith('.ts')))
+          .sort()
+          .map((name) => ({ label: name, fullPath: path.join(i18nDir, name) }))
+      : [];
   const extractKeys = (slice) => {
     const s = new Set();
     for (const m of slice.matchAll(/^\s*"([^"]+)":/gm)) s.add(m[1]);
@@ -298,12 +306,23 @@ function checkI18nAndBrandGuards(srcFiles) {
   };
   let zhKeys = null;
   let enKeys = null;
-  if (fs.existsSync(zhFile) && fs.existsSync(enFile)) {
-    const zhRaw = fs.readFileSync(zhFile, 'utf8');
-    const enRaw = fs.readFileSync(enFile, 'utf8');
-    zhKeys = extractKeys(zhRaw);
-    enKeys = extractKeys(enRaw);
-    for (const [label, content] of [['zh-CN.ts', zhRaw], ['en-US.ts', enRaw]]) {
+  const zhFiles = listLocaleFiles('zh-CN');
+  const enFiles = listLocaleFiles('en-US');
+  if (zhFiles.length > 0 && enFiles.length > 0) {
+    zhKeys = new Set();
+    enKeys = new Set();
+    for (const { label, fullPath } of zhFiles) {
+      const content = fs.readFileSync(fullPath, 'utf8');
+      for (const k of extractKeys(content)) zhKeys.add(k);
+      for (const m of content.matchAll(/^\s*"([^"]+)":\s*"([^"]*)"/gm)) {
+        if (m[1] !== 'app.title' && /\bBeatrice\b/.test(m[2])) {
+          issues.push(`Hardcoded "Beatrice" in src/i18n/${label} key "${m[1]}" — use {appTitle} interpolation instead`);
+        }
+      }
+    }
+    for (const { label, fullPath } of enFiles) {
+      const content = fs.readFileSync(fullPath, 'utf8');
+      for (const k of extractKeys(content)) enKeys.add(k);
       for (const m of content.matchAll(/^\s*"([^"]+)":\s*"([^"]*)"/gm)) {
         if (m[1] !== 'app.title' && /\bBeatrice\b/.test(m[2])) {
           issues.push(`Hardcoded "Beatrice" in src/i18n/${label} key "${m[1]}" — use {appTitle} interpolation instead`);
@@ -335,7 +354,7 @@ function checkI18nAndBrandGuards(srcFiles) {
     const missingReported = new Set();
     for (const f of scanFiles) {
       const body = fs.readFileSync(f, 'utf8');
-      for (const m of body.matchAll(/\btr\(\s*"([^"]+)"/g)) {
+      for (const m of body.matchAll(/\btr(?:Vars)?\(\s*"([^"]+)"/g)) {
         const key = m[1];
         if ((!zhKeys.has(key) || !enKeys.has(key)) && !missingReported.has(key)) {
           missingReported.add(key);
@@ -365,7 +384,113 @@ function checkI18nAndBrandGuards(srcFiles) {
     }
   }
 
+  if (zhFiles.length > 0 && enFiles.length > 0) {
+    const extractEntries = (files) => {
+      const map = new Map();
+      for (const { fullPath } of files) {
+        const raw = fs.readFileSync(fullPath, 'utf8');
+        for (const m of raw.matchAll(/^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)"/gm)) {
+          map.set(m[1], m[2]);
+        }
+      }
+      return map;
+    };
+    const zhMap = extractEntries(zhFiles);
+    const enMap = extractEntries(enFiles);
+    const placeholdersOf = (str) => [...new Set([...str.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]))].sort().join(',');
+    for (const [k, zhVal] of zhMap) {
+      const enVal = enMap.get(k);
+      if (enVal === undefined) continue;
+      if (placeholdersOf(zhVal) !== placeholdersOf(enVal)) {
+        issues.push(`i18n placeholder mismatch for "${k}": zh={${placeholdersOf(zhVal)}} vs en={${placeholdersOf(enVal)}}`);
+      }
+    }
+  }
+
   return issues;
+}
+
+const VALID_COMPONENT_STATUSES = new Set(['implemented', 'partial', 'missing', 'excluded', 'deferred']);
+
+function auditUiComponentManifest(manifest, refDir) {
+  const components = manifest?.domains?.uiLayoutParity?.components;
+  const issues = [];
+  if (!Array.isArray(components)) {
+    return {
+      issues: ['parity-manifest.json missing domains.uiLayoutParity.components array'],
+      summary: null,
+    };
+  }
+  const seenIds = new Set();
+  const refRendererDir = refDir ? path.join(refDir, 'apps', 'desktop', 'src', 'renderer') : null;
+  const totals = { total: 0, inScope: 0, implemented: 0, partial: 0, missing: 0, excluded: 0, deferred: 0 };
+  const byMilestone = {};
+
+  for (const item of components) {
+    totals.total += 1;
+    if (!item.id || typeof item.id !== 'string') {
+      issues.push('uiLayoutParity.components entry missing string id');
+      continue;
+    }
+    if (seenIds.has(item.id)) {
+      issues.push(`Duplicate uiLayoutParity component id "${item.id}"`);
+    }
+    seenIds.add(item.id);
+
+    if (!VALID_COMPONENT_STATUSES.has(item.status)) {
+      issues.push(`Component "${item.id}" has invalid status "${item.status}"`);
+      continue;
+    }
+
+    const ms = item.milestone || 'UNASSIGNED';
+    if (!byMilestone[ms]) {
+      byMilestone[ms] = { total: 0, inScope: 0, implemented: 0, partial: 0, missing: 0, excluded: 0, deferred: 0 };
+    }
+    byMilestone[ms].total += 1;
+    totals[item.status] += 1;
+    byMilestone[ms][item.status] += 1;
+    if (item.status !== 'excluded' && item.status !== 'deferred') {
+      totals.inScope += 1;
+      byMilestone[ms].inScope += 1;
+    }
+
+    if (refRendererDir && item.upstream) {
+      const refFile = path.join(refRendererDir, item.upstream);
+      if (!fs.existsSync(refFile)) {
+        issues.push(`Component "${item.id}" upstream path not found: ${item.upstream}`);
+      }
+    }
+    if ((item.status === 'implemented' || item.status === 'partial') && item.target) {
+      const targetFile = path.join(ROOT, item.target);
+      if (!fs.existsSync(targetFile)) {
+        issues.push(`Component "${item.id}" target path not found: ${item.target}`);
+      }
+    }
+    if (item.status === 'implemented' && !item.target) {
+      issues.push(`Component "${item.id}" marked implemented without a target path`);
+    }
+  }
+
+  const pct = (num, den) => (den > 0 ? Number(((num / den) * 100).toFixed(1)) : 0);
+  const milestones = {};
+  for (const ms of Object.keys(byMilestone).sort()) {
+    const m = byMilestone[ms];
+    milestones[ms] = {
+      ...m,
+      implementedPct: pct(m.implemented, m.inScope),
+      touchedPct: pct(m.implemented + m.partial, m.inScope),
+    };
+  }
+
+  return {
+    issues,
+    summary: {
+      ...totals,
+      implementedPct: pct(totals.implemented, totals.inScope),
+      touchedPct: pct(totals.implemented + totals.partial, totals.inScope),
+      byMilestone: milestones,
+    },
+  };
 }
 
 function main() {
@@ -380,6 +505,7 @@ function main() {
   const awbViolations = checkAwbRedLines();
   const wiringWarnings = checkStoreHydrationWiring();
   const i18nBrandIssues = checkI18nAndBrandGuards(targetFiles);
+  const uiComponents = auditUiComponentManifest(manifest, refDir);
 
   const targetTeamPaths = extractTeamPaths(targetFiles);
   const targetRpcMethods = extractNodeRpcMethods(targetFiles, 'target');
@@ -422,10 +548,16 @@ function main() {
   }
 
   const report = {
-    ok: awbViolations.length === 0 && wiringWarnings.length === 0 && i18nBrandIssues.length === 0,
+    ok:
+      awbViolations.length === 0 &&
+      wiringWarnings.length === 0 &&
+      i18nBrandIssues.length === 0 &&
+      uiComponents.issues.length === 0,
     awbViolations,
     wiringWarnings,
     i18nBrandIssues,
+    uiComponentManifestIssues: uiComponents.issues,
+    uiComponentCoverage: uiComponents.summary,
     unusedTransportExports: unusedExports,
     targetCounts: {
       teamRestRoutes: targetTeamPaths.size,
@@ -450,6 +582,23 @@ function main() {
     for (const ib of i18nBrandIssues) console.log(`  [FAIL] ${ib}`);
     console.log(`Unused transport exports: ${unusedExports.length}`);
     for (const u of unusedExports) console.log(`  [UNUSED] ${u.file}: ${u.name}`);
+    if (uiComponents.summary) {
+      const s = uiComponents.summary;
+      console.log(
+        `UI Component Parity: ${s.implemented}/${s.inScope} implemented (${s.implementedPct}%), ${s.partial} partial, ${s.missing} missing, ${s.excluded} excluded, ${s.deferred} deferred`,
+      );
+      for (const [ms, m] of Object.entries(s.byMilestone)) {
+        console.log(
+          `  ${ms}: ${m.implemented}/${m.inScope} implemented (${m.implementedPct}%), ${m.partial} partial, ${m.missing} missing` +
+            (m.excluded ? `, ${m.excluded} excluded` : '') +
+            (m.deferred ? `, ${m.deferred} deferred` : ''),
+        );
+      }
+    }
+    if (uiComponents.issues.length > 0) {
+      console.log(`UI Component manifest issues: ${uiComponents.issues.length}`);
+      for (const ci of uiComponents.issues) console.log(`  [FAIL] ${ci}`);
+    }
     if (refStats) {
       console.log(`--- Reference Comparison (${refStats.refDir}) ---`);
       console.log(
@@ -465,7 +614,11 @@ function main() {
 
   if (
     awbViolations.length > 0 ||
-    (args.strictGuards && (wiringWarnings.length > 0 || unusedExports.length > 0 || i18nBrandIssues.length > 0))
+    (args.strictGuards &&
+      (wiringWarnings.length > 0 ||
+        unusedExports.length > 0 ||
+        i18nBrandIssues.length > 0 ||
+        uiComponents.issues.length > 0))
   ) {
     process.exit(1);
   }

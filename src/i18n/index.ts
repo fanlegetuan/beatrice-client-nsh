@@ -39,3 +39,10 @@ export function tr(key: string, fallback?: string): string {
   }
   return value;
 }
+
+export function trVars(key: string, vars: Record<string, string | number>): string {
+  return tr(key).replace(/\{(\w+)\}/g, (match, name: string) =>
+    Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match,
+  );
+}
+

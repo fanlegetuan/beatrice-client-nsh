@@ -2,7 +2,9 @@ import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { Spinner } from "../../components/Spinner";
+import { beatriceTooltip } from "../../components/ui";
 import { tr } from "../../i18n";
+import { openTextLightbox, openToolPayloadLightbox } from "../../state/lightboxStore";
 import { FONT, FONT_CODE, RADIUS } from "../../theme/scale";
 import { activeTheme, themeColor } from "../../theme/themeStore";
 import type { SoloToolCall } from "../../transport/types";
@@ -117,7 +119,8 @@ function baseName(path: string): string {
  * Compact tool activity row — port of upstream `components/chat/AgentActionRow.tsx` as used inside
  * the work group: a 16px status slot (spinner while running, check when done), the verb, the
  * display param (file chip for read/edit, plain text otherwise), `+a -d` stats, and an 18px chevron
- * slot. Expanding opens the inline input/result box (msg-user bg/border, radius 6, mono 13).
+ * slot. Expanding opens the inline input/result box (msg-user bg/border, radius 6, mono 13) with
+ * pop-out triggers for `ToolPayloadLightbox` and `TextLightbox`.
  */
 export function ToolCallCard(props: {
   toolCall: SoloToolCall;
@@ -132,6 +135,39 @@ export function ToolCallCard(props: {
   const stats = () => toolDiffStats(diffLines());
   const fileChip = () => (kind() === "read" || kind() === "edit") && Boolean(props.toolCall.summary.trim());
   const expanded = () => props.toolCall.expanded;
+
+  const handleExpandPayload = () => {
+    const tc = props.toolCall;
+    if (diffLines()) {
+      openToolPayloadLightbox({
+        payload: {
+          kind: "diff",
+          files: [
+            {
+              key: tc.id,
+              filePath: tc.summary.trim() || tc.name,
+              diffs: [{ key: `${tc.id}-0`, rawDiff: tc.output }],
+            },
+          ],
+        },
+      });
+      return;
+    }
+    openToolPayloadLightbox({
+      payload: {
+        kind: "json",
+        title: `${tc.name}${tc.summary ? ` · ${baseName(tc.summary)}` : ""}`,
+        toolInput: tc.summary ? { target: tc.summary } : { tool: tc.name },
+        toolResult: tc.output || undefined,
+      },
+    });
+  };
+
+  const handleOpenFilePreview = () => {
+    const target = props.toolCall.summary.trim();
+    if (!target) return;
+    openTextLightbox({ filePath: target });
+  };
 
   return (
     <View testID={`tool-card-${kind()}-${props.toolCall.id}`} style={{ minWidth: 0 }}>
@@ -252,11 +288,61 @@ export function ToolCallCard(props: {
             gap: 8,
           }}
         >
-          <If when={Boolean(props.toolCall.summary)}>
-            <Text style={{ fontFamily: FONT_CODE, fontSize: FONT.xs, lineHeight: 17, color: tokens().textPrimary }}>
-              {props.toolCall.summary}
-            </Text>
-          </If>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <If
+              when={Boolean(props.toolCall.summary)}
+              else={<View style={{ flex: 1 }} />}
+            >
+              <Text
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontFamily: FONT_CODE,
+                  fontSize: FONT.xs,
+                  lineHeight: 17,
+                  color: tokens().textPrimary,
+                  numberOfLines: 1,
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {props.toolCall.summary}
+              </Text>
+            </If>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
+              <If when={fileChip()}>
+                <Button
+                  testID={`tool-preview-file-${props.toolCall.id}`}
+                  tooltip={beatriceTooltip(props.toolCall.summary)}
+                  onPress={handleOpenFilePreview}
+                  hoverStyle={{ backgroundColor: themeColor("msg-code-inline-bg", tokens().surfaceHover) }}
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: RADIUS.full,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icon name="file-text" size={12} color={muted()} />
+                </Button>
+              </If>
+              <Button
+                testID={`tool-expand-${props.toolCall.id}`}
+                tooltip={beatriceTooltip(tr("lightbox.expand"))}
+                onPress={handleExpandPayload}
+                hoverStyle={{ backgroundColor: themeColor("msg-code-inline-bg", tokens().surfaceHover) }}
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: RADIUS.full,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Icon name="maximize-2" size={12} color={muted()} />
+              </Button>
+            </View>
+          </View>
           <If when={Boolean(props.toolCall.summary) && Boolean(props.toolCall.output)}>
             <View style={{ height: 1, backgroundColor: muted(), opacity: 0.2 }} />
           </If>

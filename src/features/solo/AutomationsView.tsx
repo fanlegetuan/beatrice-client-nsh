@@ -1,10 +1,17 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input, Select, type SelectItem } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { FastModeToggle } from "../../components/new-chat/FastModeToggle";
+import { VendorSegmentedSwitcher } from "../../components/new-chat/VendorSegmentedSwitcher";
+import {
+  agentKindOfEngine,
+  engineOfAgentKind,
+} from "../../components/new-chat/unifiedModelSelectionModel";
 import { AppSwitch, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   activeWorkspace,
+  capabilitiesByEngine,
   connectionMode,
   credentials,
   refreshCurrentCredentials,
@@ -22,11 +29,6 @@ import {
 } from "../../state/schedulerHostStore";
 import { activeTheme } from "../../theme/themeStore";
 import type { AgentEngine } from "../../transport/types";
-
-const ENGINE_OPTS: SelectItem[] = [
-  { value: "claude-code", title: "Claude Code" },
-  { value: "codex", title: "Codex" },
-];
 
 const lastTriggeredMinuteBySchedule = new Map<string, string>();
 
@@ -66,6 +68,7 @@ export function AutomationsView() {
   const formWsUri = signal(activeWorkspace()?.rootUri ?? "awb://beatrice-client-nsh");
   const formEngine = signal<AgentEngine>("claude-code");
   const formMode = signal<"agent" | "script">("agent");
+  const formFastMode = signal(false);
   const formCron = signal("0 9 * * *");
   const formPrompt = signal("");
   const formPreHook = signal("");
@@ -95,11 +98,14 @@ export function AutomationsView() {
       formError.set("pre-run hook is not supported for SSH projects yet");
       return;
     }
+    const canFast =
+      formMode() === "agent" && Boolean(capabilitiesByEngine()[formEngine()]?.hasFastMode);
     const res = createAutomationAction({
       name: createdName,
       workspaceUri: formWsUri(),
       engine: formEngine(),
       mode: formMode(),
+      fastMode: canFast && formFastMode(),
       cron: formCron(),
       prompt: formPrompt(),
     });
@@ -114,6 +120,7 @@ export function AutomationsView() {
     formName.set("");
     formPrompt.set("");
     formPreHook.set("");
+    formFastMode.set(false);
     showToast({ title: tr("toast.automationCreated"), description: createdName, tone: "success" });
   }
 
@@ -277,43 +284,27 @@ export function AutomationsView() {
               }
             />
 
-            <Select
+            <VendorSegmentedSwitcher
               testID="auto-new-engine"
-              items={ENGINE_OPTS}
-              value={formEngine()}
-              onChange={({ value }) => {
-                if (value === "claude-code" || value === "codex") formEngine.set(value);
+              value={engineOfAgentKind(formEngine())}
+              dense
+              width={220}
+              onChange={(next) => {
+                const nextEngine = agentKindOfEngine(next);
+                formEngine.set(nextEngine);
+                if (!capabilitiesByEngine()[nextEngine]?.hasFastMode) {
+                  formFastMode.set(false);
+                }
               }}
-              offset={4}
-              popupStyle={{
-                backgroundColor: tokens().surfaceElevated,
-                borderWidth: 1,
-                borderColor: tokens().borderDefault,
-                borderRadius: 8,
-                padding: 4,
-              }}
-              itemStyle={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, fontSize: 13, color: tokens().textPrimary }}
-              trigger={
-                <View
-                  style={{
-                    height: 32,
-                    paddingHorizontal: 10,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    borderColor: tokens().borderDefault,
-                    backgroundColor: tokens().surfaceElevated,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
-                    {formEngine() === "codex" ? "Codex" : "Claude Code"}
-                  </Text>
-                  <Icon name="chevron-down" size={12} color={tokens().textTertiary} />
-                </View>
-              }
             />
+
+            <If when={formMode() === "agent" && Boolean(capabilitiesByEngine()[formEngine()]?.hasFastMode)}>
+              <FastModeToggle
+                testID="auto-new-fast-toggle"
+                enabled={formFastMode()}
+                onToggle={() => formFastMode.set(!formFastMode())}
+              />
+            </If>
 
             <View style={{ width: 120 }}>
               <Input
@@ -343,7 +334,10 @@ export function AutomationsView() {
             </Button>
             <Button
               testID="auto-new-mode-script"
-              onPress={() => formMode.set("script")}
+              onPress={() => {
+                formMode.set("script");
+                formFastMode.set(false);
+              }}
               style={{
                 paddingHorizontal: 12,
                 paddingVertical: 5,

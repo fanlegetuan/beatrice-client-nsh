@@ -4,11 +4,15 @@ import type { AgentEvent } from "../../agent/types";
 import { customMcpServers } from "../settingsP1Store";
 import { DEMO_STREAM_REPLY } from "../../transport/mockScenario";
 import { applyLiveAgentTaskUpdate } from "../rightSidebarExtrasStore";
+import { scheduleHomeUsageDashboardRefresh } from "../p2NodeStore";
+import { dispatchSoloTurnNotification } from "../../app/notificationsController";
+import { reportSilentError } from "../diagnosticsStore";
 import {
   applySessionTodoUpdate,
   clearPendingNativeFork,
   enqueueFollowUpMessage,
   followUpBehavior,
+  markQueuedSteering,
   popNextQueuedMessage,
   queueSteerUncertainBySession,
   queuedMessagesBySession,
@@ -21,14 +25,37 @@ import {
   setPendingAsk,
   setPendingPlan,
   setQueuePaused,
+  steeringQueuedIdsBySession,
 } from "../soloInteractionStore";
 import {
   composerAttachments,
   createManagedWorktreeForSession,
+  personalSkills,
+  referenceDirsByWorkspace,
   soloView,
   userSystemPrompt,
+  worktreeBranch,
+  worktreeCreatingBranch,
+  worktreeDetectData,
+  worktreeDetectLoading,
   worktreeEnabled,
 } from "../m3Store";
+import { appendReferenceDirsToSystemPrompt } from "../../components/new-chat/composerPalettesModel";
+import { resolvePendingQueueRowMeta, resolveWorktreeSendGate } from "../../components/new-chat/worktreeQueueModel";
+import { hasExplicitQuoteMarkers } from "../../components/chat/chatQuotesModel";
+import {
+  buildLocalContextUsageEstimate,
+  type AgentTaskCardData,
+  type HelpCommandItem,
+} from "../../components/chat/chatCardsModel";
+import {
+  AWB_QUOTA_EXCEEDED_REASON,
+  AWB_QUOTA_RESUME_WHEN_RECOVERED,
+  resolveModelUnavailableReason,
+} from "../../components/chat/chatErrorsModel";
+import { setLiveSessionError } from "../chatBannersStore";
+import { normalizeSessionControlsForEngine } from "../../components/new-chat/composerControlsModel";
+import { tr } from "../../i18n";
 import type { AgentEngine, SoloMessage } from "../../transport/types";
 import {
   getNativeStore,
@@ -44,6 +71,7 @@ import {
   streamingTokenCount,
   streamingTokensPerSec,
   interruptedCandidates,
+  capabilitiesByEngine,
   activeWorkspace,
   activeSession,
   activeModelsForSession,
@@ -76,6 +104,7 @@ export async function runAutomationInSolo(auto: {
   name: string;
   workspaceUri: string;
   engine: AgentEngine;
+  fastMode?: boolean;
   prompt: string;
 }): Promise<void> {
   const targetWs = workspaces().find((w) => w.rootUri === auto.workspaceUri) ?? activeWorkspace();
@@ -83,9 +112,27 @@ export async function runAutomationInSolo(auto: {
   createSoloSession(wsId);
   const sess = activeSession();
   if (sess) {
+    const caps = capabilitiesByEngine()[auto.engine];
+    const normalized = normalizeSessionControlsForEngine({
+      prevPermissionMode: sess.permissionMode,
+      prevEffort: sess.effort,
+      prevFastMode: Boolean(auto.fastMode),
+      targetEngine: auto.engine,
+      capabilities: caps,
+    });
     sessions.set(
       sessions().map((s) =>
-        s.id === sess.id ? { ...s, title: auto.name, engine: auto.engine } : s,
+        s.id === sess.id
+          ? {
+              ...s,
+              title: auto.name,
+              engine: auto.engine,
+              model: normalized.model,
+              permissionMode: normalized.permissionMode,
+              effort: normalized.effort,
+              fastMode: normalized.fastMode,
+            }
+          : s,
       ),
     );
   }
@@ -186,6 +233,7 @@ function drainNextQueuedTurn(sessionId: string): void {
 }
 
 function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEvent): void {
+  dispatchSoloTurnNotification(sessionId, ev);
   if (ev.type === "text_delta") {
     patchMessage(sessionId, assistantId, (m) => {
       const nextContent = m.content + ev.text;
@@ -217,12 +265,34 @@ function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEv
       ),
     }));
   } else if (ev.type === "todo_update") {
-    applySessionTodoUpdate(sessionId, ev.items, ev.source, ev.clear);
+    const msgIdx = Math.max(0, (messagesBySession()[sessionId]?.length ?? 1) - 1);
+    applySessionTodoUpdate(sessionId, ev.items, ev.source, ev.clear, msgIdx);
+    patchMessage(sessionId, assistantId, (m) => ({
+      ...m,
+      inlinePlanTodos: ev.clear ? [] : ev.items,
+    }));
   } else if (ev.type === "turn_diff_update") {
     recordTurnChanges(assistantId, ev.diff, ev.files);
   } else if (ev.type === "agent_task_update") {
     applyLiveAgentTaskUpdate(ev.update);
     agentTaskUpdateListener?.(sessionId, ev.update);
+    patchMessage(sessionId, assistantId, (m) => {
+      const existing = m.agentTasks ?? [];
+      const nextTitle = ev.update.title ?? ev.update.description ?? ev.update.lastToolName;
+      const patchFields: Partial<AgentTaskCardData> = {
+        provider: ev.update.provider,
+        status: ev.update.status,
+        ...(ev.update.taskType !== undefined ? { taskType: ev.update.taskType } : {}),
+        ...(nextTitle !== undefined ? { title: nextTitle } : {}),
+        ...(ev.update.usage !== undefined ? { usage: ev.update.usage } : {}),
+      };
+      const idx = existing.findIndex((t) => t.taskId === ev.update.taskId);
+      const nextTasks =
+        idx >= 0
+          ? existing.map((t, i) => (i === idx ? { ...t, ...patchFields } : t))
+          : [...existing, { taskId: ev.update.taskId, ...patchFields } as AgentTaskCardData];
+      return { ...m, agentTasks: nextTasks };
+    });
   } else if (ev.type === "user_uuid") {
     const uid = lastUserMessageIdBySession[sessionId];
     if (uid) recordUserMessageUuid(uid, ev.uuid);
@@ -274,28 +344,75 @@ function applyRealAgentEvent(sessionId: string, assistantId: string, ev: AgentEv
       streamingTokenCount.set(ev.usage.outputTokens);
     }
     setErrorRetryText(sessionId, undefined);
+    setLiveSessionError(sessionId, null);
     patchMessage(sessionId, assistantId, (m) => ({
       ...m,
       streaming: false,
       ...(ev.usage ? { usage: ev.usage } : {}),
     }));
     isStreaming.set(false);
+    sealSessionTodos(sessionId);
     syncRealPersistence(sessionId);
     void refreshReviewEvidence();
+    scheduleHomeUsageDashboardRefresh(connectionMode(), credentials(), refreshCurrentCredentials);
     setTimeout(() => drainNextQueuedTurn(sessionId), 0);
   } else if (ev.type === "quota_exceeded" || ev.type === "error") {
     const failedPrompt = lastSentPromptBySession[sessionId];
     if (failedPrompt) setErrorRetryText(sessionId, failedPrompt);
-    patchMessage(sessionId, assistantId, (m) => ({
-      ...m,
-      streaming: false,
-      content: `${m.content}\n\n> **${ev.type === "quota_exceeded" ? "额度受限" : "错误"}**：${ev.message}`,
-    }));
+    const reason =
+      ev.type === "quota_exceeded"
+        ? AWB_QUOTA_EXCEEDED_REASON
+        : resolveModelUnavailableReason(ev.message, null);
+    const quotaResumeAt =
+      ev.type === "quota_exceeded"
+        ? (typeof ev.resetAt === "number" && Number.isFinite(ev.resetAt) && ev.resetAt > 0
+            ? ev.resetAt
+            : AWB_QUOTA_RESUME_WHEN_RECOVERED)
+        : null;
+    setLiveSessionError(sessionId, {
+      message: ev.message,
+      reason,
+      retryText: failedPrompt ?? null,
+      awbQuotaResumeAt: quotaResumeAt,
+    });
+    const errorRecord = {
+      rawMessage: ev.message,
+      reason,
+      kind: "reply-error" as const,
+      quotaResumeAt,
+    };
+    const existingList = messagesBySession()[sessionId] ?? [];
+    const curAssistant = existingList.find((m) => m.id === assistantId);
+    if (curAssistant && curAssistant.content.trim().length > 0) {
+      // Preserve partial assistant output and append a dedicated persisted error row.
+      patchMessage(sessionId, assistantId, (m) => ({ ...m, streaming: false }));
+      appendMessage(sessionId, {
+        id: `msg-err-${Date.now()}`,
+        sessionId,
+        role: "assistant",
+        content: "",
+        errorRecord,
+        createdAt: Date.now(),
+      });
+    } else {
+      patchMessage(sessionId, assistantId, (m) => ({
+        ...m,
+        streaming: false,
+        errorRecord,
+      }));
+    }
     isStreaming.set(false);
+    sealSessionTodos(sessionId, { turnFailed: true });
     syncRealPersistence(sessionId);
   } else if (ev.type === "closed") {
+    const wasStreaming = Boolean(
+      (messagesBySession()[sessionId] ?? []).find((m) => m.id === assistantId)?.streaming,
+    );
     patchMessage(sessionId, assistantId, (m) => (m.streaming ? { ...m, streaming: false } : m));
     isStreaming.set(false);
+    if (wasStreaming) {
+      sealSessionTodos(sessionId, { turnFailed: true });
+    }
   }
 }
 
@@ -344,16 +461,21 @@ export async function steerActiveTurn(text: string): Promise<boolean> {
 
 export async function steerQueuedMessageAction(sessionId: string, itemId: string): Promise<void> {
   const item = (queuedMessagesBySession()[sessionId] ?? []).find((q) => q.id === itemId);
-  if (!item) return;
-  removeQueuedMessage(sessionId, itemId);
-  const ok = await steerActiveTurn(item.text);
-  if (!ok) {
-    // Re-queue at front if steer was uncertain
-    const rest = queuedMessagesBySession()[sessionId] ?? [];
-    queuedMessagesBySession.set({
-      ...queuedMessagesBySession(),
-      [sessionId]: [item, ...rest],
-    });
+  if (!item || !resolvePendingQueueRowMeta(item).canSteer) return;
+  if ((steeringQueuedIdsBySession()[sessionId] ?? []).includes(itemId)) return;
+  markQueuedSteering(sessionId, itemId, true);
+  try {
+    // Upstream PendingQueuePanel.tsx:18-19: when paused / idle, row steer resumes and dispatches this row next.
+    if (!isStreaming()) {
+      removeQueuedMessage(sessionId, itemId);
+      setQueuePaused(sessionId, false);
+      await sendSoloMessage(item.text, { independent: true });
+      return;
+    }
+    const ok = await steerActiveTurn(item.text);
+    if (ok) removeQueuedMessage(sessionId, itemId);
+  } finally {
+    markQueuedSteering(sessionId, itemId, false);
   }
 }
 
@@ -362,7 +484,16 @@ export function resumeQueuedDrain(sessionId: string): void {
   drainNextQueuedTurn(sessionId);
 }
 
-export async function sendSoloMessage(overrideText?: string): Promise<void> {
+export async function sendSoloMessage(
+  overrideText?: string,
+  opts?: {
+    quotesEncoded?: boolean;
+    literalText?: boolean;
+    independent?: boolean;
+    delivery?: "queue" | "steer";
+  },
+): Promise<void> {
+  if (worktreeCreatingBranch()) return;
   const rawText = (overrideText ?? composerDraft()).trim();
   let sess = activeSession();
   const ws = activeWorkspace();
@@ -370,8 +501,11 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
 
   // Mid-turn follow-up handling: Queue vs Steer while active turn is streaming
   if (isStreaming()) {
-    composerDraft.set("");
-    if (followUpBehavior() === "steer") {
+    if (!opts?.independent) {
+      composerDraft.set("");
+    }
+    const mode = opts?.delivery ?? followUpBehavior();
+    if (mode === "steer") {
       await steerActiveTurn(rawText);
     } else {
       enqueueFollowUpMessage(sess.id, rawText, { kind: "user" });
@@ -379,7 +513,9 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
     return;
   }
 
-  // Client-side slash command interception before dispatching raw text to the model.
+  // Client-side slash command interception before dispatching raw text to the model
+  // (bypassed when `opts.literalText` is true, e.g. RichAnswer quick-send actions).
+  if (!opts?.literalText) {
   if (rawText === "/clear") {
     composerDraft.set("");
     messagesBySession.set({ ...messagesBySession(), [sess.id]: [] });
@@ -428,6 +564,7 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   }
   if (rawText === "/todos" && connectionMode() === "demo") {
     composerDraft.set("");
+    const msgIdx = Math.max(0, (messagesBySession()[sess.id]?.length ?? 1) - 1);
     applySessionTodoUpdate(
       sess.id,
       [
@@ -436,6 +573,8 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
         { id: "t3", content: "Run parity-audit --strict-guards & 31+ nsh tests", status: "pending" },
       ],
       "todo_write",
+      false,
+      msgIdx,
     );
     return;
   }
@@ -498,6 +637,18 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   }
   if (rawText.startsWith("/goal ")) {
     const objective = rawText.slice("/goal ".length).trim();
+    if (objective.toLowerCase() === "clear") {
+      composerDraft.set("");
+      setSessionGoal(sess.id, null);
+      appendMessage(sess.id, {
+        id: `msg-sys-${Date.now()}`,
+        sessionId: sess.id,
+        role: "assistant",
+        content: tr("goal.clear"),
+        createdAt: Date.now(),
+      });
+      return;
+    }
     if (objective) {
       composerDraft.set("");
       setSessionGoal(sess.id, objective, "active");
@@ -511,11 +662,121 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
       return;
     }
   }
+  if (rawText === "/help") {
+    composerDraft.set("");
+    const desktopCommands: HelpCommandItem[] = [
+      { name: "help", description: tr("solo.slash.help"), source: "desktop" },
+      { name: "cost", description: tr("solo.slash.cost"), source: "desktop" },
+      { name: "context", description: tr("solo.slash.context"), source: "desktop" },
+      { name: "pwd", description: tr("solo.slash.pwd"), source: "desktop" },
+      { name: "status", description: tr("solo.slash.status"), source: "desktop" },
+      { name: "plan", description: tr("solo.slash.plan"), source: "desktop" },
+      { name: "compact", description: tr("solo.slash.compact"), source: "desktop" },
+      { name: "savepoint", description: tr("solo.slash.savepoint"), source: "desktop" },
+      { name: "goal", description: tr("solo.slash.goal"), source: "desktop" },
+      { name: "clear", description: tr("solo.slash.clear"), source: "desktop" },
+    ];
+    const skillCommands: HelpCommandItem[] = personalSkills()
+      .filter((s) => s.enabled)
+      .map((s) => ({
+        name: s.name,
+        description: s.description ?? tr("solo.slash.personalSkill"),
+        source: "skill",
+      }));
+    appendMessage(sess.id, {
+      id: `msg-sys-help-${Date.now()}`,
+      sessionId: sess.id,
+      role: "assistant",
+      content: "",
+      systemCard: {
+        cardType: "help",
+        data: { commands: [...desktopCommands, ...skillCommands] },
+      },
+      createdAt: Date.now(),
+    });
+    return;
+  }
+  if (rawText === "/cost") {
+    composerDraft.set("");
+    const existing = messagesBySession()[sess.id] ?? [];
+    const totalTokens = existing.reduce(
+      (sum, m) => sum + (m.usage?.inputTokens ?? 0) + (m.usage?.outputTokens ?? 0),
+      0,
+    );
+    appendMessage(sess.id, {
+      id: `msg-sys-cost-${Date.now()}`,
+      sessionId: sess.id,
+      role: "assistant",
+      content: "",
+      systemCard: {
+        cardType: "cost",
+        data: { tokenUsage: totalTokens },
+      },
+      createdAt: Date.now(),
+    });
+    return;
+  }
+  if (rawText === "/context") {
+    composerDraft.set("");
+    const existing = messagesBySession()[sess.id] ?? [];
+    const usage = buildLocalContextUsageEstimate(existing, sess.model);
+    appendMessage(sess.id, {
+      id: `msg-sys-context-${Date.now()}`,
+      sessionId: sess.id,
+      role: "assistant",
+      content: "",
+      systemCard: {
+        cardType: "context",
+        data: { usage },
+      },
+      createdAt: Date.now(),
+    });
+    return;
+  }
+  if (rawText === "/pwd") {
+    composerDraft.set("");
+    appendMessage(sess.id, {
+      id: `msg-sys-pwd-${Date.now()}`,
+      sessionId: sess.id,
+      role: "assistant",
+      content: "",
+      systemCard: {
+        cardType: "pwd",
+        data: { workingDir: ws.rootUri },
+      },
+      createdAt: Date.now(),
+    });
+    return;
+  }
+  if (rawText === "/status") {
+    composerDraft.set("");
+    appendMessage(sess.id, {
+      id: `msg-sys-status-${Date.now()}`,
+      sessionId: sess.id,
+      role: "assistant",
+      content: "",
+      systemCard: {
+        cardType: "status",
+        data: {
+          model: sess.model,
+          effort: sess.effort ?? "medium",
+          permissionMode: sess.permissionMode,
+          workingDir: ws.rootUri,
+          isRunning: isStreaming(),
+        },
+      },
+      createdAt: Date.now(),
+    });
+    return;
+  }
   if (rawText === "/compact") {
     composerDraft.set("");
     const existing = messagesBySession()[sess.id] ?? [];
+    const preTokens = buildLocalContextUsageEstimate(existing, sess.model).totalTokens;
     if (existing.length > 6) {
       const kept = existing.slice(-4);
+      const postTokens = buildLocalContextUsageEstimate(kept, sess.model).totalTokens;
+      const boundaryTs = Math.min(Date.now(), (kept[0]?.createdAt ?? Date.now()) - 1);
       messagesBySession.set({
         ...messagesBySession(),
         [sess.id]: [
@@ -523,8 +784,17 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
             id: `msg-sys-compact-${Date.now()}`,
             sessionId: sess.id,
             role: "assistant",
-            content: `已压缩更早的 ${existing.length - 4} 条消息以节省上下文窗口。`,
-            createdAt: Date.now(),
+            content: "",
+            systemCard: {
+              cardType: "compact",
+              data: {
+                trigger: "manual",
+                preTokens,
+                postTokens,
+                durationMs: 400,
+              },
+            },
+            createdAt: boundaryTs,
           },
           ...kept,
         ],
@@ -532,40 +802,71 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
       syncRealPersistence(sess.id);
       return;
     }
+    appendMessage(sess.id, {
+      id: `msg-sys-compact-${Date.now()}`,
+      sessionId: sess.id,
+      role: "assistant",
+      content: "",
+      systemCard: {
+        cardType: "compact",
+        data: {
+          trigger: "manual",
+          preTokens,
+          postTokens: preTokens,
+        },
+      },
+      createdAt: Date.now(),
+    });
+    return;
   }
+  } // end if (!opts?.literalText)
 
-  const atts = composerAttachments();
+  const atts = opts?.independent ? [] : composerAttachments();
   const attPrefix = atts.length
     ? `${atts.map((a) => `[附件: ${a.remotePath} (${a.size} B)]`).join(" ")}\n\n`
     : "";
   const outgoingText = `${attPrefix}${rawText}`;
   lastSentPromptBySession[sess.id] = outgoingText;
   setErrorRetryText(sess.id, undefined);
+  setLiveSessionError(sess.id, null);
 
-  if (worktreeEnabled() && !sess.worktreeBranch && ws.kind === "awb" && ws.rootUri !== "awb://default") {
+  const wtGate = resolveWorktreeSendGate({
+    cwd: ws.rootUri,
+    worktreeEnabled: worktreeEnabled(),
+    hasSessionWorktree: Boolean(sess.worktreeBranch),
+    detectLoading: worktreeDetectLoading(),
+    detectData: worktreeDetectData(),
+  });
+  if (wtGate === "block") {
+    // Fail-closed (upstream WorktreeChipsRow): keep draft intact & never silently start in the main repo.
+    setLiveSessionError(sess.id, {
+      message: tr(worktreeDetectLoading() ? "newChat.worktree.detecting" : "newChat.worktree.detectFailed"),
+      reason: "worktree_not_ready",
+    });
+    return;
+  }
+  if (wtGate === "create") {
+    const targetBranch = worktreeBranch() || worktreeDetectData()?.currentBranch || "main";
+    worktreeCreatingBranch.set(targetBranch);
     try {
-      const wt = await createManagedWorktreeForSession(
-        connectionMode(),
-        credentials(),
-        ws.rootUri,
-        refreshCurrentCredentials,
-      );
-      sessions.set(
-        sessions().map((item) =>
-          item.id === sess!.id
-            ? { ...item, worktreeBranch: wt.branch, worktreePath: wt.rel }
-            : item,
-        ),
-      );
+      const wt = await createManagedWorktreeForSession(connectionMode(), credentials(), ws.rootUri, refreshCurrentCredentials);
+      sessions.set(sessions().map((item) => (item.id === sess!.id ? { ...item, worktreeBranch: wt.branch, worktreePath: wt.rel } : item)));
       sess = activeSession()!;
       syncRealPersistence(sess.id);
-    } catch {
-      // Keep running in workspace root if worktree creation fails gracefully
+    } catch (err) {
+      reportSilentError("soloTurnActions.worktreeCreate", err);
+      const errMsg = err instanceof Error ? err.message : tr("newChat.worktree.detectFailed");
+      setLiveSessionError(sess.id, { message: errMsg, reason: "worktree_create_failed" });
+      return;
+    } finally {
+      worktreeCreatingBranch.set(null);
     }
   }
 
-  composerDraft.set("");
-  composerAttachments.set([]);
+  if (!opts?.independent) {
+    composerDraft.set("");
+    composerAttachments.set([]);
+  }
   const userMsgId = `msg-u-${Date.now()}`;
   lastUserMessageIdBySession[sess.id] = userMsgId;
   appendMessage(sess.id, {
@@ -573,6 +874,7 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
     sessionId: sess.id,
     role: "user",
     content: outgoingText,
+    ...(opts?.quotesEncoded || hasExplicitQuoteMarkers(outgoingText) ? { quotesEncoded: true } : {}),
     createdAt: Date.now(),
   });
 
@@ -606,13 +908,17 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
         : ws.rootUri;
 
     try {
+      const effectiveSystemPrompt = appendReferenceDirsToSystemPrompt(
+        userSystemPrompt(),
+        referenceDirsByWorkspace()[ws.rootUri] ?? [],
+      );
       await dispatchRealAgentTurn({
         creds,
         session: effectiveSession,
         workspaceRootUri: effectiveRootUri,
         catalogIds,
         text: outgoingText,
-        userSystemPrompt: userSystemPrompt(),
+        userSystemPrompt: effectiveSystemPrompt,
         customMcpServers: customMcpServers(),
         forkSession,
         resumeSessionAt: lineage?.forkedAtTurnId ?? null,
@@ -636,11 +942,14 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
         onEvent: (ev) => applyRealAgentEvent(sess.id, assistantId, ev),
       });
     } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const reason = resolveModelUnavailableReason(rawMsg, null);
       setErrorRetryText(sess.id, outgoingText);
+      setLiveSessionError(sess.id, { message: rawMsg, reason, retryText: outgoingText, queuedSendRecovery: true });
       patchMessage(sess.id, assistantId, (m) => ({
         ...m,
         streaming: false,
-        content: `**运行错误**：${err instanceof Error ? err.message : String(err)}`,
+        errorRecord: { rawMessage: rawMsg, reason, kind: "reply-error" },
       }));
       isStreaming.set(false);
       syncRealPersistence(sess.id);
@@ -663,7 +972,8 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
   isStreaming.set(true);
 
   let cursor = 0;
-  const step = 18;
+  const slowDemo = outgoingText.includes("[slow-demo]");
+  const step = slowDemo ? 1 : 18;
   setStreamTimer(setInterval(() => {
     cursor = Math.min(fullText.length, cursor + step);
     const done = cursor >= fullText.length;
@@ -683,5 +993,5 @@ export async function sendSoloMessage(overrideText?: string): Promise<void> {
       );
       setTimeout(() => drainNextQueuedTurn(sess.id), 0);
     }
-  }, 24));
+  }, slowDemo ? 250 : 24));
 }

@@ -11,7 +11,8 @@ export type RightSidebarTab =
   | "subagents"
   | "tasks"
   | "sidechat"
-  | "orca";
+  | "orca"
+  | "resource-usage";
 export type SoloViewMode = "chat" | "automations" | "plugins" | "workdir-browse";
 export type TeamNavPage =
   | "inbox"
@@ -41,6 +42,21 @@ export interface AwbSessionCredentials {
   nodeExpiresAt: number;
 }
 
+export interface ServerModelPricing {
+  currency: "USD" | "CNY";
+  inputPerMtok: number;
+  outputPerMtok: number;
+  cacheReadPerMtok?: number;
+  cacheCreatePerMtok?: number;
+  effectiveInputPerMtok?: number;
+  effectiveOutputPerMtok?: number;
+  effectiveCacheReadPerMtok?: number;
+  effectiveCacheCreatePerMtok?: number;
+  free?: boolean;
+  source?: "gateway" | "reference" | "subscription-reference";
+  approximate?: boolean;
+}
+
 export interface ServerModelInfo {
   id: string;
   label: string;
@@ -48,7 +64,15 @@ export interface ServerModelInfo {
   isDefault?: boolean;
   supportsFastMode?: boolean;
   effortLevels?: string[];
+  defaultEffort?: string | null;
   description?: string;
+  contextWindow?: number;
+  icon?: string;
+  providerId?: string;
+  providerName?: string;
+  providerAccessKind?: "managed" | "subscription" | "api-key";
+  sortOrder?: number;
+  pricing?: ServerModelPricing;
 }
 
 export interface AgentCapabilitiesSummary {
@@ -136,17 +160,46 @@ export interface SoloMessageUsage {
   costUsd?: number;
 }
 
+import type { SoloTodoItem } from "../agent/types";
+import type {
+  AgentTaskCardData,
+  GeneratedFileRef,
+  SessionHandoffCardData,
+  SystemCardPayload,
+} from "../components/chat/chatCardsModel";
+import type { SoloErrorRecord } from "../components/chat/chatErrorsModel";
+import type { ChatMediaAttachment } from "../components/chat/chatMediaModel";
+import type { AgentInputReference } from "../components/chat/inlineChipsModel";
+
 export interface SoloMessage {
   id: string;
   sessionId: string;
   role: "user" | "assistant";
   content: string;
+  /** True when user message contains composer-encoded quote blocks (`<!-- cindy-composer-quote -->` or legacy leading blockquotes). */
+  quotesEncoded?: boolean;
   thinking?: string;
   thinkingExpanded?: boolean;
   streaming?: boolean;
   toolCalls?: SoloToolCall[];
   approval?: SoloApprovalRequest;
   usage?: SoloMessageUsage;
+  /** Structured local/lifecycle system card (help/cost/context/pwd/status/compact/goal/auto-resume/agent-switch/cmd/review/mcp-app). */
+  systemCard?: SystemCardPayload;
+  /** Clickable cross-session handoff card (upstream SessionHandoffCard). */
+  handoff?: SessionHandoffCardData;
+  /** Explicit turn-generated file chips & document artifacts (upstream GeneratedFilesCard). */
+  generatedFiles?: GeneratedFileRef[];
+  /** Inline Subagent / Workflow / Background Bash task cards (upstream AgentTaskCard). */
+  agentTasks?: AgentTaskCardData[];
+  /** In-stream collapsible plan snapshot (upstream InlinePlanCard). */
+  inlinePlanTodos?: SoloTodoItem[];
+  /** Persisted turn error record (upstream `role='error'` row rendered via `ErrorMessageCard` / `ErrorTailErrorBanner`). */
+  errorRecord?: SoloErrorRecord;
+  /** Inline image / video / audio / video-site media attachments rendered in the message stream. */
+  mediaItems?: ChatMediaAttachment[];
+  /** Persisted Composer agent references rendered as SentAgentReferenceChip (upstream M2 Batch 6b). */
+  agentReferences?: AgentInputReference[];
   createdAt: number;
   /**
    * When the assistant turn stopped streaming (epoch ms). Drives the "Worked Xs" summary of the
@@ -157,10 +210,35 @@ export interface SoloMessage {
   workExpanded?: boolean;
 }
 
+export type SoloGoalStatus =
+  | "active"
+  | "paused"
+  | "blocked"
+  | "complete"
+  | "achieved"
+  | "budgetLimited"
+  | "usageLimited";
+
 export interface SoloGoalInfo {
   objective: string;
-  status: "active" | "achieved" | "paused";
+  status: SoloGoalStatus;
   updatedAt: number;
+  /** Goal start epoch ms (drives live 1s elapsed timer while status === "active"). */
+  startedAt?: number;
+  /** Number of turns executed under this goal. */
+  turnsUsed?: number;
+  /** Total tokens consumed under this goal. */
+  tokensUsed?: number;
+  /** Optional safety cap on autonomous turns (`null` = unlimited). */
+  maxTurns?: number | null;
+  /** Optional safety cap on token budget (`null` = unlimited). */
+  budgetTokens?: number | null;
+  /** Optional consecutive no-progress turn cap (`null` = unlimited; default 3). */
+  noProgressLimit?: number | null;
+  /** Unix ms when usage/capacity limit resets or retries (`null` outside usageLimited). */
+  usageResetAt?: number | null;
+  /** Last status transition reason (used for blocked notice & capacity backoff detection). */
+  lastReason?: string | null;
 }
 
 export interface SoloSessionItem {
@@ -179,6 +257,7 @@ export interface SoloSessionItem {
   fastMode?: boolean;
   serverSessionId?: string | null;
   resumeId?: string | null;
+  notificationsMuted?: boolean;
   updatedAt: number;
 }
 
@@ -235,6 +314,7 @@ export interface SoloAutomationItem {
   workspaceUri: string;
   engine: AgentEngine;
   mode: "agent" | "script";
+  fastMode?: boolean;
   cron: string;
   prompt: string;
   enabled: boolean;
@@ -269,7 +349,10 @@ export interface TeamSpaceItem {
   slug: string;
   role: string;
   issue_prefix: string;
+  icon?: string;
   description?: string;
+  context?: string;
+  settings?: Record<string, unknown>;
   pinned?: boolean;
   unread_count?: number;
 }
@@ -293,6 +376,7 @@ export interface TeamStatusEntry {
   id: string;
   key?: string;
   name: string;
+  description?: string;
   category?: "unstarted" | "started" | "done" | "closed" | string;
   color?: string;
   is_system?: boolean;
@@ -305,6 +389,8 @@ export interface TeamLabelEntry {
   color?: string;
   description?: string;
   resource_type?: "issue" | "skill";
+  usage_count?: number;
+  updated_at?: string;
 }
 
 export interface TeamProjectEntry {
@@ -319,10 +405,23 @@ export interface TeamInboxEntry {
   title: string;
   identifier: string;
   status_name: string;
+  status_key?: string;
+  status_category?: string | null;
   priority: "urgent" | "high" | "medium" | "low" | "none";
   unread: boolean;
   summary: string;
   updated_at: string;
+  created_at?: string;
+  type?: string;
+  actor_type?: string | null;
+  actor_id?: string | null;
+  actor_name?: string;
+  failed?: boolean;
+  failure_text?: string;
+  snoozed_until?: string | null;
+  can_unsubscribe_archive?: boolean;
+  goal_id?: string | null;
+  goal_title?: string | null;
 }
 
 export interface TeamCommentEntry {
@@ -333,6 +432,12 @@ export interface TeamCommentEntry {
   author_type: "member" | "employee" | "squad" | "system";
   content: string;
   revision?: number;
+  parent_id?: string | null;
+  thread_root_id?: string | null;
+  resolved_at?: string | null;
+  deleted_at?: string | null;
+  reactions?: Record<string, number>;
+  reacted_emojis?: string[];
   created_at: string;
 }
 
@@ -351,17 +456,34 @@ export interface TeamIssueDetail {
   title: string;
   description: string;
   status_id?: string;
+  status_key?: string;
   status_name: string;
+  status_category?: string | null;
   priority: "urgent" | "high" | "medium" | "low" | "none";
   assignee_id?: string;
   assignee_type?: "member" | "employee" | "squad";
   assignee_name: string;
+  creator_id?: string;
+  creator_type?: "member" | "employee" | "system";
+  project_id?: string | null;
+  goal_id?: string | null;
   parent_issue_id?: string | null;
+  start_date?: string | null;
+  due_date?: string | null;
   label_ids?: string[];
   meta?: Record<string, string>;
   revision?: number;
   attachments?: TeamIssueAttachmentItem[];
   reactions?: Record<string, number>;
+  archived_at?: string | null;
+  unblock?: {
+    owner_type?: string;
+    owner_id?: string;
+    owner_name?: string;
+    ask?: string;
+    issues?: Array<{ issue_id: string; identifier: string; title?: string; status?: string }>;
+  } | null;
+  created_at?: string;
   updated_at: string;
   comments: TeamCommentEntry[];
 }
@@ -373,33 +495,65 @@ export interface TeamIssueSummary {
   space_id: string;
   identifier: string;
   title: string;
+  description?: string;
   status_id?: string;
+  status_key?: string;
   status_name: string;
+  status_category?: string | null;
   priority: "urgent" | "high" | "medium" | "low" | "none";
   assignee_id?: string;
   assignee_type?: "member" | "employee" | "squad";
   assignee_name: string;
+  creator_id?: string;
+  creator_type?: "member" | "employee" | "squad";
   project_id?: string;
   parent_issue_id?: string | null;
   label_ids?: string[];
+  start_date?: string | null;
+  due_date?: string | null;
+  created_at?: string;
   updated_at: string;
+  position?: number;
+  child_progress?: { done: number; total: number } | null;
+  archived_at?: string | null;
 }
 
 export interface TeamGoalItem {
   id: string;
   title: string;
-  status: "waiting" | "active" | "achieved" | "cancelled" | "paused";
+  status: "waiting" | "active" | "running" | "achieved" | "cancelled" | "paused";
   progress: number;
   owner_name: string;
+  owner_type?: "employee" | "squad" | "member";
+  owner_id?: string;
   summary: string;
+  paused?: boolean;
+  situation?: "stalled" | "waiting" | null;
+  evaluated?: { met: number; total: number } | null;
+  due_date?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface TeamProjectDetail {
   id: string;
   name: string;
   status: string;
+  priority?: "urgent" | "high" | "medium" | "low" | "none";
   lead_name: string;
+  lead_type?: "member" | "employee" | null;
+  lead_id?: string | null;
+  visibility?: "workspace" | "private";
   open_issues: number;
+  issue_count?: number;
+  done_count?: number;
+  cancelled_count?: number;
+  resource_count?: number;
+  start_date?: string | null;
+  due_date?: string | null;
+  created_at?: string;
+  last_activity_at?: string;
+  archived_at?: string | null;
   summary: string;
 }
 
@@ -408,8 +562,27 @@ export interface TeamAutopilotItem {
   name: string;
   schedule: string;
   enabled: boolean;
+  status?: "active" | "paused" | "archived";
+  execution_mode?: "create_issue" | "run_only";
+  assignee_type?: "employee" | "squad" | "member";
+  assignee_id?: string;
+  creator_id?: string;
+  creator_name?: string;
+  trigger_kinds?: Array<"schedule" | "webhook">;
+  last_run_at?: string | null;
+  next_run_at?: string | null;
   last_run_status: string;
+  last_run_issue_id?: string | null;
+  last_run_failure_reason?: string | null;
+  last_run_active?: boolean;
+  created_at?: string;
+  can_write?: boolean;
   employee_name: string;
+}
+
+export interface TeamEmployeeStarter {
+  label: string;
+  prompt: string;
 }
 
 export interface TeamEmployeeDetail {
@@ -420,11 +593,29 @@ export interface TeamEmployeeDetail {
   model: string;
   role: string;
   status: "online" | "busy" | "idle" | "archived";
+  number?: number;
+  owner_id?: string;
+  owner_name?: string;
+  is_owner?: boolean;
+  can_manage?: boolean;
+  can_invoke?: boolean;
+  is_space_admin?: boolean;
   description?: string;
   instructions?: string;
   effort?: string;
   access?: "private" | "space" | "members";
+  access_members?: string[];
+  max_concurrent?: number;
+  memory_enabled?: boolean;
+  ssh_enabled?: boolean;
+  docs_enabled?: boolean;
+  host_enabled?: boolean;
+  allow_manage_employees?: boolean;
+  system_key?: "beatrice" | null;
+  starters?: TeamEmployeeStarter[];
   archived_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface TeamSquadDetail {
@@ -433,6 +624,12 @@ export interface TeamSquadDetail {
   description: string;
   member_ids: string[];
   leader_id?: string;
+  leader_name?: string;
+  creator_id?: string;
+  creator_name?: string;
+  member_count?: number;
+  archived_at?: string | null;
+  created_at?: string;
 }
 
 export interface TeamSkillItem {
@@ -441,6 +638,13 @@ export interface TeamSkillItem {
   description: string;
   content: string;
   version?: number;
+  origin?: { type: "manual" | "github" | "skills_sh" | "clawhub" | "runtime_local" | "solo"; source_url?: string } | null;
+  created_by?: string;
+  created_by_name?: string;
+  created_at?: string;
+  employee_count?: number;
+  can_manage?: boolean;
+  labels?: Array<{ id: string; name: string; color?: string }>;
   updated_at: string;
 }
 
@@ -448,10 +652,24 @@ export interface TeamChatSession {
   id: string;
   employee_id: string;
   employee_name: string;
+  employee_archived?: boolean;
+  can_invoke?: boolean;
   title: string;
+  project_id?: string | null;
+  issue_id?: string | null;
+  status?: "active" | "archived";
   unread_count: number;
+  has_unread?: boolean;
   pinned?: boolean;
+  pinned_at?: string | null;
   archived?: boolean;
+  last_message?: {
+    role: string;
+    content: string;
+    failure_reason?: string | null;
+    created_at?: string;
+  } | null;
+  created_at?: string;
   updated_at: string;
 }
 
@@ -463,6 +681,9 @@ export interface TeamChatMessage {
   content: string;
   run_id?: string | null;
   failure_reason?: string | null;
+  failure_dismissed?: boolean;
+  elapsed_ms?: number | null;
+  quick_actions?: Array<{ label: string; prompt: string; primary?: boolean }>;
   created_at: string;
 }
 
@@ -472,6 +693,8 @@ export interface TeamSpaceMember {
   display_name: string;
   role: "owner" | "admin" | "member" | "guest";
   kind?: "human" | "ai";
+  avatar?: string | null;
+  created_at?: string;
 }
 
 export interface TeamWorkflowItem {
@@ -480,7 +703,16 @@ export interface TeamWorkflowItem {
   name: string;
   description: string;
   is_default?: boolean;
-  steps: Array<{ status_key: string; handler_type?: string }>;
+  owner_id?: string | null;
+  project_ids?: string[];
+  steps: Array<{
+    status_key: string;
+    handler_type?: string;
+    handler?: { type: "none" | "employee" | "member" | "squad" | "project_lead"; id?: string };
+    instructions?: string;
+    next_status_key?: string;
+    back_status_key?: string;
+  }>;
 }
 
 export type QuickActionVisibility = "private" | "public";
@@ -495,6 +727,11 @@ export interface TeamQuickActionItem {
   target_type: QuickActionTargetType;
   target_id: string;
   target_name?: string;
+  target_missing?: boolean;
+  target_public?: boolean;
+  created_by?: string;
+  use_count?: number;
+  updated_at?: string;
   prompt: string;
   status?: "active" | "archived";
 }
@@ -578,19 +815,32 @@ export interface TeamTemplateItem {
   category: string;
   employees_count: number;
   skills_count: number;
+  version?: number;
+  source_space_id?: string;
+  source_space_name?: string;
+  published_by?: string;
+  published_by_name?: string;
+  can_withdraw?: boolean;
+  install_count?: number;
+  summary?: Partial<Record<string, number>>;
 }
 
 export interface TeamTemplatePreview {
   template_id: string;
-  items: Array<{ kind: string; name: string; conflict?: boolean }>;
+  version?: number;
+  items: Array<{ kind: string; key?: string; name: string; new_name?: string; conflict?: boolean }>;
 }
 
 export interface TeamTemplateInstallRecord {
   id: string;
   template_id: string;
   template_name: string;
+  template_version?: number;
+  latest_version?: number | null;
+  installed_by_name?: string;
   installed_at: string;
   undone?: boolean;
+  items?: Array<{ kind: string; id: string; name: string; present: boolean }>;
 }
 
 export interface WorkspaceGrepMatch {
@@ -626,13 +876,21 @@ export interface TeamPinRecord {
   item_type?: "issue" | "project" | "view";
   identifier: string;
   title: string;
+  unread?: boolean;
+  status?: string;
+  status_category?: string | null;
+  status_color?: string;
+  icon?: string;
+  visibility?: "workspace" | "private";
+  view_scope?: "issues" | "my";
 }
 
 export interface TeamIssueRunItem {
   id: string;
   issue_id: string;
+  employee_id?: string;
   employee_name: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled" | string;
+  status: "queued" | "running" | "dispatched" | "completed" | "failed" | "cancelled" | string;
   started_at: string;
   duration_ms?: number;
   tokens?: number;

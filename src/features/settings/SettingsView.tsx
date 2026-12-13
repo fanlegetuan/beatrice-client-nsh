@@ -1,6 +1,8 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
+import { TITLE_BAR_HEIGHT } from "../../components/layout/chromeLayoutModel";
+import { WINDOW_DRAG_DESKTOP } from "../../components/layout/windowDrag";
 import { currentLocale, tr } from "../../i18n";
 import {
   openSettingsAt,
@@ -59,15 +61,29 @@ export function SettingsView() {
         left: 0,
         right: 0,
         bottom: 0,
-        flexDirection: "row",
+        flexDirection: "column",
         backgroundColor: withBackdropAlpha(tokens().surface, wallpaperMode(), "f6"),
       }}
     >
+      {/* Invisible 46px window drag chrome strip matching upstream ContentHeader invisible-chrome
+          so macOS traffic lights (y=0..46) never overlap the back button and Win/Linux can drag
+          with hoisted WindowControls sitting cleanly at top-right. */}
+      <View
+        testID="settings-drag-bar"
+        desktop={WINDOW_DRAG_DESKTOP}
+        style={{
+          height: TITLE_BAR_HEIGHT,
+          width: "100%",
+          flexShrink: 0,
+        }}
+      />
+
+      <View style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" }}>
       <View
         style={{
           width: 260,
           minHeight: 0,
-          paddingTop: 22,
+          paddingTop: 4,
           paddingHorizontal: 14,
           paddingBottom: 18,
           borderRightWidth: 1,
@@ -232,6 +248,7 @@ export function SettingsView() {
       >
         <SettingsPanels />
       </Scroll>
+      </View>
     </View>
   );
 }

@@ -1,27 +1,33 @@
-import { Image, Text, View, type JSX } from "nsh";
-import { Button } from "nsh/base";
-import { tr } from "../../i18n";
-import { leftSidebarCollapsed, leftSidebarRail } from "../../state/appStore";
-import { activeTheme, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
-import { BRAND_ASSETS } from "../BrandLockup";
-import { Icon } from "../Icon";
-import { beatriceTooltip } from "../ui";
+import { View, type JSX } from "nsh";
+import { leftSidebarRail } from "../../state/appStore";
+import { activeTheme, themeColor, wallpaperMode, withBackdropAlpha } from "../../theme/themeStore";
+import { SPACE } from "../../theme/scale";
+import { TITLE_BAR_HEIGHT } from "../layout/chromeLayoutModel";
+import { WINDOW_DRAG_DESKTOP } from "../layout/windowDrag";
 import { ModeSwitcher } from "./ModeSwitcher";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarRailFooter, SidebarRailNav } from "./SidebarRail";
 
 /** Full-height Beatrice left rail chrome shared across Solo and Team modes. */
-export function SidebarShell(props: { testID?: string; children?: JSX.Element }) {
+export function SidebarShell(props: {
+  testID?: string;
+  /** Force expanded chrome (used by collapsed hover-peek overlay drawer). */
+  forceExpanded?: boolean;
+  children?: JSX.Element;
+}) {
   return (
-    <If when={!leftSidebarRail()} else={<SidebarShellRail testID={props.testID} />}>
+    <If
+      when={Boolean(props.forceExpanded) || !leftSidebarRail()}
+      else={<SidebarShellRail testID={props.testID} />}
+    >
       <SidebarShellExpanded testID={props.testID}>{props.children}</SidebarShellExpanded>
     </If>
   );
 }
 
 /**
- * Rail (78px) variant — upstream `Sidebar` with `isRail`: the 46px chrome row stays, the mode
- * switcher / top nav / list are replaced by the rail column and the footer by a centred avatar.
+ * Rail (78px) variant — upstream `Sidebar` with `isRail`: the 46px chrome drag row stays
+ * (floating ChromeActions sits above the top-left corner), followed by rail nav and footer.
  */
 function SidebarShellRail(props: { testID?: string }) {
   const tokens = () => activeTheme().tokens;
@@ -33,20 +39,18 @@ function SidebarShellRail(props: { testID?: string }) {
         width: "100%",
         minHeight: 0,
         minWidth: 0,
-        backgroundColor: withBackdropAlpha(tokens().sidebarBg, wallpaperMode(), "e6"),
+        backgroundColor: withBackdropAlpha(
+          themeColor("sidebar", tokens().sidebarBg),
+          wallpaperMode(),
+          "e6",
+        ),
       }}
     >
-      <View testID="sidebar-rail" style={{ height: 46, alignItems: "center", justifyContent: "center" }}>
-        <Button
-          testID="toggle-left-sidebar-btn"
-          tooltip={beatriceTooltip(tr("tooltip.collapseSidebar"), "Mod+B")}
-          onPress={() => leftSidebarCollapsed.set(true)}
-          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
-          style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
-        >
-          <Icon name="panel-left" size={15} color={tokens().textSecondary} />
-        </Button>
-      </View>
+      <View
+        testID="sidebar-rail"
+        desktop={WINDOW_DRAG_DESKTOP}
+        style={{ height: TITLE_BAR_HEIGHT, width: "100%", flexShrink: 0 }}
+      />
       <SidebarRailNav />
       <SidebarRailFooter />
     </View>
@@ -55,7 +59,6 @@ function SidebarShellRail(props: { testID?: string }) {
 
 function SidebarShellExpanded(props: { testID?: string; children?: JSX.Element }) {
   const tokens = () => activeTheme().tokens;
-  const dark = () => activeTheme().type === "dark";
 
   return (
     <View
@@ -65,57 +68,25 @@ function SidebarShellExpanded(props: { testID?: string; children?: JSX.Element }
         width: "100%",
         minHeight: 0,
         minWidth: 0,
-        backgroundColor: withBackdropAlpha(tokens().sidebarBg, wallpaperMode(), "e6"),
+        backgroundColor: withBackdropAlpha(
+          themeColor("sidebar", tokens().sidebarBg),
+          wallpaperMode(),
+          "e6",
+        ),
       }}
     >
+      {/* Top 46px draggable chrome row (upstream Sidebar.tsx): kept clear of brand text so
+          floating ChromeActions never collides even at 180px minimum width on macOS. */}
       <View
+        desktop={WINDOW_DRAG_DESKTOP}
         style={{
-          height: 46,
-          paddingHorizontal: 12,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
+          height: TITLE_BAR_HEIGHT,
+          width: "100%",
+          flexShrink: 0,
         }}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: 12,
-              overflow: "hidden",
-              borderWidth: 1,
-              borderColor: tokens().borderSubtle,
-            }}
-          >
-            <Image
-              src={dark() ? BRAND_ASSETS.headDark : BRAND_ASSETS.headLight}
-              style={{ width: 22, height: 22, objectFit: "cover" }}
-            />
-          </View>
-          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
-            {tr("app.title")}
-          </Text>
-        </View>
+      />
 
-        <Button
-          testID="toggle-left-sidebar-btn"
-          tooltip={beatriceTooltip(tr("tooltip.collapseSidebar"), "Mod+B")}
-          onPress={() => leftSidebarCollapsed.set(true)}
-          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 8,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon name="panel-left" size={15} color={tokens().textSecondary} />
-        </Button>
-      </View>
-
-      <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
+      <View style={{ paddingHorizontal: SPACE["3"], paddingBottom: SPACE["2.5"] }}>
         <ModeSwitcher />
       </View>
 

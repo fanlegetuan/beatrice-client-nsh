@@ -39,12 +39,24 @@ interface SessionExtendedMeta {
   effort?: string;
   fastMode?: boolean;
   goal?: SoloSessionItem["goal"];
+  /** Authoritative ordered message IDs so deleted/rewound rows never resurrect from SQLite. */
+  messageIds?: string[];
 }
 
 interface MessageExtendedMeta {
   thinking?: string;
   toolCalls?: SoloMessage["toolCalls"];
   completedAt?: number;
+  quotesEncoded?: boolean;
+  usage?: SoloMessage["usage"];
+  systemCard?: SoloMessage["systemCard"];
+  handoff?: SoloMessage["handoff"];
+  generatedFiles?: SoloMessage["generatedFiles"];
+  agentTasks?: SoloMessage["agentTasks"];
+  inlinePlanTodos?: SoloMessage["inlinePlanTodos"];
+  errorRecord?: SoloMessage["errorRecord"];
+  mediaItems?: SoloMessage["mediaItems"];
+  agentReferences?: SoloMessage["agentReferences"];
 }
 
 interface PersistedAccountBundle {
@@ -125,7 +137,7 @@ function toSafeEngine(v: string): AgentEngine {
 }
 
 function toSafePermissionMode(v: string): PermissionMode {
-  if (v === "acceptEdits" || v === "plan" || v === "bypassPermissions") return v;
+  if (v === "acceptEdits" || v === "plan" || v === "auto" || v === "bypassPermissions") return v;
   return "default";
 }
 
@@ -164,6 +176,7 @@ export function persistRealAccountState(
 
   if (store) {
     for (const s of sessionList) {
+      const msgs = msgMap[s.id] ?? [];
       sessionMetaMap[s.id] = {
         owner,
         serverSessionId: s.serverSessionId,
@@ -175,10 +188,15 @@ export function persistRealAccountState(
         effort: s.effort,
         fastMode: s.fastMode,
         goal: s.goal,
+        messageIds: msgs.map((m) => m.id),
       };
       const isDirty = !dirtySessionIds || dirtySessionIds.has(s.id);
       if (isDirty) {
         try {
+          // Clear stale deleted/rewound rows for this session before rewriting authoritative messages.
+          if (typeof store.deleteSession === "function") {
+            store.deleteSession(s.id);
+          }
           store.upsertSessionJson(
             JSON.stringify({
               id: s.id,
@@ -194,10 +212,43 @@ export function persistRealAccountState(
           // Ignore row failure
         }
       }
-      const msgs = msgMap[s.id] ?? [];
       for (const m of msgs) {
-        if (m.thinking || (m.toolCalls && m.toolCalls.length > 0) || m.completedAt !== undefined) {
-          msgMetaMap[m.id] = { thinking: m.thinking, toolCalls: m.toolCalls, completedAt: m.completedAt };
+        if (
+          m.thinking ||
+          (m.toolCalls && m.toolCalls.length > 0) ||
+          m.completedAt !== undefined ||
+          m.quotesEncoded ||
+          m.usage ||
+          m.systemCard ||
+          m.handoff ||
+          (m.generatedFiles && m.generatedFiles.length > 0) ||
+          (m.agentTasks && m.agentTasks.length > 0) ||
+          (m.inlinePlanTodos && m.inlinePlanTodos.length > 0) ||
+          m.errorRecord ||
+          (m.mediaItems && m.mediaItems.length > 0) ||
+          (m.agentReferences && m.agentReferences.length > 0)
+        ) {
+          msgMetaMap[m.id] = {
+            thinking: m.thinking,
+            toolCalls: m.toolCalls,
+            completedAt: m.completedAt,
+            ...(m.quotesEncoded ? { quotesEncoded: true } : {}),
+            ...(m.usage ? { usage: m.usage } : {}),
+            ...(m.systemCard ? { systemCard: m.systemCard } : {}),
+            ...(m.handoff ? { handoff: m.handoff } : {}),
+            ...(m.generatedFiles && m.generatedFiles.length > 0
+              ? { generatedFiles: m.generatedFiles }
+              : {}),
+            ...(m.agentTasks && m.agentTasks.length > 0 ? { agentTasks: m.agentTasks } : {}),
+            ...(m.inlinePlanTodos && m.inlinePlanTodos.length > 0
+              ? { inlinePlanTodos: m.inlinePlanTodos }
+              : {}),
+            ...(m.errorRecord ? { errorRecord: m.errorRecord } : {}),
+            ...(m.mediaItems && m.mediaItems.length > 0 ? { mediaItems: m.mediaItems } : {}),
+            ...(m.agentReferences && m.agentReferences.length > 0
+              ? { agentReferences: m.agentReferences }
+              : {}),
+          };
         }
         if (isDirty) {
           try {
@@ -392,15 +443,33 @@ export async function hydrateRealAccountState(
             updatedAt: row.updated_at,
           });
           const rawMsgs = parseJsonSafe<StoredMessageRow[]>(store.listMessagesJson(row.id), []);
-          hydratedMessages[row.id] = rawMsgs.map((m) => {
+          const idOrder = Array.isArray(ext.messageIds)
+            ? new Map(ext.messageIds.map((id, idx) => [id, idx]))
+            : null;
+          const filteredMsgs = idOrder
+            ? rawMsgs
+                .filter((m) => idOrder.has(m.id))
+                .sort((a, b) => (idOrder.get(a.id) ?? 0) - (idOrder.get(b.id) ?? 0))
+            : rawMsgs;
+          hydratedMessages[row.id] = filteredMsgs.map((m) => {
             const mExt = msgMetaMap[m.id];
             return {
               id: m.id,
               sessionId: m.session_id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
+              ...(mExt?.quotesEncoded ? { quotesEncoded: true } : {}),
               thinking: mExt?.thinking,
               toolCalls: mExt?.toolCalls,
+              ...(mExt?.usage ? { usage: mExt.usage } : {}),
+              ...(mExt?.systemCard ? { systemCard: mExt.systemCard } : {}),
+              ...(mExt?.handoff ? { handoff: mExt.handoff } : {}),
+              ...(mExt?.generatedFiles ? { generatedFiles: mExt.generatedFiles } : {}),
+              ...(mExt?.agentTasks ? { agentTasks: mExt.agentTasks } : {}),
+              ...(mExt?.inlinePlanTodos ? { inlinePlanTodos: mExt.inlinePlanTodos } : {}),
+              ...(mExt?.errorRecord ? { errorRecord: mExt.errorRecord } : {}),
+              ...(mExt?.mediaItems ? { mediaItems: mExt.mediaItems } : {}),
+              ...(mExt?.agentReferences ? { agentReferences: mExt.agentReferences } : {}),
               createdAt: m.created_at,
               completedAt: mExt?.completedAt,
               streaming: false,
@@ -444,6 +513,8 @@ export const PERSISTED_UI_PREF_KEYS = [
   "leftSidebarWidth",
   "leftSidebarRail",
   "rightSidebarWidth",
+  "rightSidebarDetached",
+  "rightSidebarWindowLastOpen",
 ] as const;
 
 export type PersistedUiPrefKey = (typeof PERSISTED_UI_PREF_KEYS)[number];

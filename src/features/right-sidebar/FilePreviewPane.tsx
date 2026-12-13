@@ -5,12 +5,15 @@ import { Icon } from "../../components/Icon";
 import { tr } from "../../i18n";
 import { openImageLightbox, openMermaidLightbox } from "../../state/lightboxStore";
 import { activeTheme } from "../../theme/themeStore";
+import { InlineHtmlPreview } from "./files/InlineHtmlPreview";
+import { isHtmlFilePath } from "./files/fileBrowserViewsModel";
 
-export type FilePreviewKind = "code" | "markdown" | "svg" | "image" | "pdf" | "drawio";
+export type FilePreviewKind = "code" | "markdown" | "html" | "svg" | "image" | "pdf" | "drawio";
 
 export function classifyFileKind(path: string): FilePreviewKind {
   const lower = path.toLowerCase();
   if (lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".mdx")) return "markdown";
+  if (isHtmlFilePath(lower)) return "html";
   if (lower.endsWith(".svg")) return "svg";
   if (/\.(png|jpe?g|gif|webp|bmp|ico)$/.test(lower)) return "image";
   if (lower.endsWith(".pdf")) return "pdf";
@@ -40,6 +43,7 @@ export interface FilePreviewPaneProps {
   isDirty: () => boolean;
   savingFile: () => boolean;
   renderPreviewMode: () => boolean;
+  previewActive?: boolean;
   onTogglePreviewMode: () => void;
   renamingPath: () => string | null;
   renameDraft: () => string;
@@ -53,7 +57,7 @@ export interface FilePreviewPaneProps {
   onDelete: () => void;
 }
 
-/** Right Sidebar file preview & inline code editor pane supporting Markdown, SVG, Image, PDF, and Draw.io diagrams. */
+/** Right Sidebar file preview & inline code editor pane supporting Markdown, HTML, SVG, Image, PDF, and Draw.io diagrams. */
 export function FilePreviewPane(props: FilePreviewPaneProps) {
   const tokens = () => activeTheme().tokens;
   const fileKind = () => classifyFileKind(props.selectedFilePath());
@@ -98,7 +102,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
                 </Text>
               </Button>
             </If>
-            <If when={fileKind() === "markdown" || fileKind() === "svg" || fileKind() === "drawio"}>
+            <If when={fileKind() === "markdown" || fileKind() === "html" || fileKind() === "svg" || fileKind() === "drawio"}>
               <Button
                 testID="rsb-file-preview-toggle"
                 onPress={() => props.onTogglePreviewMode()}
@@ -184,67 +188,78 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           when={props.renderPreviewMode() && fileKind() === "pdf"}
           else={
             <If
-              when={props.renderPreviewMode() && (fileKind() === "svg" || fileKind() === "image")}
+              when={props.renderPreviewMode() && fileKind() === "html"}
               else={
                 <If
-                  when={props.renderPreviewMode() && fileKind() === "drawio"}
+                  when={props.renderPreviewMode() && (fileKind() === "svg" || fileKind() === "image")}
                   else={
                     <If
-                      when={props.renderPreviewMode() && fileKind() === "markdown"}
+                      when={props.renderPreviewMode() && fileKind() === "drawio"}
                       else={
-                        <Editor
-                          testID="rsb-file-code-editor"
-                          value={props.editorDraft()}
-                          language={props.selectedFilePath() || "plaintext"}
-                          lineNumbers
-                          onChange={({ value }) => props.onChangeDraft(value)}
-                          style={{ flex: 1 }}
-                        />
+                        <If
+                          when={props.renderPreviewMode() && fileKind() === "markdown"}
+                          else={
+                            <Editor
+                              testID="rsb-file-code-editor"
+                              value={props.editorDraft()}
+                              language={props.selectedFilePath() || "plaintext"}
+                              lineNumbers
+                              onChange={({ value }) => props.onChangeDraft(value)}
+                              style={{ flex: 1 }}
+                            />
+                          }
+                        >
+                          <Scroll style={{ flex: 1 }}>
+                            <TextView markdown={props.editorDraft()} options={{ math: true, alerts: true }} selectable />
+                          </Scroll>
+                        </If>
                       }
                     >
-                      <Scroll style={{ flex: 1 }}>
-                        <TextView markdown={props.editorDraft()} options={{ math: true, alerts: true }} selectable />
-                      </Scroll>
+                      <View testID="rsb-drawio-preview" style={{ flex: 1, gap: 4 }}>
+                        <Button
+                          onPress={() => {
+                            const mmd = drawioXmlToMermaid(props.editorDraft());
+                            openMermaidLightbox(Mermaid.renderDataUri(mmd), mmd, props.selectedFilePath());
+                          }}
+                          style={{ flex: 1 }}
+                        >
+                          <Image
+                            src={Mermaid.renderDataUri(drawioXmlToMermaid(props.editorDraft()))}
+                            style={{ width: "100%", height: 150, objectFit: "contain" }}
+                          />
+                        </Button>
+                      </View>
                     </If>
                   }
                 >
-                  <View testID="rsb-drawio-preview" style={{ flex: 1, gap: 4 }}>
-                    <Button
-                      onPress={() => {
-                        const mmd = drawioXmlToMermaid(props.editorDraft());
-                        openMermaidLightbox(Mermaid.renderDataUri(mmd), mmd, props.selectedFilePath());
-                      }}
-                      style={{ flex: 1 }}
-                    >
-                      <Image
-                        src={Mermaid.renderDataUri(drawioXmlToMermaid(props.editorDraft()))}
-                        style={{ width: "100%", height: 150, objectFit: "contain" }}
-                      />
-                    </Button>
-                  </View>
+                  <Button
+                    testID="rsb-image-preview-btn"
+                    onPress={() => {
+                      const uri =
+                        fileKind() === "svg"
+                          ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(props.editorDraft())}`
+                          : props.editorDraft();
+                      openImageLightbox(uri, props.selectedFilePath());
+                    }}
+                    style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Image
+                      src={
+                        fileKind() === "svg"
+                          ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(props.editorDraft())}`
+                          : props.editorDraft()
+                      }
+                      style={{ width: "100%", height: 150, objectFit: "contain" }}
+                    />
+                  </Button>
                 </If>
               }
             >
-              <Button
-                testID="rsb-image-preview-btn"
-                onPress={() => {
-                  const uri =
-                    fileKind() === "svg"
-                      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(props.editorDraft())}`
-                      : props.editorDraft();
-                  openImageLightbox(uri, props.selectedFilePath());
-                }}
-                style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
-              >
-                <Image
-                  src={
-                    fileKind() === "svg"
-                      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(props.editorDraft())}`
-                      : props.editorDraft()
-                  }
-                  style={{ width: "100%", height: 150, objectFit: "contain" }}
-                />
-              </Button>
+              <InlineHtmlPreview
+                relPath={props.selectedFilePath()}
+                htmlContent={props.editorDraft()}
+                active={props.previewActive}
+              />
             </If>
           }
         >

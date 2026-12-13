@@ -269,6 +269,8 @@ export const REGISTERED_APP_SHORTCUTS: ReadonlyArray<AppShortcutDef> = [
   { id: "find-in-page", group: "general", scope: "app", labelZh: "页内查找", labelEn: "Find in Page", defaultCombo: "Mod+F", rebindable: true },
   { id: "new-maker", group: "general", scope: "app", labelZh: "新建 Solo 会话", labelEn: "New Solo Session", defaultCombo: "Mod+N", rebindable: true },
   { id: "open-terminal", group: "general", scope: "app", labelZh: "打开终端面板", labelEn: "Open Terminal", defaultCombo: "Ctrl+`", rebindable: true },
+  { id: "right-tab-prev", group: "general", scope: "app", labelZh: "上一个右侧栏标签页", labelEn: "Previous Right Sidebar Tab", defaultCombo: "Mod+Shift+[", rebindable: true },
+  { id: "right-tab-next", group: "general", scope: "app", labelZh: "下一个右侧栏标签页", labelEn: "Next Right Sidebar Tab", defaultCombo: "Mod+Shift+]", rebindable: true },
   { id: "cycle-permission-mode", group: "general", scope: "composer", labelZh: "循环切换权限模式", labelEn: "Cycle Permission Mode", defaultCombo: "Shift+Tab", rebindable: true },
   { id: "browser-focus-url", group: "general", scope: "browser", labelZh: "聚焦预览地址栏", labelEn: "Focus Preview URL", defaultCombo: "Mod+L", rebindable: true },
   { id: "search-in-project", group: "general", scope: "workdir-doc", labelZh: "工作区全文检索", labelEn: "Search in Project", defaultCombo: "Mod+Shift+F", rebindable: true },

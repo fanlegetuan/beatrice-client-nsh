@@ -1,7 +1,7 @@
 import { Scroll, Text, View, signal } from "nsh";
-import { Button, DiffView, Input } from "nsh/base";
+import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
-import { AppPopover, requestConfirm, showToast } from "../../components/ui";
+import { AppPopover, beatriceTooltip, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import { isWorktreeSupportedForWorkdir } from "../../protocol/capabilityGates";
 import {
@@ -9,7 +9,9 @@ import {
   activeWorkspace,
   connectionMode,
   credentials,
+  ensureRightSidebarVisible,
   gitStatusFiles,
+  openWorkspaceFile,
   refreshCurrentCredentials,
   refreshReviewEvidence,
   reviewDiffScope,
@@ -18,9 +20,12 @@ import {
   switchWorkspaceGitBranch,
 } from "../../state/appStore";
 import {
+  applyReviewHunkAction,
   commitReviewChangesAction,
   diffIgnoreWhitespace,
   diffViewMode,
+  diffWordDiff,
+  diffWordWrap,
   discardReviewFileAction,
   pushReviewBranchAction,
   setDiffViewMode,
@@ -34,20 +39,39 @@ import {
   removeManagedWorktreeAction,
   worktreeRestoreProbeStatus,
 } from "../../state/p2NodeStore";
-import { activeTheme } from "../../theme/themeStore";
+import { FONT, RADIUS, SPACE } from "../../theme/scale";
+import { activeTheme, themeColor } from "../../theme/themeStore";
+import { MarkdownDiffPreview } from "./review/MarkdownDiffPreview";
+import { PlainUnifiedDiff, type HunkActionItem } from "./review/PlainUnifiedDiff";
+import {
+  buildSingleHunkPatch,
+  getRichMarkdownPreviewEligibility,
+  parseUnifiedPatchToFileDiffs,
+  partialAllowed,
+  type ReviewFileDiff,
+} from "./review/reviewDiffModel";
+import {
+  loadReviewImagePreview,
+  loadReviewMarkdownPreview,
+} from "./review/reviewPreviewLoaders";
 
-/** Right Sidebar Git Diff review tab with Split/Unified view, file Stage/Unstage/Discard, and Commit & Push (`awb://` gated). */
+/** Right Sidebar Git Diff review tab with PlainUnifiedDiff, ImageDiffPreview, MarkdownDiffPreview, hunk Stage/Unstage/Revert, and Commit & Push (`awb://` gated). */
 export function DiffTab() {
   const tokens = () => activeTheme().tokens;
   const branchMenuOpen = signal(false);
   const commitMsgDraft = signal("");
   const includeUnstaged = signal(true);
   const gitBusy = signal(false);
+  const pendingHunkKey = signal<string | null>(null);
+  // Upstream `ReviewTabBody.tsx:579`: rich Markdown preview defaults to true; map stores per-file overrides.
+  const richPreviewByDiffId = signal<Record<string, boolean>>({});
 
   const activeDiffPatch = () => {
     const ev = reviewEvidence();
     return reviewDiffScope() === "staged" ? ev.stagedDiff : ev.unstagedDiff;
   };
+  const parsedFileDiffs = (): ReviewFileDiff[] =>
+    parseUnifiedPatchToFileDiffs(activeDiffPatch(), reviewDiffScope());
   const gitSupported = () =>
     isWorktreeSupportedForWorkdir(activeWorkspace()?.rootUri ?? "").supported;
 
@@ -97,6 +121,81 @@ export function DiffTab() {
     } finally {
       gitBusy.set(false);
     }
+  }
+
+  async function handleApplyHunk(
+    diff: ReviewFileDiff,
+    hunkIndex: number,
+    action: "stage" | "unstage" | "discard",
+  ): Promise<void> {
+    if (!partialAllowed(diff)) return;
+    if (action === "discard") {
+      // Upstream `ReviewTabBody.tsx:1036`: always confirm before discarding hunk edits.
+      const ok = await requestConfirm({
+        testID: "confirm-dialog",
+        title: tr("rightSidebar.review.discardHunkTitle"),
+        description: `${diff.path} — ${tr("rightSidebar.review.discardHunkDesc")}`,
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    const key = `${diff.id}:${hunkIndex}:${action}`;
+    pendingHunkKey.set(key);
+    try {
+      // Upstream `stageOps.ts:353-364`: unstaging the sole hunk of an added file restores the whole staged path.
+      if (action === "unstage" && diff.status === "added" && diff.hunks.length <= 1) {
+        const res = await unstageReviewFileAction(diff.path, gitOpts());
+        showToast({ title: res.message, tone: res.ok ? "success" : "error" });
+        if (res.ok) await refreshReviewEvidence();
+        return;
+      }
+      const patch = buildSingleHunkPatch(diff, hunkIndex, action);
+      if (!patch) return;
+      const res = await applyReviewHunkAction(action, patch, gitOpts());
+      showToast({ title: res.message, tone: res.ok ? "success" : "error" });
+      if (res.ok) await refreshReviewEvidence();
+    } finally {
+      pendingHunkKey.set(null);
+    }
+  }
+
+  function buildHunkActionsFor(diff: ReviewFileDiff): HunkActionItem[] {
+    if (!gitSupported() || !partialAllowed(diff)) return [];
+    const isStaged = reviewDiffScope() === "staged";
+    const items: HunkActionItem[] = [
+      {
+        label: isStaged ? tr("rightSidebar.review.unstageHunk") : tr("rightSidebar.review.stageHunk"),
+        disabled: gitBusy(),
+        icon: isStaged ? "minus" : "plus",
+        isPending: (idx) => pendingHunkKey() === `${diff.id}:${idx}:${isStaged ? "unstage" : "stage"}`,
+        onClick: (idx) => {
+          void handleApplyHunk(diff, idx, isStaged ? "unstage" : "stage");
+        },
+      },
+    ];
+    if (!isStaged) {
+      items.push({
+        label: tr("rightSidebar.review.discardHunk"),
+        disabled: gitBusy(),
+        icon: "revert",
+        isPending: (idx) => pendingHunkKey() === `${diff.id}:${idx}:discard`,
+        onClick: (idx) => {
+          void handleApplyHunk(diff, idx, "discard");
+        },
+      });
+    }
+    return items;
+  }
+
+  const loadMarkdownPreview = (diff: ReviewFileDiff) =>
+    loadReviewMarkdownPreview(diff, gitOpts());
+
+  const loadImagePreview = (diff: ReviewFileDiff) =>
+    loadReviewImagePreview(diff, gitOpts());
+
+  function handleOpenDiffFile(diff: ReviewFileDiff): void {
+    ensureRightSidebarVisible("files");
+    void openWorkspaceFile(diff.path);
   }
 
   async function handleSuggestCommit(): Promise<void> {
@@ -155,12 +254,12 @@ export function DiffTab() {
               else={
                 <Text
                   style={{
-                    fontSize: 12,
+                    fontSize: FONT.xs,
                     fontWeight: "600",
                     color: tokens().accentBg,
                     paddingHorizontal: 6,
                     paddingVertical: 2,
-                    borderRadius: 4,
+                    borderRadius: RADIUS.sm,
                     backgroundColor: tokens().accentSoft,
                   }}
                 >
@@ -181,7 +280,7 @@ export function DiffTab() {
                     style={{
                       paddingHorizontal: 7,
                       paddingVertical: 3,
-                      borderRadius: 6,
+                      borderRadius: RADIUS.md,
                       backgroundColor: tokens().accentSoft,
                       flexDirection: "row",
                       alignItems: "center",
@@ -189,7 +288,7 @@ export function DiffTab() {
                     }}
                   >
                     <Icon name="git-branch" size={11} color={tokens().accentBg} />
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
+                    <Text style={{ fontSize: FONT.xs, fontWeight: "600", color: tokens().accentBg }}>
                       {reviewEvidence().branch}
                     </Text>
                     <Icon name="chevron-down" size={10} color={tokens().accentBg} />
@@ -197,7 +296,7 @@ export function DiffTab() {
                 }
               >
                 <View style={{ gap: 4 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 4 }}>
+                  <Text style={{ fontSize: FONT["11"], fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 4 }}>
                     {tr("rsb.diff.switchBranch")}
                   </Text>
                   <Each of={worktreeBranchesList()} key={(b) => b}>
@@ -211,13 +310,13 @@ export function DiffTab() {
                         style={{
                           paddingHorizontal: 8,
                           paddingVertical: 5,
-                          borderRadius: 6,
+                          borderRadius: RADIUS.md,
                           flexDirection: "row",
                           alignItems: "center",
                           justifyContent: "space-between",
                         }}
                       >
-                        <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{br()}</Text>
+                        <Text style={{ fontSize: FONT.xs, color: tokens().textPrimary }}>{br()}</Text>
                         <If when={reviewEvidence().branch === br()}>
                           <Icon name="check" size={11} color={tokens().accentBg} />
                         </If>
@@ -235,12 +334,12 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 3,
-              borderRadius: 6,
+              borderRadius: RADIUS.md,
               backgroundColor:
                 reviewDiffScope() === "unstaged" ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: FONT["11"], color: tokens().textPrimary }}>
               {`${tr("rsb.diffUnstaged")} (${reviewEvidence().unstagedFiles.length})`}
             </Text>
           </Button>
@@ -250,12 +349,12 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 7,
               paddingVertical: 3,
-              borderRadius: 6,
+              borderRadius: RADIUS.md,
               backgroundColor:
                 reviewDiffScope() === "staged" ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+            <Text style={{ fontSize: FONT["11"], color: tokens().textPrimary }}>
               {`${tr("rsb.diffStaged")} (${reviewEvidence().stagedFiles.length})`}
             </Text>
           </Button>
@@ -268,7 +367,7 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 6,
+              borderRadius: RADIUS.md,
               backgroundColor:
                 diffViewMode() === "unified" ? tokens().accentSoft : tokens().surfaceCard,
             }}
@@ -281,7 +380,7 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 6,
+              borderRadius: RADIUS.md,
               backgroundColor:
                 diffViewMode() === "split" ? tokens().accentSoft : tokens().surfaceCard,
             }}
@@ -289,16 +388,50 @@ export function DiffTab() {
             <Icon name="columns-2" size={11} color={tokens().textPrimary} />
           </Button>
           <Button
+            testID="rsb-diff-wrap-btn"
+            tooltip={beatriceTooltip(
+              diffWordWrap()
+                ? tr("rightSidebar.review.wordWrapDisable")
+                : tr("rightSidebar.review.wordWrapEnable"),
+            )}
+            onPress={() => diffWordWrap.set(!diffWordWrap())}
+            style={{
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              borderRadius: RADIUS.md,
+              backgroundColor: diffWordWrap() ? tokens().accentSoft : tokens().surfaceCard,
+            }}
+          >
+            <Icon name="wrap-text" size={11} color={tokens().textSecondary} />
+          </Button>
+          <Button
             testID="rsb-diff-whitespace-btn"
             onPress={() => diffIgnoreWhitespace.set(!diffIgnoreWhitespace())}
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 6,
+              borderRadius: RADIUS.md,
               backgroundColor: diffIgnoreWhitespace() ? tokens().accentSoft : tokens().surfaceCard,
             }}
           >
-            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>-w</Text>
+            <Text style={{ fontSize: FONT["11"], color: tokens().textSecondary }}>-w</Text>
+          </Button>
+          <Button
+            testID="rsb-diff-worddiff-btn"
+            tooltip={beatriceTooltip(
+              diffWordDiff()
+                ? tr("rightSidebar.review.wordDiffDisable")
+                : tr("rightSidebar.review.wordDiffEnable"),
+            )}
+            onPress={() => diffWordDiff.set(!diffWordDiff())}
+            style={{
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              borderRadius: RADIUS.md,
+              backgroundColor: diffWordDiff() ? tokens().accentSoft : tokens().surfaceCard,
+            }}
+          >
+            <Text style={{ fontSize: FONT["11"], color: tokens().textSecondary }}>±</Text>
           </Button>
           <Button
             testID="rsb-diff-refresh-btn"
@@ -308,7 +441,7 @@ export function DiffTab() {
             style={{
               paddingHorizontal: 6,
               paddingVertical: 3,
-              borderRadius: 6,
+              borderRadius: RADIUS.md,
               backgroundColor: tokens().surfaceCard,
             }}
           >
@@ -323,7 +456,7 @@ export function DiffTab() {
           style={{
             paddingHorizontal: 8,
             paddingVertical: 5,
-            borderRadius: 8,
+            borderRadius: RADIUS.lg,
             borderWidth: 1,
             borderColor: tokens().borderSubtle,
             backgroundColor: tokens().surfaceCard,
@@ -334,7 +467,7 @@ export function DiffTab() {
             flexWrap: "wrap",
           }}
         >
-          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+          <Text style={{ fontSize: FONT["11"], color: tokens().textSecondary }}>
             {`Worktree: ${activeSession()!.worktreeBranch}${worktreeRestoreProbeStatus() ? ` (${worktreeRestoreProbeStatus()!.state})` : ""}`}
           </Text>
           <View style={{ flexDirection: "row", gap: 4 }}>
@@ -352,9 +485,9 @@ export function DiffTab() {
                 );
                 showToast({ title: `Worktree state: ${res.state}`, tone: "info" });
               }}
-              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: RADIUS.sm, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().textPrimary }}>Probe</Text>
+              <Text style={{ fontSize: FONT["10"], color: tokens().textPrimary }}>Probe</Text>
             </Button>
             <Button
               testID="rsb-wt-restore-btn"
@@ -370,9 +503,9 @@ export function DiffTab() {
                 );
                 showToast({ title: `Restore: ${res.state}`, tone: "success" });
               }}
-              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
+              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: RADIUS.sm, backgroundColor: tokens().accentSoft }}
             >
-              <Text style={{ fontSize: 10, color: tokens().accentBg }}>Restore</Text>
+              <Text style={{ fontSize: FONT["10"], color: tokens().accentBg }}>Restore</Text>
             </Button>
             <Button
               testID="rsb-wt-remove-btn"
@@ -396,9 +529,9 @@ export function DiffTab() {
                 }
                 showToast({ title: ok ? tr("rsb.diff.wtRemoved") : tr("rsb.diff.wtRemoveSkipped"), tone: "info" });
               }}
-              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
+              style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: RADIUS.sm, backgroundColor: tokens().surfaceElevated }}
             >
-              <Text style={{ fontSize: 10, color: tokens().destructive }}>{tr("rsb.diff.wtRemove")}</Text>
+              <Text style={{ fontSize: FONT["10"], color: tokens().destructive }}>{tr("rsb.diff.wtRemove")}</Text>
             </Button>
           </View>
         </View>
@@ -409,14 +542,14 @@ export function DiffTab() {
           testID="rsb-diff-git-status"
           style={{
             padding: 8,
-            borderRadius: 8,
+            borderRadius: RADIUS.lg,
             borderWidth: 1,
             borderColor: tokens().borderSubtle,
             backgroundColor: tokens().surfaceCard,
             gap: 4,
           }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().textTertiary }}>
+          <Text style={{ fontSize: FONT["11"], fontWeight: "700", color: tokens().textTertiary }}>
             {`${tr("rsb.diff.changedFiles")} (${gitStatusFiles().length})`}
           </Text>
           <Scroll style={{ maxHeight: 84 }}>
@@ -426,54 +559,54 @@ export function DiffTab() {
                   const isFileStaged = () =>
                     (reviewEvidence()?.stagedFiles ?? []).includes(file().path);
                   return (
-                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5 }}>
-                    <Text
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        fontSize: 12,
-                        color: tokens().textPrimary,
-                        numberOfLines: 1,
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {file().path}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: 10,
-                        fontWeight: "700",
-                        color:
-                          file().kind === "added"
-                            ? tokens().success
-                            : file().kind === "deleted"
-                              ? tokens().destructive
-                              : tokens().warning,
-                      }}
-                    >
-                      {file().kind.slice(0, 1).toUpperCase()}
-                    </Text>
-                    <Button
-                      testID={`rsb-diff-stage-file-${idx()}`}
-                      onPress={() => {
-                        void handleStageToggle(file().path, isFileStaged());
-                      }}
-                      style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
-                    >
-                      <Text style={{ fontSize: 11, fontWeight: "700", color: tokens().accentBg }}>
-                        {isFileStaged() ? "-" : "+"}
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5 }}>
+                      <Text
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: FONT.xs,
+                          color: tokens().textPrimary,
+                          numberOfLines: 1,
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {file().path}
                       </Text>
-                    </Button>
-                    <Button
-                      testID={`rsb-diff-discard-file-${idx()}`}
-                      onPress={() => {
-                        void handleDiscardFile(file().path, file().kind === "untracked");
-                      }}
-                      style={{ paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
-                    >
-                      <Icon name="undo-2" size={10} color={tokens().destructive} />
-                    </Button>
-                  </View>
+                      <Text
+                        style={{
+                          fontSize: FONT["10"],
+                          fontWeight: "700",
+                          color:
+                            file().kind === "added"
+                              ? tokens().success
+                              : file().kind === "deleted"
+                                ? tokens().destructive
+                                : tokens().warning,
+                        }}
+                      >
+                        {file().kind.slice(0, 1).toUpperCase()}
+                      </Text>
+                      <Button
+                        testID={`rsb-diff-stage-file-${idx()}`}
+                        onPress={() => {
+                          void handleStageToggle(file().path, isFileStaged());
+                        }}
+                        style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: RADIUS.sm, backgroundColor: tokens().surfaceElevated }}
+                      >
+                        <Text style={{ fontSize: FONT["11"], fontWeight: "700", color: tokens().accentBg }}>
+                          {isFileStaged() ? "-" : "+"}
+                        </Text>
+                      </Button>
+                      <Button
+                        testID={`rsb-diff-discard-file-${idx()}`}
+                        onPress={() => {
+                          void handleDiscardFile(file().path, file().kind === "untracked");
+                        }}
+                        style={{ paddingHorizontal: 4, paddingVertical: 1, borderRadius: RADIUS.sm, backgroundColor: tokens().surfaceElevated }}
+                      >
+                        <Icon name="undo-2" size={10} color={tokens().destructive} />
+                      </Button>
+                    </View>
                   );
                 }}
               </Each>
@@ -487,7 +620,7 @@ export function DiffTab() {
           testID="rsb-diff-commit-box"
           style={{
             padding: 8,
-            borderRadius: 8,
+            borderRadius: RADIUS.lg,
             borderWidth: 1,
             borderColor: tokens().borderSubtle,
             backgroundColor: tokens().surfaceCard,
@@ -507,11 +640,11 @@ export function DiffTab() {
                 style={{
                   paddingHorizontal: 8,
                   paddingVertical: 5,
-                  borderRadius: 6,
+                  borderRadius: RADIUS.md,
                   borderWidth: 1,
                   borderColor: tokens().chatInputBorder,
                   backgroundColor: tokens().chatInputBg,
-                  fontSize: 12,
+                  fontSize: FONT.xs,
                   color: tokens().textPrimary,
                 }}
               />
@@ -524,7 +657,7 @@ export function DiffTab() {
               style={{
                 paddingHorizontal: 7,
                 paddingVertical: 5,
-                borderRadius: 6,
+                borderRadius: RADIUS.md,
                 backgroundColor: tokens().surfaceElevated,
               }}
             >
@@ -542,7 +675,7 @@ export function DiffTab() {
                 size={12}
                 color={tokens().accentBg}
               />
-              <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+              <Text style={{ fontSize: FONT["11"], color: tokens().textSecondary }}>
                 {tr("rsb.diff.includeUnstaged")}
               </Text>
             </Button>
@@ -556,11 +689,11 @@ export function DiffTab() {
                 style={{
                   paddingHorizontal: 8,
                   paddingVertical: 4,
-                  borderRadius: 6,
+                  borderRadius: RADIUS.md,
                   backgroundColor: tokens().accentBg,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+                <Text style={{ fontSize: FONT["11"], fontWeight: "600", color: tokens().accentFg }}>
                   {tr("rsb.diff.commit")}
                 </Text>
               </Button>
@@ -573,13 +706,13 @@ export function DiffTab() {
                 style={{
                   paddingHorizontal: 8,
                   paddingVertical: 4,
-                  borderRadius: 6,
+                  borderRadius: RADIUS.md,
                   borderWidth: 1,
                   borderColor: tokens().accentBg,
                   backgroundColor: tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentBg }}>
+                <Text style={{ fontSize: FONT["11"], fontWeight: "600", color: tokens().accentBg }}>
                   {tr("rsb.diff.commitPush")}
                 </Text>
               </Button>
@@ -592,11 +725,11 @@ export function DiffTab() {
                 style={{
                   paddingHorizontal: 7,
                   paddingVertical: 4,
-                  borderRadius: 6,
+                  borderRadius: RADIUS.md,
                   backgroundColor: tokens().surfaceElevated,
                 }}
               >
-                <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
+                <Text style={{ fontSize: FONT["11"], color: tokens().textSecondary }}>
                   {tr("rsb.diff.push")}
                 </Text>
               </Button>
@@ -606,7 +739,7 @@ export function DiffTab() {
       </If>
 
       <If
-        when={Boolean(activeDiffPatch().trim())}
+        when={parsedFileDiffs().length > 0}
         else={
           <View
             testID="right-sidebar-diff-empty"
@@ -615,36 +748,122 @@ export function DiffTab() {
               alignItems: "center",
               justifyContent: "center",
               padding: 16,
-              borderRadius: 8,
+              borderRadius: RADIUS.lg,
               borderWidth: 1,
-              borderColor: tokens().borderSubtle,
-              backgroundColor: tokens().surfaceCard,
+              borderColor: themeColor("border-default", tokens().borderSubtle),
+              backgroundColor: themeColor("surface", tokens().surfaceCard),
             }}
           >
-            <Text style={{ fontSize: 13, color: tokens().textSecondary, textAlign: "center" }}>
+            <Text style={{ fontSize: FONT["13"], color: themeColor("text-secondary", tokens().textSecondary), textAlign: "center" }}>
               {reviewEvidence().disabledReason || tr("rsb.diffClean")}
             </Text>
           </View>
         }
       >
-        <View
-          style={{
-            flex: 1,
-            minHeight: 0,
-            borderRadius: 8,
-            borderWidth: 1,
-            borderColor: tokens().borderSubtle,
-            overflow: "hidden",
-          }}
-        >
-          <DiffView
-            testID="right-sidebar-diff"
-            patch={activeDiffPatch()}
-            layout={diffViewMode()}
-            ignoreWhitespace={diffIgnoreWhitespace()}
-            style={{ flex: 1 }}
-          />
-        </View>
+        <Scroll testID="right-sidebar-diff" style={{ flex: 1, minHeight: 0 }}>
+          <View style={{ gap: SPACE["2.5"], paddingBottom: SPACE["2"] }}>
+            <Each of={parsedFileDiffs()} key={(d) => d.id}>
+              {(fileDiff, idx) => {
+                const mdEligible = () => getRichMarkdownPreviewEligibility(fileDiff(), true).canPreview;
+                const richOn = () => richPreviewByDiffId()[fileDiff().id] ?? true;
+                const toggleRich = () => {
+                  const id = fileDiff().id;
+                  const current = richPreviewByDiffId()[id] ?? true;
+                  richPreviewByDiffId.set({
+                    ...richPreviewByDiffId(),
+                    [id]: !current,
+                  });
+                };
+                const renderPlain = () => (
+                  <PlainUnifiedDiff
+                    diff={fileDiff()}
+                    viewMode={diffViewMode()}
+                    wordWrap={diffWordWrap()}
+                    wordDiff={diffWordDiff()}
+                    hunkActions={buildHunkActionsFor(fileDiff())}
+                    loadImagePreview={loadImagePreview}
+                    onOpenFile={handleOpenDiffFile}
+                  />
+                );
+                return (
+                  <View testID={`rsb-diff-file-card-${idx()}`} style={{ gap: SPACE["1.5"], minWidth: 0 }}>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: SPACE["2"],
+                        paddingHorizontal: SPACE["1"],
+                      }}
+                    >
+                      <Text
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: FONT.xs,
+                          fontWeight: "600",
+                          color: themeColor("text-primary", tokens().textPrimary),
+                          numberOfLines: 1,
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {fileDiff().path}
+                      </Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE["1.5"], flexShrink: 0 }}>
+                        <If when={fileDiff().additions > 0}>
+                          <Text style={{ fontSize: FONT["11"], color: themeColor("diff-add-fg", tokens().success) }}>
+                            {`+${fileDiff().additions}`}
+                          </Text>
+                        </If>
+                        <If when={fileDiff().deletions > 0}>
+                          <Text style={{ fontSize: FONT["11"], color: themeColor("diff-del-fg", tokens().destructive) }}>
+                            {`-${fileDiff().deletions}`}
+                          </Text>
+                        </If>
+                        <If when={mdEligible()}>
+                          <Button
+                            testID={`rsb-diff-rich-toggle-${idx()}`}
+                            tooltip={beatriceTooltip(tr("rightSidebar.review.richPreview.toggle"))}
+                            onPress={toggleRich}
+                            hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+                            style={{
+                              height: 22,
+                              paddingHorizontal: SPACE["1.5"],
+                              borderRadius: RADIUS.md,
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: SPACE["1"],
+                              backgroundColor: richOn()
+                                ? themeColor("surface-chip", tokens().accentSoft)
+                                : themeColor("surface", tokens().surfaceCard),
+                            }}
+                          >
+                            <Icon
+                              name={richOn() ? "code" : "eye"}
+                              size={11}
+                              color={themeColor("text-secondary", tokens().textSecondary)}
+                            />
+                          </Button>
+                        </If>
+                      </View>
+                    </View>
+
+                    <If
+                      when={getRichMarkdownPreviewEligibility(fileDiff(), richOn()).canPreview}
+                      else={renderPlain()}
+                    >
+                      <MarkdownDiffPreview
+                        diff={fileDiff()}
+                        loadMarkdownPreview={loadMarkdownPreview}
+                        fallback={renderPlain()}
+                      />
+                    </If>
+                  </View>
+                );
+              }}
+            </Each>
+          </View>
+        </Scroll>
       </If>
     </View>
   );

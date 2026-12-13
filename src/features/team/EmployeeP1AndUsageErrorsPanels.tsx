@@ -1,4 +1,4 @@
-import { Scroll, Text, View, signal } from "nsh";
+import { Text, View, signal } from "nsh";
 import { Button } from "nsh/base";
 import { Icon } from "../../components/Icon";
 import { AppSwitch, showToast } from "../../components/ui";
@@ -14,7 +14,6 @@ import {
   loadEmployeeSkillsAction,
   openEmployeeWorkspaceAction,
   readEmployeeWorkspaceFileAction,
-  spaceUsageOverview,
   toggleEmployeeBoundSkillAction,
   toggleEmployeeLocalSkillAction,
   unbindSkillFromEmployeeAction,
@@ -280,128 +279,5 @@ export function EmployeeWorkspaceAndSkillsPanel(props: { employeeId: string }) {
   );
 }
 
-/** Team Usage -> Errors tab displaying KPI cards, failure reason mix, per-employee failure rates, and failed run drill-down. */
-export function TeamUsageErrorsPanel() {
-  const tokens = () => activeTheme().tokens;
-  const sortBy = signal<"failed" | "rate">("failed");
-  const ov = () => spaceUsageOverview();
+export { TeamUsageErrorsPanel } from "./TeamUsageErrorsView";
 
-  const totalRuns = () => ov().daily.reduce((acc, d) => acc + d.run_count, 0) || 1;
-  const totalFailed = () => ov().failures_daily.reduce((acc, f) => acc + f.run_count, 0);
-  const failureRatePct = () => Math.round((totalFailed() / totalRuns()) * 1000) / 10;
-
-  const employeeFailureRows = () => {
-    const totalsByEmp = new Map<string, number>();
-    for (const row of ov().by_employee) totalsByEmp.set(row.employee_id, row.run_count);
-    const agg = new Map<string, { id: string; name: string; failed: number; total: number; rate: number }>();
-    for (const f of ov().failures_by_employee) {
-      const cur = agg.get(f.employee_id) ?? {
-        id: f.employee_id,
-        name: f.name,
-        failed: 0,
-        total: totalsByEmp.get(f.employee_id) ?? f.run_count,
-        rate: 0,
-      };
-      cur.failed += f.run_count;
-      cur.rate = cur.total > 0 ? Math.round((cur.failed / cur.total) * 1000) / 10 : 0;
-      agg.set(f.employee_id, cur);
-    }
-    const list = [...agg.values()];
-    if (sortBy() === "rate") {
-      // Beatrice MIN_RATE_SAMPLE = 10 sorts low-sample rows after statistically meaningful rows
-      return list.sort((a, b) => {
-        const aLow = a.total < 10 ? 1 : 0;
-        const bLow = b.total < 10 ? 1 : 0;
-        if (aLow !== bLow) return aLow - bLow;
-        return b.rate - a.rate;
-      });
-    }
-    return list.sort((a, b) => b.failed - a.failed);
-  };
-
-  return (
-    <View testID="team-usage-errors-panel" style={{ gap: 12 }}>
-      <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
-        <View style={{ flex: 1, minWidth: 160, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 4 }}>
-          <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("team.p1.errorsFailedRuns")}</Text>
-          <Text style={{ fontSize: 20, fontWeight: "700", color: tokens().destructive }}>
-            {`${totalFailed()} / ${totalRuns()}`}
-          </Text>
-        </View>
-        <View style={{ flex: 1, minWidth: 160, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 4 }}>
-          <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("team.p1.errorsRate")}</Text>
-          <Text style={{ fontSize: 20, fontWeight: "700", color: tokens().warning }}>
-            {`${failureRatePct()}%`}
-          </Text>
-        </View>
-        <View style={{ flex: 1, minWidth: 160, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 4 }}>
-          <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("team.p1.errorsAffectedEmployees")}</Text>
-          <Text style={{ fontSize: 20, fontWeight: "700", color: tokens().textPrimary }}>
-            {String(employeeFailureRows().length)}
-          </Text>
-        </View>
-      </View>
-
-      <View style={{ padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 8 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
-            {tr("team.p1.errorsByEmployee")}
-          </Text>
-          <View style={{ flexDirection: "row", gap: 4 }}>
-            <Button
-              testID="team-errors-sort-failed"
-              onPress={() => sortBy.set("failed")}
-              style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: sortBy() === "failed" ? tokens().accentSoft : tokens().surfaceElevated }}
-            >
-              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.sortCount")}</Text>
-            </Button>
-            <Button
-              testID="team-errors-sort-rate"
-              onPress={() => sortBy.set("rate")}
-              style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: sortBy() === "rate" ? tokens().accentSoft : tokens().surfaceElevated }}
-            >
-              <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("team.p1.sortRate")}</Text>
-            </Button>
-          </View>
-        </View>
-        <Each of={employeeFailureRows()} key={(r) => r.id}>
-          {(row) => (
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 4, borderBottomWidth: 1, borderColor: tokens().borderSubtle }}>
-              <Text style={{ fontSize: 14, color: tokens().textPrimary }}>{row().name}</Text>
-              <Text style={{ fontSize: 13, color: tokens().destructive }}>
-                {`${row().failed} failed · ${row().rate}%`}
-              </Text>
-            </View>
-          )}
-        </Each>
-      </View>
-
-      <View style={{ padding: 12, borderRadius: 10, borderWidth: 1, borderColor: tokens().borderSubtle, backgroundColor: tokens().surfaceCard, gap: 8 }}>
-        <Text style={{ fontSize: 14, fontWeight: "700", color: tokens().textPrimary }}>
-          {`${tr("team.p1.failedRunsDrilldown")} (${ov().failed_runs.runs.length})`}
-        </Text>
-        <Scroll style={{ maxHeight: 200 }}>
-          <View style={{ gap: 6 }}>
-            <Each of={ov().failed_runs.runs} key={(r) => r.id}>
-              {(run) => (
-                <View
-                  testID={`team-failed-run-${run().id}`}
-                  style={{ padding: 8, borderRadius: 8, backgroundColor: tokens().surfaceElevated, gap: 3 }}
-                >
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 6 }}>
-                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
-                      {`${run().issue_identifier ?? run().id} · ${run().issue_title ?? ""}`}
-                    </Text>
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().destructive }}>
-                      {run().reason}
-                    </Text>
-                  </View>
-                </View>
-              )}
-            </Each>
-          </View>
-        </Scroll>
-      </View>
-    </View>
-  );
-}

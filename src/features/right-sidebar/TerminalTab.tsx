@@ -1,6 +1,7 @@
 import { Scroll, Text, View, effect, signal } from "nsh";
 import { reportSilentError } from "../../state/diagnosticsStore";
 import { Button, Terminal, type TerminalRef } from "nsh/base";
+import { Menu, type MenuItem } from "nsh/desktop";
 import { Icon } from "../../components/Icon";
 import { beatriceTooltip } from "../../components/ui";
 import { tr } from "../../i18n";
@@ -30,10 +31,15 @@ import {
   terminalWorkspaceKey,
   updateWorkspaceTerminalTab,
   writeToTabView,
+  type WorkspaceTerminalTab,
 } from "../../state/terminalDockStore";
 import { FONT, RADIUS } from "../../theme/scale";
 import { activeTheme, themeColor } from "../../theme/themeStore";
 import { openNodeTermSession } from "../../transport/nodeClient";
+import {
+  terminalFontFamily,
+  terminalFontSize,
+} from "../settings/settingsAppearanceSoloModel";
 
 export type TerminalHost = "sidebar" | "bottom";
 
@@ -228,7 +234,8 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
       ref={(node) => {
         termNode.set(node);
       }}
-      fontSize={FONT["13"]}
+      fontSize={terminalFontSize()}
+      fontFamily={terminalFontFamily() || undefined}
       onData={({ data }) => handleTermData(data)}
       onResize={({ cols, rows }) => {
         const tab = activeTab();
@@ -246,10 +253,226 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
     closeWorkspaceTerminalTab(wsKey(), tabId);
   };
 
-  if (props.host === "bottom") {
-    // Upstream TerminalDockHost: 32px tab row (chip pills, bottom aligned, border-b, px-2) with the
-    // hide button pinned to its right end, then the terminal filling the rest of the strip.
+  /**
+   * Upstream `WorkspaceTerminalTabs.tsx:128-259` right-click menu:
+   * lists ONLY the opposite dock target (never both with one greyed out), optional Restart
+   * when exited/errored, and Close this terminal.
+   */
+  const openTermTabContextMenu = (tab: WorkspaceTerminalTab, at: { x: number; y: number }) => {
+    const spec = buildTerminalTabContextMenuSpec(props.host, tab, tabs().length);
+    const items: MenuItem[] = [];
+    items.push({
+      label: tr(spec.moveDockLabelKey),
+      onSelect: () => moveTerminalDock(spec.otherDock),
+    });
+    if (spec.canRestart) {
+      items.push({
+        label: tr("rightSidebar.terminal.restartTab"),
+        onSelect: () => restartWorkspaceTerminalTab(wsKey(), tab.id),
+      });
+    }
+    items.push({
+      label: tr("rightSidebar.terminal.closeTab"),
+      disabled: !spec.canClose,
+      onSelect: () => closeTab(tab.id),
+    });
+    void Menu.popup(items, at).catch((err) => reportSilentError("features.right-sidebar.TerminalTab.contextMenu", err));
+  };
+
+  const renderExitedBadge = (tab: () => WorkspaceTerminalTab, testId: () => string) => {
+    const badgeLabel = () => formatTerminalExitedBadge(tab());
     return (
+      <If when={badgeLabel() !== null}>
+        <View
+          testID={testId()}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 3,
+            flexShrink: 0,
+            paddingHorizontal: 4,
+            borderRadius: RADIUS.sm,
+          }}
+        >
+          <View
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: RADIUS.full,
+              backgroundColor: themeColor("warning-accent", tokens().warning),
+            }}
+          />
+          <Text
+            style={{
+              fontSize: FONT["10"],
+              lineHeight: 16,
+              color: themeColor("text-tertiary", tokens().textTertiary),
+            }}
+          >
+            {badgeLabel() ?? ""}
+          </Text>
+        </View>
+      </If>
+    );
+  };
+
+  return (
+    <If
+      when={props.host === "bottom"}
+      else={
+        <View testID="rsb-terminal-dock" style={{ flex: 1, minHeight: 0, gap: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <Scroll horizontal scrollbar={false} style={{ flex: 1, minWidth: 0 }}>
+              <View testID="workspace-terminal-tabs" style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Each of={tabs()} key={(t) => t.id}>
+                  {(tab, idx) => {
+                    const selected = () => activeTab()?.id === tab().id;
+                    return (
+                      <View
+                        testID={`rsb-term-tab-${idx()}`}
+                        onContextMenu={(e) => openTermTabContextMenu(tab(), e.pagePosition)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 4,
+                          paddingHorizontal: 7,
+                          paddingVertical: 3,
+                          borderRadius: RADIUS.md,
+                          borderWidth: 1,
+                          borderColor: selected()
+                            ? themeColor("focus-ring", tokens().accentBg)
+                            : themeColor("border-default", tokens().borderSubtle),
+                          backgroundColor: selected()
+                            ? themeColor("surface-chip", tokens().accentSoft)
+                            : themeColor("surface-elevated", tokens().surfaceCard),
+                        }}
+                      >
+                        <Button
+                          onPress={() => selectWorkspaceTerminalTab(wsKey(), tab().id)}
+                          style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                        >
+                          <Icon
+                            name="terminal"
+                            size={12}
+                            color={
+                              selected()
+                                ? themeColor("text-primary", tokens().textPrimary)
+                                : themeColor("text-secondary", tokens().textSecondary)
+                            }
+                          />
+                          <Text
+                            style={{
+                              fontSize: FONT["11"],
+                              fontWeight: selected() ? "700" : "500",
+                              color: themeColor("text-primary", tokens().textPrimary),
+                            }}
+                          >
+                            {`${tr("rsb.tab.terminal")} ${idx() + 1}`}
+                          </Text>
+                        </Button>
+                        {renderExitedBadge(tab, () => `rsb-terminal-exited-badge-${idx()}`)}
+                        <If when={tabs().length > 1}>
+                          <Button
+                            testID={`rsb-term-close-${idx()}`}
+                            accessibilityLabel={tr("rightSidebar.terminal.closeTab")}
+                            onPress={() => closeTab(tab().id)}
+                            style={{ padding: 1 }}
+                          >
+                            <Icon name="x" size={10} color={themeColor("text-tertiary", tokens().textTertiary)} />
+                          </Button>
+                        </If>
+                      </View>
+                    );
+                  }}
+                </Each>
+              </View>
+            </Scroll>
+
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
+              <Button
+                testID="rsb-term-add-tab"
+                accessibilityLabel={tr("rsb.term.new")}
+                tooltip={beatriceTooltip(tr("rsb.term.new"))}
+                onPress={() => addWorkspaceTerminalTab(wsKey())}
+                style={{
+                  paddingHorizontal: 6,
+                  paddingVertical: 3,
+                  borderRadius: RADIUS.md,
+                  backgroundColor: themeColor("surface-chip", tokens().surfaceCard),
+                }}
+              >
+                <Icon name="plus" size={11} color={themeColor("text-primary", tokens().textPrimary)} />
+              </Button>
+              <Button
+                testID="rsb-term-dock-toggle"
+                accessibilityLabel={tr("rightSidebar.terminal.moveToBottom")}
+                tooltip={beatriceTooltip(tr("rightSidebar.terminal.moveToBottom"))}
+                onPress={() => moveTerminalDock("bottom")}
+                style={{
+                  paddingHorizontal: 6,
+                  paddingVertical: 3,
+                  borderRadius: RADIUS.md,
+                  backgroundColor: themeColor("surface-chip", tokens().surfaceCard),
+                }}
+              >
+                <Text style={{ fontSize: FONT["11"], color: themeColor("text-secondary", tokens().textSecondary) }}>
+                  {tr("rsb.term.dockBottom")}
+                </Text>
+              </Button>
+            </View>
+          </View>
+
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <Text
+              style={{
+                flex: 1,
+                minWidth: 0,
+                fontSize: FONT.xs,
+                fontWeight: "600",
+                color: themeColor("text-secondary", tokens().textSecondary),
+                numberOfLines: 1,
+                textOverflow: "ellipsis",
+              }}
+            >
+              {ptyStatusText() || activeTab()?.statusMessage || tr("rsb.termHint")}
+            </Text>
+            <If when={activeTab()?.status === "exited" || activeTab()?.status === "error"}>
+              <Button
+                testID="rsb-term-restart-btn"
+                onPress={() => {
+                  const cur = activeTab();
+                  if (cur) restartWorkspaceTerminalTab(wsKey(), cur.id);
+                }}
+                style={{
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: RADIUS.md,
+                  backgroundColor: themeColor("accent-cta-bg", tokens().accentBg),
+                }}
+              >
+                <Text style={{ fontSize: FONT["11"], fontWeight: "600", color: themeColor("accent-pure-cta-fg", tokens().accentFg) }}>
+                  {tr("rsb.term.restart")}
+                </Text>
+              </Button>
+            </If>
+          </View>
+
+          <View
+            style={{
+              flex: 1,
+              minHeight: 0,
+              borderRadius: RADIUS.lg,
+              borderWidth: 1,
+              borderColor: themeColor("border-default", tokens().borderSubtle),
+              overflow: "hidden",
+            }}
+          >
+            {terminalSurface("right-sidebar-terminal")}
+          </View>
+        </View>
+      }
+    >
+      {/* Upstream TerminalDockHost + WorkspaceTerminalTabs: 32px tab row (chip pills, border-b, px-2) */}
       <View testID="terminal-dock-panel" style={{ flex: 1, minHeight: 0 }}>
         <View
           testID="terminal-dock-tabs"
@@ -265,13 +488,14 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
           }}
         >
           <Scroll horizontal scrollbar={false} style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <View testID="workspace-terminal-tabs" style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Each of={tabs()} key={(t) => t.id}>
                 {(tab, idx) => {
                   const selected = () => activeTab()?.id === tab().id;
                   return (
                     <View
                       testID={`terminal-dock-tab-${idx()}`}
+                      onContextMenu={(e) => openTermTabContextMenu(tab(), e.pagePosition)}
                       style={{
                         height: 24,
                         flexDirection: "row",
@@ -280,29 +504,52 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
                         paddingLeft: 10,
                         paddingRight: tabs().length > 1 ? 4 : 10,
                         borderRadius: RADIUS.full,
-                        backgroundColor: selected() ? tokens().surfaceHover : "transparent",
+                        backgroundColor: selected()
+                          ? themeColor("surface-hover", tokens().surfaceHover)
+                          : "transparent",
                       }}
                     >
-                      <Button onPress={() => selectWorkspaceTerminalTab(wsKey(), tab().id)}>
+                      <Button
+                        onPress={() => selectWorkspaceTerminalTab(wsKey(), tab().id)}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                      >
+                        <Icon
+                          name="terminal"
+                          size={13}
+                          color={
+                            selected()
+                              ? themeColor("text-primary", tokens().textPrimary)
+                              : themeColor("text-secondary", tokens().textSecondary)
+                          }
+                        />
                         <Text
                           style={{
                             fontSize: FONT.xs,
                             fontWeight: selected() ? "500" : "400",
-                            color: selected() ? tokens().textPrimary : tokens().textSecondary,
+                            color: selected()
+                              ? themeColor("text-primary", tokens().textPrimary)
+                              : themeColor("text-secondary", tokens().textSecondary),
                           }}
                         >
                           {`${tr("rsb.tab.terminal")} ${idx() + 1}`}
                         </Text>
                       </Button>
+                      {renderExitedBadge(tab, () => `terminal-exited-badge-${idx()}`)}
                       <If when={tabs().length > 1}>
                         <Button
                           testID={`terminal-dock-close-${idx()}`}
-                          accessibilityLabel={tr("rsb.term.closeTab")}
+                          accessibilityLabel={tr("rightSidebar.terminal.closeTab")}
                           onPress={() => closeTab(tab().id)}
-                          hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-                          style={{ width: 16, height: 16, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center" }}
+                          hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+                          style={{
+                            width: 16,
+                            height: 16,
+                            borderRadius: RADIUS.full,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
                         >
-                          <Icon name="x" size={10} color={tokens().textTertiary} />
+                          <Icon name="x" size={10} color={themeColor("text-tertiary", tokens().textTertiary)} />
                         </Button>
                       </If>
                     </View>
@@ -314,10 +561,10 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
                 accessibilityLabel={tr("rsb.term.new")}
                 tooltip={beatriceTooltip(tr("rsb.term.new"))}
                 onPress={() => addWorkspaceTerminalTab(wsKey())}
-                hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+                hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
                 style={{ width: 24, height: 24, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center" }}
               >
-                <Icon name="plus" size={13} color={tokens().textSecondary} />
+                <Icon name="plus" size={13} color={themeColor("titlebar-icon", tokens().textSecondary)} />
               </Button>
             </View>
           </Scroll>
@@ -329,9 +576,15 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
                 const cur = activeTab();
                 if (cur) restartWorkspaceTerminalTab(wsKey(), cur.id);
               }}
-              style={{ height: 22, paddingHorizontal: 8, borderRadius: RADIUS.md, justifyContent: "center", backgroundColor: tokens().accentBg }}
+              style={{
+                height: 22,
+                paddingHorizontal: 8,
+                borderRadius: RADIUS.md,
+                justifyContent: "center",
+                backgroundColor: themeColor("accent-cta-bg", tokens().accentBg),
+              }}
             >
-              <Text style={{ fontSize: FONT["11"], fontWeight: "500", color: tokens().accentFg }}>
+              <Text style={{ fontSize: FONT["11"], fontWeight: "500", color: themeColor("accent-pure-cta-fg", tokens().accentFg) }}>
                 {tr("rsb.term.restart")}
               </Text>
             </Button>
@@ -339,10 +592,10 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
 
           <Button
             testID="terminal-dock-move-sidebar"
-            accessibilityLabel={tr("rsb.term.moveToSidebar")}
-            tooltip={beatriceTooltip(tr("rsb.term.moveToSidebar"))}
+            accessibilityLabel={tr("rightSidebar.terminal.moveToSidebar")}
+            tooltip={beatriceTooltip(tr("rightSidebar.terminal.moveToSidebar"))}
             onPress={() => moveTerminalDock("sidebar")}
-            hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+            hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
             style={{ width: 24, height: 24, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center" }}
           >
             <Icon name="panel-right" size={13} color={themeColor("titlebar-icon", tokens().textSecondary)} />
@@ -352,7 +605,7 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
             accessibilityLabel={tr("rsb.term.hidePanel")}
             tooltip={beatriceTooltip(tr("rsb.term.hidePanel"))}
             onPress={hideTerminalPanel}
-            hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+            hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
             style={{ width: 24, height: 24, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center" }}
           >
             <Icon name="x" size={13} color={themeColor("titlebar-icon", tokens().textSecondary)} />
@@ -363,116 +616,41 @@ export function WorkspaceTerminalView(props: { host: TerminalHost }) {
           {terminalSurface("bottom-dock-terminal")}
         </View>
       </View>
-    );
-  }
-
-  return (
-    <View testID="rsb-terminal-dock" style={{ flex: 1, minHeight: 0, gap: 6 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-        <Scroll horizontal scrollbar={false} style={{ flex: 1, minWidth: 0 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Each of={tabs()} key={(t) => t.id}>
-              {(tab, idx) => {
-                const selected = () => activeTab()?.id === tab().id;
-                return (
-                  <View
-                    testID={`rsb-term-tab-${idx()}`}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 4,
-                      paddingHorizontal: 7,
-                      paddingVertical: 3,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: selected() ? tokens().accentBg : tokens().borderSubtle,
-                      backgroundColor: selected() ? tokens().accentSoft : tokens().surfaceCard,
-                    }}
-                  >
-                    <Button onPress={() => selectWorkspaceTerminalTab(wsKey(), tab().id)}>
-                      <Text style={{ fontSize: 11, fontWeight: selected() ? "700" : "500", color: tokens().textPrimary }}>
-                        {`${tr("rsb.tab.terminal")} ${idx() + 1}`}
-                      </Text>
-                    </Button>
-                    <If when={tabs().length > 1}>
-                      <Button
-                        testID={`rsb-term-close-${idx()}`}
-                        onPress={() => closeTab(tab().id)}
-                        style={{ padding: 1 }}
-                      >
-                        <Icon name="x" size={10} color={tokens().textTertiary} />
-                      </Button>
-                    </If>
-                  </View>
-                );
-              }}
-            </Each>
-          </View>
-        </Scroll>
-
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
-          <Button
-            testID="rsb-term-add-tab"
-            onPress={() => addWorkspaceTerminalTab(wsKey())}
-            style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
-          >
-            <Icon name="plus" size={11} color={tokens().textPrimary} />
-          </Button>
-          <Button
-            testID="rsb-term-dock-toggle"
-            tooltip={beatriceTooltip(tr("rsb.term.moveToBottom"))}
-            onPress={() => moveTerminalDock("bottom")}
-            style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
-          >
-            <Text style={{ fontSize: 11, color: tokens().textSecondary }}>
-              {tr("rsb.term.dockBottom")}
-            </Text>
-          </Button>
-        </View>
-      </View>
-
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-        <Text
-          style={{
-            flex: 1,
-            minWidth: 0,
-            fontSize: 12,
-            fontWeight: "600",
-            color: tokens().textSecondary,
-            numberOfLines: 1,
-            textOverflow: "ellipsis",
-          }}
-        >
-          {ptyStatusText() || activeTab()?.statusMessage || tr("rsb.termHint")}
-        </Text>
-        <If when={activeTab()?.status === "exited" || activeTab()?.status === "error"}>
-          <Button
-            testID="rsb-term-restart-btn"
-            onPress={() => {
-              const cur = activeTab();
-              if (cur) restartWorkspaceTerminalTab(wsKey(), cur.id);
-            }}
-            style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().accentBg }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
-              {tr("rsb.term.restart")}
-            </Text>
-          </Button>
-        </If>
-      </View>
-
-      <View
-        style={{
-          flex: 1,
-          minHeight: 0,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: tokens().borderSubtle,
-          overflow: "hidden",
-        }}
-      >
-        {terminalSurface("right-sidebar-terminal")}
-      </View>
-    </View>
+    </If>
   );
+}
+
+/** Pure helper computing opposite-dock / restart / close spec for `WorkspaceTerminalTabs` context menu. */
+export function buildTerminalTabContextMenuSpec(
+  host: TerminalHost,
+  tab: Pick<WorkspaceTerminalTab, "status">,
+  totalTabs: number,
+): {
+  otherDock: TerminalHost;
+  moveDockLabelKey: "rightSidebar.terminal.moveToSidebar" | "rightSidebar.terminal.moveToBottom";
+  canRestart: boolean;
+  canClose: boolean;
+} {
+  const otherDock: TerminalHost = host === "bottom" ? "sidebar" : "bottom";
+  return {
+    otherDock,
+    moveDockLabelKey:
+      otherDock === "bottom"
+        ? "rightSidebar.terminal.moveToBottom"
+        : "rightSidebar.terminal.moveToSidebar",
+    canRestart: tab.status === "exited" || tab.status === "error",
+    canClose: totalTabs > 1,
+  };
+}
+
+/** Upstream `WorkspaceTerminalTabs.tsx:277-293` `ExitedBadge` text formatter. */
+export function formatTerminalExitedBadge(
+  tab: Pick<WorkspaceTerminalTab, "status" | "exitCode" | "exitReason">,
+): string | null {
+  if (tab.status !== "exited" && tab.status !== "error") return null;
+  if (tab.exitReason === "capacity") {
+    return tr("rightSidebar.terminal.exitedBadgeCapacity");
+  }
+  const code = typeof tab.exitCode === "number" ? tab.exitCode : 1;
+  return tr("rightSidebar.terminal.exitedBadge").replace("{code}", String(code));
 }

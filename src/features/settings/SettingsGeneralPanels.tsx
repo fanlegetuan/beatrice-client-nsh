@@ -13,11 +13,20 @@ import {
   setWallpaper,
   setWallpaperModePref,
   switchLocale,
+  sweepIdleSoloSessionsAction,
 } from "../../state/appStore";
+import { AppearanceFontsSection } from "./AppearanceFontsSection";
+import { CompactionSection } from "./CompactionSection";
+import { LayoutResetControl } from "./LayoutResetControl";
+import { LinkOpenSection } from "./LinkOpenSection";
+import { NotificationSection } from "./NotificationSection";
+import { QuotaRetrySection } from "./QuotaRetrySection";
+import { SoloTaskPreferencesSection } from "./SoloTaskPreferencesSection";
+import { TipsSection } from "./TipsSection";
+import { WindowBehaviorSection } from "./WindowBehaviorSection";
 import {
   composerSendKey,
   memoryEnabled,
-  notificationsEnabled,
   setPersonalPref,
   streamFadeEnabled,
   userSystemPrompt,
@@ -103,30 +112,18 @@ export function SettingsGeneralPanel(props: { cardStyle: () => Record<string, un
         </View>
       </View>
 
-      <View
-        style={{
-          ...props.cardStyle(),
-          ...highlightBorder("notifications"),
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
+      <NotificationSection highlighted={highlightedSettingsSection() === "notifications"} />
+
+      <WindowBehaviorSection highlighted={highlightedSettingsSection() === "window-behavior"} />
+
+      <QuotaRetrySection mode="solo" highlighted={highlightedSettingsSection() === "quota-retry"} />
+
+      <SoloTaskPreferencesSection
+        highlighted={highlightedSettingsSection() === "solo-tasks"}
+        onIdleArchiveDaysChanged={() => {
+          sweepIdleSoloSessionsAction();
         }}
-      >
-        <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
-            {tr("settings.notificationsLabel")}
-          </Text>
-          <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-            {tr("settings.notificationsDesc")}
-          </Text>
-        </View>
-        <AppSwitch
-          testID="settings-notifications-switch"
-          checked={notificationsEnabled()}
-          accessibilityLabel={tr("settings.notificationsLabel")}
-          onChange={(checked) => setPersonalPref("notificationsEnabled", String(checked))}
-        />
-      </View>
+      />
 
       <View
         testID="settings-team-solo-card"
@@ -360,6 +357,10 @@ export function SettingsAppearancePanel(props: {
           </Button>
         </View>
       </View>
+
+      <AppearanceFontsSection highlighted={highlightedSettingsSection() === "fonts"} />
+
+      <LayoutResetControl highlighted={highlightedSettingsSection() === "layout-reset"} />
     </View>
   );
 }
@@ -566,6 +567,15 @@ export function SettingsPersonalizationPanel(props: {
           onChange={(checked) => setPersonalPref("streamFadeEnabled", String(checked))}
         />
       </View>
+
+      <CompactionSection highlighted={highlightedSettingsSection() === "compaction"} />
+
+      <LinkOpenSection highlighted={highlightedSettingsSection() === "link-open"} />
+
+      <TipsSection
+        highlighted={highlightedSettingsSection() === "tips"}
+        highlightNavRail={highlightedSettingsSection() === "message-nav-rail"}
+      />
     </View>
   );
 }

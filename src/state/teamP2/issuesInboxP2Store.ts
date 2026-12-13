@@ -2,6 +2,7 @@ import { signal } from "nsh";
 import { reportSilentError } from "../diagnosticsStore";
 import type { RefreshTokenFn } from "../../transport/nodeClient";
 import {
+  bulkTeamInboxAction,
   createSubIssueFromComment,
   deleteTeamAttachment,
   deleteTeamComment,
@@ -18,6 +19,7 @@ import {
   fetchRunDetail,
   fetchRunMessages,
   fetchRunsBatch,
+  fetchSnoozedInbox,
   fetchSpaceIssueFacets,
   fetchSpaceRuns,
   markFeedbackUpdatesRead,
@@ -58,6 +60,7 @@ export const lastTriggerPreviewHint = signal<string>("");
 export const inboxUnreadBySpace = signal<Record<string, number>>({});
 export const archivedInboxItems = signal<Array<Record<string, unknown>>>([]);
 export const archivedInboxCursor = signal<string | null>(null);
+export const snoozedInboxItems = signal<Array<Record<string, unknown>>>([]);
 export const activeRunTranscript = signal<{
   runId: string;
   detail?: Record<string, unknown>;
@@ -86,6 +89,7 @@ export function resetIssuesInboxP2State(): void {
   inboxUnreadBySpace.set({});
   archivedInboxItems.set([]);
   archivedInboxCursor.set(null);
+  snoozedInboxItems.set([]);
   activeRunTranscript.set(null);
   spaceRunsFeed.set([]);
   spaceRunUsageById.set({});
@@ -338,6 +342,8 @@ export async function manageInboxP2Action(
     | { kind: "unsubscribe-archive"; inboxId: string; scope?: "issue" | "subtree" }
     | { kind: "undo-unsubscribe"; inboxId: string; unsubscribedAt: string | null }
     | { kind: "load-archived"; spaceId: string; cursor?: string }
+    | { kind: "load-snoozed"; spaceId: string }
+    | { kind: "bulk"; spaceId: string; action: "mark-all-read" | "archive-all" | "archive-all-read" | "archive-completed" }
     | { kind: "refresh-summary" },
   refreshToken?: RefreshTokenFn,
 ): Promise<{ unsubscribed_at?: string | null }> {
@@ -347,6 +353,8 @@ export async function manageInboxP2Action(
         { id: "arch-1", title: "Archived: Wave 4 parity sign-off", issue_identifier: "BEA-101", archived_at: "1d ago" },
       ]);
       archivedInboxCursor.set(null);
+    } else if (op.kind === "unarchive") {
+      archivedInboxItems.set(archivedInboxItems().filter((i) => String(i.id) !== op.inboxId));
     }
     return {};
   }
@@ -363,6 +371,11 @@ export async function manageInboxP2Action(
     const page = await fetchArchivedInboxPage(creds, op.spaceId, { cursor: op.cursor }, refreshToken);
     archivedInboxItems.set(op.cursor ? [...archivedInboxItems(), ...page.items] : page.items);
     archivedInboxCursor.set(page.next_cursor);
+  } else if (op.kind === "load-snoozed") {
+    const rows = await fetchSnoozedInbox(creds, op.spaceId, refreshToken);
+    snoozedInboxItems.set(rows);
+  } else if (op.kind === "bulk") {
+    await bulkTeamInboxAction(creds, op.spaceId, op.action, refreshToken);
   } else {
     inboxUnreadBySpace.set(await fetchInboxUnreadSummary(creds, refreshToken).catch(() => ({})));
   }

@@ -1,4 +1,6 @@
 import { Picker, Storage, signal } from "nsh";
+import { resetComposerEditorBus } from "../components/new-chat/composerEditorBus";
+import type { WorktreeDetectSnapshot } from "../components/new-chat/worktreeQueueModel";
 import { reportSilentError } from "./diagnosticsStore";
 import { validateAutomationConfig } from "../protocol/capabilityGates";
 import {
@@ -46,14 +48,25 @@ import type {
 export const soloView = signal<SoloViewMode>("chat");
 export const showArchivedSessions = signal(false);
 
-// --- Composer Attachments, Slash & Worktree ---
+// --- Composer Attachments, Slash, Extra Dirs & Remote Project Modal ---
 export const composerAttachments = signal<ComposerAttachment[]>([]);
 export const composerSlashOpen = signal(false);
 export const composerMentionOpen = signal(false);
+export const composerExtraDirsOpen = signal(false);
+export const composerPaletteFocusIndex = signal(0);
+export const addRemoteProjectModalOpen = signal(false);
+export const addRemoteProjectBusy = signal(false);
+export const referenceDirsByWorkspace = signal<Record<string, string[]>>({});
 
 export const worktreeEnabled = signal(false);
 export const worktreeBranch = signal("main");
 export const worktreeBranchesList = signal<string[]>(["main"]);
+export const worktreeBranchesCurrent = signal<string | null>("main");
+export const worktreeBranchesLoading = signal(false);
+export const worktreeBranchesFailed = signal(false);
+export const worktreeDetectLoading = signal(false);
+export const worktreeDetectData = signal<WorktreeDetectSnapshot | null>(null);
+export const worktreeCreatingBranch = signal<string | null>(null);
 export const worktreeEligible = signal(true);
 export const worktreeEligibilityHint = signal<string | null>(null);
 
@@ -83,10 +96,52 @@ export const memoryEnabled = signal(true);
 export const composerSendKey = signal<"enter" | "mod+enter">("enter");
 export const notificationsEnabled = signal(true);
 export const streamFadeEnabled = signal(true);
+/** Upstream useMessageNavRailPreference.ts:20 — defaults to enabled; only non-default override is stored. */
+export const messageNavRailEnabled = signal(true);
+export const messageNavRailCustomized = signal(false);
+/** Upstream HomeUsageDashboard.tsx:44 (`homeUsageDashboard.collapsed`) & useHomeUsageDashboardPreference.ts:17 (`home.usageDashboard.enabled`). */
+export const homeUsageDashboardCollapsed = signal(false);
+export const homeUsageDashboardEnabled = signal(true);
+export const homeUsageDashboardRefreshing = signal(false);
 
 import { scopedStorageKey } from "./persistence";
 
 const AUTOMATIONS_SUFFIX = "automations.v1";
+const REF_DIRS_SUFFIX = "refDirs.v1";
+const MAX_REF_DIRS_PER_WORKSPACE = 10;
+
+export function addReferenceDirForWorkspace(workspaceRootUri: string, dirPath: string): void {
+  const cleanRoot = workspaceRootUri.trim();
+  const cleanDir = dirPath.trim();
+  if (!cleanRoot || !cleanDir) return;
+  const map = referenceDirsByWorkspace();
+  const prev = map[cleanRoot] ?? [];
+  if (prev.includes(cleanDir) || prev.length >= MAX_REF_DIRS_PER_WORKSPACE) return;
+  const nextMap = { ...map, [cleanRoot]: [...prev, cleanDir] };
+  referenceDirsByWorkspace.set(nextMap);
+  const key = scopedStorageKey(REF_DIRS_SUFFIX);
+  if (key) {
+    void Storage.setItem(key, JSON.stringify(nextMap)).catch((err) =>
+      reportSilentError("state.m3Store.refDirs", err),
+    );
+  }
+}
+
+export function removeReferenceDirForWorkspace(workspaceRootUri: string, dirPath: string): void {
+  const cleanRoot = workspaceRootUri.trim();
+  if (!cleanRoot) return;
+  const map = referenceDirsByWorkspace();
+  const prev = map[cleanRoot] ?? [];
+  const filtered = prev.filter((p) => p !== dirPath);
+  const nextMap = { ...map, [cleanRoot]: filtered };
+  referenceDirsByWorkspace.set(nextMap);
+  const key = scopedStorageKey(REF_DIRS_SUFFIX);
+  if (key) {
+    void Storage.setItem(key, JSON.stringify(nextMap)).catch((err) =>
+      reportSilentError("state.m3Store.refDirsRemove", err),
+    );
+  }
+}
 
 export function persistSoloAutomations(): void {
   const key = scopedStorageKey(AUTOMATIONS_SUFFIX);
@@ -117,12 +172,29 @@ let personalPrefGeneration = 0;
 
 export function resetM3AccountState(): void {
   personalPrefGeneration += 1;
+  worktreeDetectSeq += 1;
+  worktreeBranchesSeq += 1;
   soloView.set("chat");
   composerAttachments.set([]);
+  resetComposerEditorBus();
+  composerSlashOpen.set(false);
+  composerMentionOpen.set(false);
+  composerExtraDirsOpen.set(false);
+  composerPaletteFocusIndex.set(0);
+  addRemoteProjectModalOpen.set(false);
+  addRemoteProjectBusy.set(false);
+  referenceDirsByWorkspace.set({});
   worktreeEnabled.set(false);
   worktreeBranch.set("");
   worktreeBranchesList.set([]);
+  worktreeBranchesCurrent.set(null);
+  worktreeBranchesLoading.set(false);
+  worktreeBranchesFailed.set(false);
+  worktreeDetectLoading.set(false);
+  worktreeDetectData.set(null);
+  worktreeCreatingBranch.set(null);
   worktreeEligible.set(false);
+  worktreeEligibilityHint.set(null);
   savepointsBySession.set({});
   savepointPreview.set(null);
   savepointStatusMessage.set(null);
@@ -135,11 +207,89 @@ export function resetM3AccountState(): void {
   composerSendKey.set("enter");
   notificationsEnabled.set(true);
   streamFadeEnabled.set(true);
+  messageNavRailEnabled.set(true);
+  messageNavRailCustomized.set(false);
+  homeUsageDashboardCollapsed.set(false);
+  homeUsageDashboardEnabled.set(true);
+  homeUsageDashboardRefreshing.set(false);
+}
+
+/** User-owned worktree toggle preference (upstream WorktreeChipsRow.tsx:9-13). */
+export function setWorktreeEnabledPref(next: boolean): void {
+  worktreeEnabled.set(next);
+  const storageKey = scopedStorageKey("pref.worktreeEnabled");
+  if (storageKey) {
+    void Storage.setItem(storageKey, next ? "true" : "false").catch((err) =>
+      reportSilentError("state.m3Store.worktreeEnabled", err),
+    );
+  }
+}
+
+/** Upstream HomeUsageDashboard.tsx:44,112-118: per-account persisted collapse flag. */
+export function setHomeUsageDashboardCollapsed(next: boolean): void {
+  homeUsageDashboardCollapsed.set(next);
+  const storageKey = scopedStorageKey("pref.homeUsageDashboard.collapsed");
+  if (storageKey) {
+    void Storage.setItem(storageKey, next ? "1" : "0").catch((err) =>
+      reportSilentError("state.m3Store.homeUsageDashboardCollapsed", err),
+    );
+  }
+}
+
+/** Upstream useHomeUsageDashboardPreference.ts:17,39-47: programmatic per-account enabled toggle (defaults true). */
+export function setHomeUsageDashboardEnabled(next: boolean): void {
+  homeUsageDashboardEnabled.set(next);
+  const storageKey = scopedStorageKey("pref.homeUsageDashboard.enabled");
+  if (storageKey) {
+    void Storage.setItem(storageKey, next ? "true" : "false").catch((err) =>
+      reportSilentError("state.m3Store.homeUsageDashboardEnabled", err),
+    );
+  }
 }
 
 export function loadPersonalPrefsFromStorage(explicitOwner?: string): void {
   const gen = ++personalPrefGeneration;
   const readKey = (k: string) => scopedStorageKey(`pref.${k}`, explicitOwner) ?? `beatrice.pref.${k}`;
+  const refDirsKey = scopedStorageKey(REF_DIRS_SUFFIX, explicitOwner);
+  if (refDirsKey) {
+    void Storage.getItem(refDirsKey).then((raw) => {
+      if (gen !== personalPrefGeneration) return;
+      if (!raw) {
+        referenceDirsByWorkspace.set({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const sanitized: Record<string, string[]> = {};
+        if (parsed && typeof parsed === "object") {
+          for (const [ws, list] of Object.entries(parsed)) {
+            if (Array.isArray(list)) {
+              sanitized[ws] = list
+                .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+                .slice(0, MAX_REF_DIRS_PER_WORKSPACE);
+            }
+          }
+        }
+        referenceDirsByWorkspace.set(sanitized);
+      } catch {
+        referenceDirsByWorkspace.set({});
+      }
+    });
+  } else {
+    referenceDirsByWorkspace.set({});
+  }
+  void Storage.getItem(readKey("worktreeEnabled")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    worktreeEnabled.set(v === "true");
+  });
+  void Storage.getItem(readKey("homeUsageDashboard.collapsed")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    homeUsageDashboardCollapsed.set(v === "1");
+  });
+  void Storage.getItem(readKey("homeUsageDashboard.enabled")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    homeUsageDashboardEnabled.set(v === "false" ? false : true);
+  });
   void Storage.getItem(readKey("userPrompt")).then((v) => {
     if (gen !== personalPrefGeneration) return;
     userSystemPrompt.set(typeof v === "string" ? v : "");
@@ -160,10 +310,29 @@ export function loadPersonalPrefsFromStorage(explicitOwner?: string): void {
     if (gen !== personalPrefGeneration) return;
     streamFadeEnabled.set(v === "false" ? false : true);
   });
+  void Storage.getItem(readKey("messageNavRailEnabled")).then((v) => {
+    if (gen !== personalPrefGeneration) return;
+    if (v === "false") {
+      messageNavRailEnabled.set(false);
+      messageNavRailCustomized.set(true);
+    } else if (v === "true") {
+      messageNavRailEnabled.set(true);
+      messageNavRailCustomized.set(true);
+    } else {
+      messageNavRailEnabled.set(true);
+      messageNavRailCustomized.set(false);
+    }
+  });
 }
 
 export function setPersonalPref(
-  key: "userPrompt" | "memoryEnabled" | "composerSendKey" | "notificationsEnabled" | "streamFadeEnabled",
+  key:
+    | "userPrompt"
+    | "memoryEnabled"
+    | "composerSendKey"
+    | "notificationsEnabled"
+    | "streamFadeEnabled"
+    | "messageNavRailEnabled",
   value: string,
 ): void {
   if (key === "userPrompt") userSystemPrompt.set(value);
@@ -172,6 +341,19 @@ export function setPersonalPref(
     composerSendKey.set(value);
   } else if (key === "notificationsEnabled") notificationsEnabled.set(value === "true");
   else if (key === "streamFadeEnabled") streamFadeEnabled.set(value === "true");
+  else if (key === "messageNavRailEnabled") {
+    const enabled = value !== "false";
+    messageNavRailEnabled.set(enabled);
+    messageNavRailCustomized.set(!enabled);
+    const storageKey = scopedStorageKey(`pref.${key}`) ?? `beatrice.pref.${key}`;
+    if (enabled) {
+      // Upstream Rule 20 (useMessageNavRailPreference.ts:69): resetting to system default removes override key.
+      void Storage.removeItem(storageKey).catch((err) => reportSilentError("state.m3Store#3", err));
+    } else {
+      void Storage.setItem(storageKey, "false").catch((err) => reportSilentError("state.m3Store#4", err));
+    }
+    return;
+  }
   const storageKey = scopedStorageKey(`pref.${key}`) ?? (key === "composerSendKey" || key === "notificationsEnabled" || key === "streamFadeEnabled" ? `beatrice.pref.${key}` : null);
   if (storageKey) {
     void Storage.setItem(storageKey, value).catch((err) => reportSilentError("state.m3Store#2", err));
@@ -184,7 +366,20 @@ export function seedDemoM3State(): void {
   worktreeEnabled.set(false);
   worktreeBranch.set("main");
   worktreeBranchesList.set(["main", "feat/nsh-parity", "release/v0.2"]);
+  worktreeBranchesCurrent.set("main");
+  worktreeBranchesLoading.set(false);
+  worktreeBranchesFailed.set(false);
+  worktreeDetectLoading.set(false);
+  worktreeDetectData.set({
+    gitInstalled: true,
+    isGitRepo: true,
+    isInsideWorktree: false,
+    currentBranch: "main",
+    repoRoot: "awb://beatrice-client-nsh",
+  });
+  worktreeCreatingBranch.set(null);
   worktreeEligible.set(true);
+  worktreeEligibilityHint.set(null);
   savepointsBySession.set({ ...DEMO_SAVEPOINTS });
   savepointPreview.set(null);
   pluginsByEngine.set({
@@ -222,13 +417,64 @@ export async function refreshM3RealState(
   await refreshWorktreeForWorkspace("real", creds, workspaceRootUri, refreshToken);
 }
 
+let worktreeDetectSeq = 0;
+let worktreeBranchesSeq = 0;
+
+export async function refreshWorktreeBranchesAction(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  workdir: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  const bSeq = ++worktreeBranchesSeq;
+  if (!workdir || workdir.startsWith("ssh://") || workdir === "awb://default") return;
+  if (mode === "demo" || !creds) {
+    worktreeBranchesLoading.set(false);
+    worktreeBranchesFailed.set(false);
+    worktreeBranchesList.set(["main", "feat/nsh-parity", "release/v0.2"]);
+    worktreeBranchesCurrent.set("main");
+    if (!worktreeBranch()) worktreeBranch.set("main");
+    return;
+  }
+  worktreeBranchesLoading.set(true);
+  worktreeBranchesFailed.set(false);
+  try {
+    const br = await worktreeBranches(creds, workdir, refreshToken);
+    if (bSeq !== worktreeBranchesSeq) return;
+    worktreeBranchesList.set(br.branches);
+    worktreeBranchesCurrent.set(br.current || null);
+    if (!worktreeBranch() && br.current) worktreeBranch.set(br.current);
+    worktreeBranchesFailed.set(false);
+  } catch (err) {
+    if (bSeq !== worktreeBranchesSeq) return;
+    reportSilentError("m3Store.worktreeBranches", err);
+    worktreeBranchesFailed.set(true);
+  } finally {
+    if (bSeq === worktreeBranchesSeq) {
+      worktreeBranchesLoading.set(false);
+    }
+  }
+}
+
 export async function refreshWorktreeForWorkspace(
   mode: ConnectionMode,
   creds: AwbSessionCredentials | null,
   workdir: string,
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
-  if (workdir.startsWith("ssh://") || workdir === "awb://default") {
+  // Render fence (upstream WorktreeChipsRow / useWorktreeQueries): clear previous workspace snapshot
+  // before probing the newly selected directory so stale branches/detectData never leak across repos.
+  const seq = ++worktreeDetectSeq;
+  worktreeBranchesSeq += 1;
+  worktreeDetectData.set(null);
+  worktreeBranch.set("");
+  worktreeBranchesList.set([]);
+  worktreeBranchesCurrent.set(null);
+  worktreeBranchesFailed.set(false);
+  worktreeBranchesLoading.set(false);
+
+  if (!workdir || workdir.startsWith("ssh://") || workdir === "awb://default") {
+    worktreeDetectLoading.set(false);
     worktreeEligible.set(false);
     worktreeEligibilityHint.set(
       workdir.startsWith("ssh://") ? "SSH 远端工作区不支持托管 Worktree" : "默认对话不支持 Worktree",
@@ -236,24 +482,59 @@ export async function refreshWorktreeForWorkspace(
     return;
   }
   if (mode === "demo" || !creds) {
+    worktreeDetectLoading.set(false);
+    worktreeDetectData.set({
+      gitInstalled: true,
+      isGitRepo: true,
+      isInsideWorktree: false,
+      currentBranch: "main",
+      repoRoot: workdir,
+    });
     worktreeEligible.set(true);
     worktreeEligibilityHint.set(null);
     worktreeBranchesList.set(["main", "feat/nsh-parity", "release/v0.2"]);
+    worktreeBranchesCurrent.set("main");
+    worktreeBranch.set("main");
+    worktreeBranchesFailed.set(false);
     return;
   }
+  worktreeDetectLoading.set(true);
   try {
     const det = await worktreeDetect(creds, workdir, refreshToken);
+    if (seq !== worktreeDetectSeq) return;
     const ok = det.gitInstalled && det.isGitRepo && !det.isInsideWorktree;
+    worktreeDetectData.set({
+      gitInstalled: det.gitInstalled,
+      isGitRepo: det.isGitRepo,
+      isInsideWorktree: det.isInsideWorktree,
+      currentBranch: null,
+      repoRoot: det.repoRel ? `${workdir}/${det.repoRel}` : ok ? workdir : null,
+    });
     worktreeEligible.set(ok);
     worktreeEligibilityHint.set(ok ? null : "当前目录不是可新建 Worktree 的 Git 仓库");
     if (ok) {
-      const br = await worktreeBranches(creds, workdir, refreshToken);
-      worktreeBranchesList.set(br.branches);
-      worktreeBranch.set(br.current);
+      await refreshWorktreeBranchesAction(mode, creds, workdir, refreshToken);
+      if (seq !== worktreeDetectSeq) return;
+      const curBranch = worktreeBranchesCurrent();
+      if (curBranch) {
+        worktreeDetectData.set({
+          gitInstalled: det.gitInstalled,
+          isGitRepo: det.isGitRepo,
+          isInsideWorktree: det.isInsideWorktree,
+          currentBranch: curBranch,
+          repoRoot: det.repoRel ? `${workdir}/${det.repoRel}` : workdir,
+        });
+      }
     }
   } catch (err) {
+    if (seq !== worktreeDetectSeq) return;
+    worktreeDetectData.set(null);
     worktreeEligible.set(false);
     worktreeEligibilityHint.set(err instanceof Error ? err.message : "Worktree detect failed");
+  } finally {
+    if (seq === worktreeDetectSeq) {
+      worktreeDetectLoading.set(false);
+    }
   }
 }
 
@@ -395,6 +676,7 @@ export function createAutomationAction(input: {
   workspaceUri: string;
   engine: AgentEngine;
   mode: "agent" | "script";
+  fastMode?: boolean;
   cron: string;
   prompt: string;
 }): { ok: true } | { ok: false; error: string } {
@@ -406,6 +688,7 @@ export function createAutomationAction(input: {
     workspaceUri: input.workspaceUri,
     engine: check.engine,
     mode: input.mode,
+    ...(input.mode === "agent" && input.fastMode === true ? { fastMode: true } : {}),
     cron: input.cron.trim(),
     prompt: input.prompt.trim(),
     enabled: true,

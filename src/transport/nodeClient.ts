@@ -89,16 +89,39 @@ function normalizeServerModel(raw: unknown, engine: AgentEngine, defaultId?: str
   const id = String(obj.id ?? obj.model ?? obj.value ?? "").trim();
   if (!id) return null;
   const label = String(obj.displayName ?? obj.display_name ?? obj.label ?? obj.name ?? id).trim();
+  const rawEfforts = Array.isArray(obj.effortLevels)
+    ? obj.effortLevels
+    : Array.isArray(obj.efforts)
+      ? obj.efforts
+      : null;
+  const rawCtx = Number(obj.contextWindow ?? obj.context_window);
+  const defaultEffortRaw = obj.defaultEffort ?? obj.default_effort;
   return {
     id,
     label,
     engine,
     isDefault: Boolean(obj.isDefault ?? obj.is_default ?? id === defaultId),
-    supportsFastMode: Boolean(obj.supportsFastMode ?? obj.has_fast_mode),
-    effortLevels: Array.isArray(obj.effortLevels)
-      ? obj.effortLevels.map((v) => String(v))
-      : undefined,
+    supportsFastMode: Boolean(obj.supportsFastMode ?? obj.supports_fast_mode ?? obj.has_fast_mode),
+    effortLevels: rawEfforts ? rawEfforts.map((v) => String(v)) : undefined,
+    defaultEffort:
+      typeof defaultEffortRaw === "string" && defaultEffortRaw.trim()
+        ? defaultEffortRaw.trim()
+        : undefined,
     description: typeof obj.description === "string" ? obj.description : undefined,
+    contextWindow: Number.isFinite(rawCtx) && rawCtx > 0 ? rawCtx : undefined,
+    icon: typeof obj.icon === "string" && obj.icon.trim() ? obj.icon.trim() : undefined,
+    providerId:
+      typeof obj.providerId === "string"
+        ? obj.providerId
+        : typeof obj.provider_id === "string"
+          ? obj.provider_id
+          : undefined,
+    providerName:
+      typeof obj.providerName === "string"
+        ? obj.providerName
+        : typeof obj.provider_name === "string"
+          ? obj.provider_name
+          : undefined,
   };
 }
 
@@ -125,18 +148,46 @@ export async function fetchAgentCapabilities(
     .map((m) => normalizeServerModel(m, engine, defaultModel))
     .filter((m): m is ServerModelInfo => Boolean(m));
 
+  const extractWireId = (item: unknown): string => {
+    if (typeof item === "string") return item.trim();
+    if (item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string") {
+      return ((item as { id: string }).id).trim();
+    }
+    return "";
+  };
+
+  const VALID_PERM_MODES = new Set<PermissionMode>([
+    "default",
+    "acceptEdits",
+    "plan",
+    "auto",
+    "bypassPermissions",
+  ]);
   const rawPerms = Array.isArray(wire.permissionModes)
     ? wire.permissionModes
     : Array.isArray(wire.permission_modes)
       ? wire.permission_modes
       : ["default", "acceptEdits", "plan"];
 
-  const permissionModes = rawPerms.map((p) => String(p)) as PermissionMode[];
-  const effortLevels = Array.isArray(wire.effortLevels)
-    ? wire.effortLevels.map((e) => String(e))
+  const permissionModes: PermissionMode[] = [];
+  for (const item of rawPerms) {
+    const rawId = extractWireId(item);
+    const normalized = rawId === "ask" ? "default" : rawId;
+    if (VALID_PERM_MODES.has(normalized as PermissionMode) && !permissionModes.includes(normalized as PermissionMode)) {
+      permissionModes.push(normalized as PermissionMode);
+    }
+  }
+
+  const rawEfforts = Array.isArray(wire.effortLevels)
+    ? wire.effortLevels
     : Array.isArray(wire.effort_levels)
-      ? wire.effort_levels.map((e) => String(e))
+      ? wire.effort_levels
       : [];
+  const effortLevels: string[] = [];
+  for (const item of rawEfforts) {
+    const id = extractWireId(item);
+    if (id && !effortLevels.includes(id)) effortLevels.push(id);
+  }
 
   return {
     engine,

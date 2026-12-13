@@ -78,9 +78,14 @@ export async function fetchEmployeeUsage(
   refreshToken?: RefreshTokenFn,
   tz?: string,
 ): Promise<{ total_runs?: number; total_cost_usd?: number; daily?: Array<{ date: string; run_count: number }> }> {
-  const viewerTz =
-    tz ??
-    (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined);
+  let viewerTz = tz;
+  if (!viewerTz && typeof Intl !== "undefined") {
+    try {
+      viewerTz = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      viewerTz = undefined;
+    }
+  }
   const qs = new URLSearchParams({ days: String(days) });
   if (viewerTz) qs.set("tz", viewerTz);
   return teamRequest(
@@ -132,9 +137,10 @@ export async function ensureBeatriceEmployee(
   refreshToken?: RefreshTokenFn,
 ): Promise<Record<string, unknown> & { created: boolean }> {
   const wireBody: Record<string, unknown> = { engine: body.engine, language: body.language };
-  if (body.model && body.effort) {
-    wireBody.model = body.model;
-    wireBody.effort = body.effort;
+  const cleanModel = body.model?.trim();
+  if (cleanModel) {
+    wireBody.model = cleanModel;
+    wireBody.effort = body.effort ?? "";
   }
   return teamRequest(
     creds,

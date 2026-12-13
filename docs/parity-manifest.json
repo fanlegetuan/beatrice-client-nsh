@@ -165,7 +165,7 @@
     },
     "uiLayoutParity": {
       "status": "partial",
-      "notes": "API/wire parity does not imply UI parity. Items below are verified by code against reference c836554 (apps/desktop/src/renderer); visual screenshot comparison is still pending (nsh not run in the cloud batch).",
+      "notes": "API/wire parity does not imply UI parity. Component-level inventory below tracks each upstream renderer component (baseline c836554) honestly as implemented / partial / missing / excluded / deferred; parity-audit.mjs computes coverage from this list.",
       "implemented": [
         "design-tokens:full-upstream-color-registry-519-keys-per-theme-via-themeColor",
         "design-tokens:ds8-type-radius-spacing-motion-font-scale-src-theme-scale-ts",
@@ -189,14 +189,1770 @@
         "layout:fade-switcher-route-transition",
         "layout:terminal-dock-tab-overview-and-tab-context-menu",
         "chat:user-message-edit-selection-quote-copy-as-image",
-        "chat:markdown-table-code-highlight-stream-word-fade",
+        "chat:markdown-table-code-highlight-stream-word-fade (M2 Batch 1 done: MarkdownRenderer, MarkdownTableModal, MarkdownDiffBlock, MarkdownMermaidBlock, MermaidLightbox, streaming repair & caret; per-word CSS keyframe fade deviated to NSH TextView incremental diff + streamingCaret; visual PNG diff pending)",
         "chat:home-suggestion-list-orca-split-view",
         "visual:screenshot-diff-against-reference-per-page",
-        "chat:message-nav-rail-and-new-message-indicator",
-        "chat:todo-card-and-generated-files-card",
+        "chat:message-nav-rail-and-new-message-indicator (M2 Batch 2 done: MessageNavRail, NewMessageIndicator, JumpToBottomChip, PrevMessageJumpChip, TopRightChipStack, MessageNavRailCell; window-level drag scrubbing omitted; visual PNG diff pending)",
+        "chat:todo-card-and-generated-files-card (M2 Batch 4 done: TodoListCard/InlinePlanCard, GeneratedFilesCard, AgentTaskCard/WorkflowAgentStrip, SessionHandoffCard, SystemCard/SystemContextCard, McpAppCard; HookTaskCard excluded per AWB IM-bot hide list; visual PNG diff pending)",
         "layout:sidebar-rail-hover-panels-and-peek-drawer (rail search/projects/dialogues expand the sidebar instead of opening hover panels; pinned tiles have no hover preview card / drag reorder / attention dots)",
         "layout:right-sidebar-detach-window",
         "style:remaining-literal-colors-are-intentional (team label user data, white-on-solid status buttons = upstream text-white, port-only wallpaper scrim)"
+      ],
+      "components": [
+        {
+          "id": "M1:layout/ChromeActions",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/ChromeActions.tsx",
+          "target": "src/components/layout/ChromeActions.tsx",
+          "status": "partial",
+          "notes": "Persistent top-left floating Sidebar Toggle + MenuButton (28x28, unread feedback dot & count badge, Team space vs Guest/App Settings routing, Help Manual /help/, reduced-motion translateX 250ms macOS fullscreen slide, peek hover hook); visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/ContentHeader",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/ContentHeader.tsx",
+          "target": "src/components/layout/ContentHeader.tsx",
+          "status": "partial",
+          "notes": "46px draggable header with hairline titlebar-border, macOS traffic-light 78px inset, empty-header auto-hide, rail/narrow hit-hole carving, collapsed spacer, right chrome spacer, and Windows 2-row RightSidebar + Settings 46px drag strip; Deviation(NSH): native transitionProperty animates visual props only so padding/width update directly; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/RightSidebarMaximize",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/RightSidebarMaximize.tsx",
+          "target": "src/app/AppShell.tsx",
+          "status": "partial",
+          "notes": "Maximize toggle, Escape exit, and auto-exit wired; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/TerminalToggleButton",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/TerminalToggleButton.tsx",
+          "target": "src/app/AppShell.tsx",
+          "status": "partial",
+          "notes": "SquareTerminal active button + Ctrl+backquote shortcut wired; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:sidebar/RailNav",
+          "milestone": "M1",
+          "group": "sidebar",
+          "upstream": "features/cc-agent/sidebar/RailNav.tsx",
+          "target": "src/components/sidebar/SidebarRail.tsx",
+          "status": "partial",
+          "notes": "78px rail / 120px snap / 180-480 clamp, scrollable pinned tiles (immune to expanded search), AttentionDot + hover highlight + 208px viewport-clamped SessionPreviewCard, Projects L1 -> workspace L2 & Dialogues L1 hover/click panels with aggregate lamps & collapse exemptions; Deviation(NSH): no DOM SortableJS drag, uses shared account-scoped manualPinnedOrder step reorder; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:sidebar/railPanelStore",
+          "milestone": "M1",
+          "group": "sidebar",
+          "upstream": "features/cc-agent/sidebar/railPanelStore.ts",
+          "target": "src/components/sidebar/railPanelStore.ts",
+          "status": "partial",
+          "notes": "L1/L2 hover panel bridge with 120ms close grace, keyboard explicit-close contract + click-outside backdrop + 2-step Escape, lampScope, unreadDoneSessionIds, and account-isolated cold-restart manualPinnedOrder persistence with filtered in-place merge; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:sidebar/AttentionDot",
+          "milestone": "M1",
+          "group": "sidebar",
+          "upstream": "components/sidebar/AttentionDot.tsx",
+          "target": "src/components/sidebar/AttentionDot.tsx",
+          "status": "partial",
+          "notes": "3 semantic tones (card-status-done / awaiting / error), error>awaiting>done aggregation, 5/6px sizing, and reduced-motion-safe compositor pulse; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:sidebar/useSidebarPeek",
+          "milestone": "M1",
+          "group": "sidebar",
+          "upstream": "hooks/useSidebarPeek.ts",
+          "target": "src/components/sidebar/useSidebarPeek.ts",
+          "status": "partial",
+          "notes": "4-state peek controller (idle/peeking/peekClosing/pinning) with exact 120/160/200/300ms timers, hoverLock on collapse + workspace-enter unlock, window focusChange blur slide-out, settings reset, Escape dismiss, and pin-exits-rail; Deviation(NSH): component-scoped mouse events replace DOM pointermove listener; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:sidebar/Sidebar",
+          "milestone": "M1",
+          "group": "sidebar",
+          "upstream": "components/sidebar/Sidebar.tsx",
+          "target": "src/components/sidebar/SidebarShell.tsx",
+          "status": "partial",
+          "notes": "Collapsible/resizable/rail shell with 46px drag bar + floating zIndex 15 forceExpanded hover-peek overlay drawer (sidebar-border + shadow-menu); visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:sidebar/SidebarTopNav",
+          "milestone": "M1",
+          "group": "sidebar",
+          "upstream": "components/sidebar/SidebarTopNav.tsx",
+          "target": "src/components/sidebar/SidebarTopNav.tsx",
+          "status": "partial",
+          "notes": "Unified 32px rounded-full pill rows (sidebar-nav-text / sidebar-item-active 3-piece active pill), C kbd badge, inline search with clear & Automations/Plugins collapse on active query (AWB Ghost unread excluded); visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/FadeSwitcher",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/FadeSwitcher.tsx",
+          "target": "src/components/layout/FadeSwitcher.tsx",
+          "status": "partial",
+          "notes": "220ms cubic-bezier(0.16, 1, 0.3, 1) opacity-only snap-to-0 fade-in wrapper mounted strictly beneath ContentHeader with reduceMotion() bypass; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/RightSidebarDetach",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/RightSidebarDetach.tsx",
+          "target": "src/components/layout/RightSidebarDetach.tsx",
+          "status": "partial",
+          "notes": "28x28 PictureInPicture2 detach button (toolbar rounded-md in macOS hoisted top-right chrome with 100px/68px RightSidebarPane spacer; chip rounded-full in Windows/Linux TabBar); persists rightSidebarDetached + rightSidebarWindowLastOpen across Real/Demo cold restart, exits maximize, and hides inline RightSidebarPane to enforce single-host invariant; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/SidebarTabWindowLayout",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/SidebarTabWindowLayout.tsx",
+          "target": "src/components/layout/SidebarTabWindowLayout.tsx",
+          "status": "partial",
+          "notes": "46px draggable chrome (panel-bg, border-default, macOS 80px / default 12px left inset, PanelRight title, merge-back pill, non-macOS WindowControls, Mod+W tab/window close, followPlaceholder on non-chat/settings) + SidebarWindowHost peer desktop <Window> scenes for whole-sidebar detach and single-tab popout with single-owner terminal/tab exclusion, detached wake-up helper, and logout cleanup; Deviation(NSH): desktop <Window> scenes share live signal graph directly instead of Electron IPC renderer-ready/snapshot handoff and off-desktop gracefully toasts unavailable; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/GlobalDropImportListener",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/GlobalDropImportListener.tsx",
+          "target": null,
+          "status": "excluded",
+          "notes": "AWB exclusion (AWB-隐藏清单 & ADR-0039): upstream exclusively handles Ghost .cindy plugin install, .cshare/.xdtshare SessionShareImportWizard, and Electron desktop local directory drag-drop (remote AWB/SSH workspaces only)"
+        },
+        {
+          "id": "M1:layout/AwbOfflineBanner",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/AwbOfflineBanner.tsx",
+          "target": "src/components/layout/AwbOfflineBanner.tsx",
+          "status": "partial",
+          "notes": "Mounted below ContentHeader and outside FadeSwitcher via ShellBanners: warning-bg-soft/warning-fg/border-default bar, {appTitle} banner copy, h-6 rounded-full Retry pill with reduceMotion-safe spinning RefreshCcw, macOS-only underlined Local Network settings URI (openUrl), and auto-resetting dismiss X on reconnect/logout; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/CredentialStoreBanner",
+          "milestone": "M1",
+          "group": "shell",
+          "upstream": "components/layout/CredentialStoreBanner.tsx",
+          "target": "src/components/layout/CredentialStoreBanner.tsx",
+          "status": "partial",
+          "notes": "Mounted below ContentHeader and outside FadeSwitcher via ShellBanners (#1687): warning-bg-soft/warning-fg bar, process-level dismiss memory with recovery & logout reset, ConfirmDialog-styled 400px recovery modal (confirm-* tokens, platform-aware Keychain/Restart/Relogin steps using {appTitle}, wired into hasOpenModal and global Escape), driven by Storage credential read/write health; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:title-bar/WindowControls",
+          "milestone": "M1",
+          "group": "title-bar",
+          "upstream": "components/title-bar/WindowControls.tsx",
+          "target": "src/components/layout/WindowControls.tsx",
+          "status": "partial",
+          "notes": "Win/Linux 28x28 min/max/close controls via NSH desktop windowControl + main <Window closeOnPress={false} onClosePress> re-entrant in-flight turn confirmation guard + 20% scrim WindowClosingOverlay; Deviation: first-close tray dialog deferred to M7 pending AWB tray policy; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M1:layout/windowDrag",
+          "milestone": "M1",
+          "group": "title-bar",
+          "upstream": "components/layout/windowDrag.tsx",
+          "target": "src/components/layout/windowDrag.tsx",
+          "status": "partial",
+          "notes": "WINDOW_DRAG_DESKTOP / WINDOW_NO_DRAG_DESKTOP constants and 50px InvisibleWindowDragStrip (gated on hidden ContentHeader); visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/MarkdownRenderer",
+          "milestone": "M2",
+          "group": "markdown",
+          "upstream": "components/chat/MarkdownRenderer.tsx",
+          "target": "src/components/chat/MarkdownRenderer.tsx",
+          "status": "partial",
+          "notes": "Shared DS-8 TextView wrapper (15px body / 14px code / h1-h6 / strong / blockquote / hr / link / diff & mermaid extensions / table expand / repairStreamingMarkdown) wired across Solo & Team; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/MarkdownTable",
+          "milestone": "M2",
+          "group": "markdown",
+          "upstream": "components/chat/MarkdownTable.tsx",
+          "target": "src/components/chat/MarkdownTableModal.tsx",
+          "status": "partial",
+          "notes": "Expand trigger + fullscreen modal (sticky header, natural sort, filter + clear, empty state, Copy Markdown/CSV with 2s check swap, row/col footer, Esc & logout cleanup); visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/StreamingMarkdownChunk",
+          "milestone": "M2",
+          "group": "markdown",
+          "upstream": "components/chat/StreamingMarkdownChunk.tsx",
+          "target": "src/components/chat/MarkdownRenderer.tsx",
+          "status": "partial",
+          "deviation": "NSH TextView performs incremental block diffing natively in Rust rather than React chunk splitting; streaming repairStreamingMarkdown + streamingCaret gated on streamFadeEnabled & reduceMotion",
+          "notes": "Visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/StreamFadeSpan",
+          "milestone": "M2",
+          "group": "markdown",
+          "upstream": "components/chat/StreamFadeSpan.tsx",
+          "target": "src/components/chat/MarkdownRenderer.tsx",
+          "status": "partial",
+          "deviation": "NSH TextView does not expose per-word inline CSS keyframe opacity spans; degrades cleanly to streamFadeEnabled + reduceMotion gated streamingCaret & syntax repair",
+          "notes": "Visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/MarkdownDiffBlock",
+          "milestone": "M2",
+          "group": "markdown",
+          "upstream": "components/chat/MarkdownDiffBlock.tsx",
+          "target": "src/components/chat/MarkdownDiffBlock.tsx",
+          "status": "partial",
+          "deviation": "Uses bounded 480px vertical scroll above DIFF_VIRTUALIZE_THRESHOLD (200) instead of @tanstack/react-virtual; preserves 600-row streaming preview cap, 13px/20px monospace rows, gutter, +/- symbols, and horizontal scroll",
+          "notes": "Visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/MarkdownMermaidBlock",
+          "milestone": "M2",
+          "group": "markdown",
+          "upstream": "components/chat/MarkdownMermaidBlock.tsx",
+          "target": "src/components/chat/MarkdownMermaidBlock.tsx",
+          "status": "partial",
+          "deviation": "Copy button copies Mermaid source text (NSH clipboard lacks PNG image blob rasterization); Annotate button omitted accordingly",
+          "notes": "Pure-Rust SVG + repairMermaidSource retry + streaming unterminated-fence placeholder + source/diagram toggle + 1500ms copy check + lightbox trigger; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/MermaidLightbox",
+          "milestone": "M2",
+          "group": "markdown",
+          "upstream": "components/chat/MermaidLightbox.tsx",
+          "target": "src/features/solo/MediaLightboxModal.tsx",
+          "status": "partial",
+          "deviation": "Mounted globally in AppShell with lightbox-toolbar-* tokens, backdrop click/Esc/logout close, zoom bounds disabled states, source/diagram toggle, copy source/SVG; drag-pan & PNG export omitted (no offscreen SVG->PNG canvas in NSH)",
+          "notes": "Visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/JumpToBottomChip",
+          "milestone": "M2",
+          "group": "navigation",
+          "upstream": "components/chat/JumpToBottomChip.tsx",
+          "target": "src/components/chat/JumpToBottomChip.tsx",
+          "status": "partial",
+          "notes": "Extracted component: 100px hysteresis, 2s idle hide, auto-follow tail, opaque composite hover, mutually exclusive with NewMessageIndicator; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/MessageNavRail",
+          "milestone": "M2",
+          "group": "navigation",
+          "upstream": "components/chat/MessageNavRail.tsx",
+          "target": "src/components/chat/MessageNavRail.tsx",
+          "status": "partial",
+          "deviation": "Window-level pointer-capture drag scrubbing omitted (NSH Button lacks global pointermove/setPointerCapture); tick click jump, 3-gate eligibility (4 turns / 44px gutter / 36px height), sliding hysteresis window, ⋯ earlier indicator, ripple hover widths, dynamic preview card, and 2s idle dim all implemented",
+          "notes": "Visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/NewMessageIndicator",
+          "milestone": "M2",
+          "group": "navigation",
+          "upstream": "components/chat/NewMessageIndicator.tsx",
+          "target": "src/components/chat/NewMessageIndicator.tsx",
+          "status": "partial",
+          "notes": "32px pill with turn-deduplicated collectUnreadKeys count, opaque composite hover, priority over JumpToBottomChip; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/PrevMessageJumpChip",
+          "milestone": "M2",
+          "group": "navigation",
+          "upstream": "components/chat/PrevMessageJumpChip.tsx",
+          "target": "src/components/chat/PrevMessageJumpChip.tsx",
+          "status": "partial",
+          "notes": "28x28 circular icon button, 4-state visibility gate + programmatic jump suppression guard + MessageNavRail coverage deduplication; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/TopRightChipStack",
+          "milestone": "M2",
+          "group": "navigation",
+          "upstream": "components/chat/TopRightChipStack.tsx",
+          "target": "src/components/chat/TopRightChipStack.tsx",
+          "status": "partial",
+          "notes": "right-3 top-3 flex-col pointerEvents box-none floating stack hosting PrevMessageJumpChip; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/UserMessageEditBox",
+          "milestone": "M2",
+          "group": "user-message",
+          "upstream": "components/chat/UserMessageEditBox.tsx",
+          "target": "src/components/chat/UserMessageEditBox.tsx",
+          "status": "partial",
+          "notes": "Extracted component inside UserMessageBubble (488px view / 720px edit, 8px gap): borderless 15px/24px multiline autosize Input, IME composition guard, rollback hint, 28px pill Cancel/Send with sync re-entrancy guard, Esc cancel, allowFileRestore + quotesEncoded preservation; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/SelectionQuoteButton",
+          "milestone": "M2",
+          "group": "user-message",
+          "upstream": "components/chat/SelectionQuoteButton.tsx",
+          "target": "src/components/chat/SelectionQuoteButton.tsx",
+          "status": "partial",
+          "deviation": "Driven by NSH TextView onSelectionChange({ text, pageBounds, dragging }) instead of DOM document selection/mouseup; uses Lucide MessageSquare (nsh-icon-lucide lacks MessagesSquare) and clears on scroll/resize/session switch",
+          "notes": "Add to current task + Ask in side chat (multiline SideChatTab with QuoteChip) wired with measured workspace/stream Y offset; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/QuoteChip",
+          "milestone": "M2",
+          "group": "user-message",
+          "upstream": "components/chat/QuoteChip.tsx",
+          "target": "src/components/chat/QuoteChip.tsx",
+          "status": "partial",
+          "notes": "Single-line summary pill via InlineReferenceChip + scrollable full-quote & source:lineRange tooltip + chatQuotesModel wire roundtrip + SQLite persistence; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/CopyAsImageBlock",
+          "milestone": "M2",
+          "group": "user-message",
+          "upstream": "components/chat/CopyAsImageBlock.tsx",
+          "target": null,
+          "status": "deferred",
+          "deviation": "NSH has no offscreen DOM-to-PNG (html-to-image SVG foreignObject) rasterizer; plain-text Markdown/CSV/selection copy is covered by MarkdownTableModal and TextView",
+          "notes": "Deferred pending runtime rasterization API"
+        },
+        {
+          "id": "M2:chat/UserMessageImageLink",
+          "milestone": "M2",
+          "group": "user-message",
+          "upstream": "components/chat/UserMessageImageLink.tsx",
+          "target": "src/components/chat/InlineLinkChips.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6b audited: user message inline image path link with msg-user-text token, ImageLightbox open & copy path context menu; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/UserMessageUrlLink",
+          "milestone": "M2",
+          "group": "user-message",
+          "upstream": "components/chat/UserMessageUrlLink.tsx",
+          "target": "src/components/chat/InlineLinkChips.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6b audited: user message inline http(s) URL link with upstream prose/CJK/markdown/underscore boundary clipping, msg-user-text & context menu; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/AssistantMessage",
+          "milestone": "M2",
+          "group": "assistant-message",
+          "upstream": "components/chat/AssistantMessage.tsx",
+          "target": "src/components/chat/AssistantMessageRow.tsx",
+          "status": "partial",
+          "notes": "Extracted AssistantMessageRow with WorkGroup above reply, InlinePlanCard, AgentTaskCard, MarkdownRenderer, GeneratedFilesCard, TurnChangesCard, approval card, 24px streaming placeholder, and hover MessageActionBar; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/RichAnswer",
+          "milestone": "M2",
+          "group": "assistant-message",
+          "upstream": "components/chat/RichAnswer.tsx",
+          "target": "src/components/chat/RichAnswer.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6b audited: declarative cindy-ui NDJSON stream & reactive NSH renderer (26 primitives, palette-only colors, no data: SVG XSS, literalText+independent send, richAnswerText copy, negative-bar offset, account-scoped hydration-safe richAnswerStore); awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/MessageActionBar",
+          "milestone": "M2",
+          "group": "assistant-message",
+          "upstream": "components/chat/MessageActionBar.tsx",
+          "target": "src/components/chat/MessageActionBar.tsx",
+          "status": "partial",
+          "deviation": "Share-as-image button omitted (deferred); usage details rendered in multi-line breakdown tooltip instead of interactive UsageCostPopover/TurnGenerationTrace chart",
+          "notes": "V1.2 hover-revealed 24x24 icon bar, 250ms leave debounce, 30s hover-only relative time, Copy->Check rising-edge reset, More menu (Add to task / Copy link / Edit-in-menu / Rewind / Delete with confirm + SQLite delete sync), compact token count; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/WorkGroupBlock",
+          "milestone": "M2",
+          "group": "assistant-message",
+          "upstream": "components/chat/WorkGroupBlock.tsx",
+          "target": "src/features/solo/WorkGroupBlock.tsx",
+          "status": "partial",
+          "notes": "Worked Xs + exploration counts collapse, running preview (last 5), positioned above reply; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/AgentActionRow",
+          "milestone": "M2",
+          "group": "assistant-message",
+          "upstream": "components/chat/AgentActionRow.tsx",
+          "target": "src/features/solo/ToolCallCard.tsx",
+          "status": "partial",
+          "notes": "16px status slot, verb, file chip, +a/-d stats, inline input/result box wired; ToolPayloadLightbox, context menu, and media preview pending"
+        },
+        {
+          "id": "M2:chat/ThinkingCard",
+          "milestone": "M2",
+          "group": "assistant-message",
+          "upstream": "components/chat/ThinkingCard.tsx",
+          "target": "src/features/solo/WorkGroupBlock.tsx",
+          "status": "partial",
+          "notes": "Borderless sparkles header, left rail, italic body wired; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/TodoListCard",
+          "milestone": "M2",
+          "group": "cards",
+          "upstream": "components/chat/TodoListCard.tsx",
+          "target": "src/components/chat/TodoListCard.tsx",
+          "status": "partial",
+          "deviation": "Static LoaderCircle for in_progress and immediate flyout show/hide (no CSS keyframe spin/float-in in NSH)",
+          "notes": "InlinePlanCard (collapsible + 2px todo-bar-track) + centered 28px TodoListCard pill (ProgressRing SVG / Check + Step N/M), 3-state openMode, 12px hover bridge, width clamp, dismiss snapshot gating, Escape & session-switch close; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/GeneratedFilesCard",
+          "milestone": "M2",
+          "group": "cards",
+          "upstream": "components/chat/GeneratedFilesCard.tsx",
+          "target": "src/components/chat/GeneratedFilesCard.tsx",
+          "status": "partial",
+          "deviation": "Opens generated files in Right Sidebar Files tab over Execution Node RPC + native Menu.popup Copy Path instead of Electron local fsBrowse/OS Open With",
+          "notes": "6-file collapse (Show more/less), 28px pill chips, DocumentCoverPreview/16:9 SlidePreview/aligned SheetPreview artifact cards, mcp__* & JSON ok:false tool derivation, SQLite persistence; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/AgentTaskCard",
+          "milestone": "M2",
+          "group": "cards",
+          "upstream": "components/chat/AgentTaskCard.tsx",
+          "target": "src/components/chat/AgentTaskCard.tsx",
+          "status": "partial",
+          "notes": "Unified Subagent/Workflow/Background Bash card + WorkflowAgentStrip (40-cell cap), model+effort chip, failed red text rule, Stop button with silent catch, click opens & focuses Right Sidebar subagents/tasks tab, live agent_task_update non-destructive merge, Pi engine excluded per AWB; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/HookTaskCard",
+          "milestone": "M2",
+          "group": "cards",
+          "upstream": "components/chat/HookTaskCard.tsx",
+          "target": null,
+          "status": "excluded",
+          "notes": "AWB hide list: IM channel (@mention Slack/Telegram/X/Feishu) hook task card excluded along with im-bot / /channels/*"
+        },
+        {
+          "id": "M2:chat/SessionHandoffCard",
+          "milestone": "M2",
+          "group": "cards",
+          "upstream": "components/chat/SessionHandoffCard.tsx",
+          "target": "src/components/chat/SessionHandoffCard.tsx",
+          "status": "partial",
+          "notes": "36px hover-inverting CornerDownRight badge, NEW/RESUMED solid vs ALREADY ACTIVE outlined wake badge, relative lastActive + shortSessionId, click navigates via selectSoloSession, SQLite persisted; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/SystemCard",
+          "milestone": "M2",
+          "group": "cards",
+          "upstream": "components/chat/SystemCard.tsx",
+          "target": "src/components/chat/SystemCard.tsx",
+          "status": "partial",
+          "notes": "Split with SystemContextCard.tsx (<1000 lines): help, cost, context (proportional bar + deferred + slashCommands + breakdowns), pwd, status, compact (ordered createdAt + SQLite messageIds order), goal-complete/resumed, auto-resume dual view, agent-switch (no Pi), cmd, review (failureCode + stale), mcp-app wired to slash commands & SQLite; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/McpAppCard",
+          "milestone": "M2",
+          "group": "cards",
+          "upstream": "components/chat/McpAppCard.tsx",
+          "target": "src/components/chat/McpAppCard.tsx",
+          "status": "partial",
+          "deviation": "NSH lacks Electron cindy-mcp-app:// custom protocol iframe bridge; mounts NSH WebView gated on !hasOpenModal() when host supplies htmlUrl, otherwise renders upstream mcpApps.updateRequired + fallbackText + retry chrome without running untrusted HTML unsandboxed",
+          "notes": "Visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/ErrorMessageCard",
+          "milestone": "M2",
+          "group": "errors",
+          "upstream": "components/chat/ErrorMessageCard.tsx",
+          "target": "src/components/chat/ErrorMessageCard.tsx",
+          "status": "partial",
+          "notes": "Shared ErrorNotice + compact padding + 14-family classifier + ProviderErrorExplanation + redacted raw details toggle + inline suppression for app-exit-interrupted/promoted/live-shadowed rows + SQLite errorRecord persistence; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/ProviderErrorExplanation",
+          "milestone": "M2",
+          "group": "errors",
+          "upstream": "components/chat/ProviderErrorExplanation.tsx",
+          "target": "src/components/chat/ProviderErrorExplanation.tsx",
+          "status": "partial",
+          "notes": "Structured JSON/text provider explanation parser with redactSensitiveText, CJK/IDN autolink boundary clipping, credential/redacted URL filtering, and openUrl activation; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/ContextUsageNoticeBanner",
+          "milestone": "M2",
+          "group": "errors",
+          "upstream": "components/chat/ContextUsageNoticeBanner.tsx",
+          "target": "src/components/chat/ChatBanners.tsx",
+          "status": "partial",
+          "notes": "Strictly >60% threshold, 100-entry FIFO, account-scoped Storage persistence & logout reset; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/CredentialSwitchWaitBanner",
+          "milestone": "M2",
+          "group": "errors",
+          "upstream": "components/chat/CredentialSwitchWaitBanner.tsx",
+          "target": "src/components/chat/ChatBanners.tsx",
+          "status": "partial",
+          "notes": "Amber upgrade-banner-* tokens, blocker session title projection & locale-aware formatting, mutually exclusive with live ErrorBanner, cancel action; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/InterruptedTurnBanner",
+          "milestone": "M2",
+          "group": "errors",
+          "upstream": "components/chat/InterruptedTurnBanner.tsx",
+          "target": "src/components/chat/ChatBanners.tsx",
+          "status": "partial",
+          "deviation": "AWB-only ErrorBanner / ErrorTailErrorBanner: Codex 401 always takes codexAuthMissingAwb with Retry hidden (zero codex login / syncAuth / billing / device-link / Pi branches)",
+          "notes": "InterruptedTurnBanner + ErrorTailErrorBanner + ErrorBanner with DS-8 compact pill buttons, Esc dismiss chain, Diagnose prompt redaction + reason, and SQLite dismissed sync; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/WorktreeRestoreBanner",
+          "milestone": "M2",
+          "group": "errors",
+          "upstream": "components/chat/WorktreeRestoreBanner.tsx",
+          "target": "src/components/chat/ChatBanners.tsx",
+          "status": "partial",
+          "notes": "Execution Node worktree_restore probe/apply RPC, strict ssh:// capability gate, missing vs pending-snapshot variants, 200-entry account-scoped signature dismissal, and async session-switch guard; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/ChatImageView",
+          "milestone": "M2",
+          "group": "media",
+          "upstream": "components/chat/ChatImageView.tsx",
+          "target": "src/components/chat/ChatMediaViews.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6a audited: user-attached 280x180 & >3:1 240x240 top-crop pill, proportional tool-output 480x420, ImageMissingPlaceholder (Spinner + Retry), context menu, lightbox & SQLite mediaItems persistence; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/ImageLightbox",
+          "milestone": "M2",
+          "group": "media",
+          "upstream": "components/chat/ImageLightbox.tsx",
+          "target": "src/features/solo/MediaLightboxModal.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6a audited: fullscreen Image/Video/Mermaid lightbox, open-scoped keyboard zoom (+/-/0) & gallery stepping (Left/Right), global media playback mutual-exclusion bus, broken-image error toast+close; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/ChatVideoView",
+          "milestone": "M2",
+          "group": "media",
+          "upstream": "components/chat/ChatVideoView.tsx",
+          "target": "src/components/chat/ChatMediaViews.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6a audited: 480x420 poster/cover + 56px play badge, VideoMissingPlaceholder with filename tooltip, fullscreen native <Video> lightbox & playback bus; awaiting Windows/GPU codec visual verification."
+        },
+        {
+          "id": "M2:chat/VideoSitePreview",
+          "milestone": "M2",
+          "group": "media",
+          "upstream": "components/chat/VideoSitePreview.tsx",
+          "target": "src/components/chat/ChatMediaViews.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6a audited: verbatim youtubeVideo parser, click-to-load poster + NSH <WebView> gated on WebView.available() & !hasOpenModal(), external watch link; awaiting Windows WebView2 visual verification."
+        },
+        {
+          "id": "M2:chat/ChatAudioCard",
+          "milestone": "M2",
+          "group": "media",
+          "upstream": "components/chat/ChatAudioCard.tsx",
+          "target": "src/components/chat/ChatAudioCard.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6a audited: 96x96 cover/fallback, 28px inverted play/pause button, native AudioPlayer + <Slider> scrubber, global mutual-exclusion bus, copy description & context menu; awaiting Windows audio visual verification."
+        },
+        {
+          "id": "M2:chat/ToolPayloadLightbox",
+          "milestone": "M2",
+          "group": "media",
+          "upstream": "components/chat/ToolPayloadLightbox.tsx",
+          "target": "src/components/chat/ToolPayloadLightbox.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6a audited: 80%x80% modal supporting diff / json (12px blocks) / text + opt-in textEdit Cancel/Save footer, 32px icon buttons, Esc & backdrop close; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/TextLightbox",
+          "milestone": "M2",
+          "group": "media",
+          "upstream": "components/chat/TextLightbox.tsx",
+          "target": "src/components/chat/TextLightbox.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6a audited: 80%x80% remote/local file preview, 1s spinner grace, 10MB oversize guard + CTA, Markdown/code rendering, dangerous filename reveal-only guard; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/SessionLinkChip",
+          "milestone": "M2",
+          "group": "inline-chips",
+          "upstream": "components/chat/SessionLinkChip.tsx",
+          "target": "src/components/chat/InlineLinkChips.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6b audited: beatrice:// / cindy:// / xdt-maker:// session & ?message= deep link chips, resolvedSession title/message lookup, 240-char compaction, context menu; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/ProjectLinkChip",
+          "milestone": "M2",
+          "group": "inline-chips",
+          "upstream": "components/chat/ProjectLinkChip.tsx",
+          "target": "src/components/chat/InlineLinkChips.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6b audited: RFC 3986 encoded project deep link chip, projectDisplayName, workspace focus & context menu; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/SettingsLinkChip",
+          "milestone": "M2",
+          "group": "inline-chips",
+          "upstream": "components/chat/SettingsLinkChip.tsx",
+          "target": "src/components/chat/InlineLinkChips.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6b audited: settings-link/ & settings/ & /settings deep link chip with safe URI decoding opening target Settings tab; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M2:chat/InlineReferenceChip",
+          "milestone": "M2",
+          "group": "inline-chips",
+          "upstream": "components/chat/InlineReferenceChip.tsx",
+          "target": "src/components/chat/InlineReferenceChip.tsx",
+          "status": "partial",
+          "notes": "12px full-pill shell with Porter-Duff alpha-composited surface-chip/surface-hover, focus-ring selected state, interactive underline rule, and tooltip; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M2:chat/SentAgentReferenceChip",
+          "milestone": "M2",
+          "group": "inline-chips",
+          "upstream": "components/chat/SentAgentReferenceChip.tsx",
+          "target": "src/components/chat/InlineLinkChips.tsx",
+          "status": "partial",
+          "notes": "M2 Batch 6b audited: 6 AgentInputReference kinds, 240-char cap, span deduplication in UserMessageBubble & SQLite agentReferences persistence; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/SendButton",
+          "milestone": "M3",
+          "group": "send",
+          "upstream": "components/new-chat/SendButton.tsx",
+          "target": "src/components/new-chat/SendButton.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 2 audited: 28px/30px (create-agent) send-btn-* circle, paper-plane SVG, save Check, alternateGlyph steer/queue (ArrowUp/Clock), 10x10 stop square, press-owner guard with pressSeq onPressUp drag-cancel cleanup, and upstream Stop-left / Queue-right order in BeatriceComposer; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/ModelSelector",
+          "milestone": "M3",
+          "group": "model",
+          "upstream": "components/new-chat/ModelSelector.tsx",
+          "target": "src/components/new-chat/ModelSelector.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 1 audited: unified panel + standard 320px two-step dropdown (StandardModelDropdown.tsx), bare toolbar & field triggers, disconnected error/reconnect banner, keepOpenForConfirm lock, 2-stage Escape, atomic effort+fast rollback, and Real-mode {id} descriptor parsing; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/UnifiedModelPanel",
+          "milestone": "M3",
+          "group": "model",
+          "upstream": "components/new-chat/UnifiedModelPanel.tsx",
+          "target": "src/components/new-chat/UnifiedModelPanel.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 1 audited: rail + scrollable listbox + followSession + pendingTarget warning + empty states + EffortSlider (32px track, slider-thumb) footer + unifiedRowActionsModel single-flight exclusive lock & rollback + account-scoped op-log modelPrefsStore persistence; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/UnifiedModelRail",
+          "milestone": "M3",
+          "group": "model",
+          "upstream": "components/new-chat/UnifiedModelRail.tsx",
+          "target": "src/components/new-chat/UnifiedModelRail.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 1 audited: 48px left rail, 34x34 borderRadius 9 buttons, 22px divider before All, inverted accent-cta-bg + accent-pure-cta-fg active state, monochrome brand SVGs; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/UnifiedModelRow",
+          "milestone": "M3",
+          "group": "model",
+          "upstream": "components/new-chat/UnifiedModelRow.tsx",
+          "target": "src/components/new-chat/UnifiedModelRow.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 1 audited: 2-line row with 18x18 mark, 14px medium name, subscription/free/price-tier+discount badges, hover-revealed star & customize actions, full-row click target, right-aligned engine·effort·Zap triple, ArrowLeft/context-menu flyout trigger, and whole-row sidebar-item-hover selection without checkmark; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/ModelConfigFlyout",
+          "milestone": "M3",
+          "group": "model",
+          "upstream": "components/new-chat/ModelConfigFlyout.tsx",
+          "target": "src/components/new-chat/ModelConfigFlyout.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 1 audited: header + star, source·context meta, EffortSlider + 28x28 circular Fast toggle (fast-accent 16% tint inside flyout only), candidate engine capsules (cc/codex, no Pi), compact 2-line pricing details, and constant-height 3-state footer (recommended / customized + Reset / favorite + Remove); awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/VendorSegmentedSwitcher",
+          "milestone": "M3",
+          "group": "model",
+          "upstream": "components/new-chat/VendorSegmentedSwitcher.tsx",
+          "target": "src/components/new-chat/VendorSegmentedSwitcher.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 1 audited: 2-tab pill (Claude Code | Codex, no Pi) with default / create-agent / dropdown variants wired into StandardModelDropdown and AutomationsView; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/UnifiedFlyoutHost",
+          "milestone": "M3",
+          "group": "model",
+          "upstream": "components/new-chat/UnifiedFlyoutHost.tsx",
+          "target": "src/components/new-chat/UnifiedFlyoutHost.tsx",
+          "status": "partial",
+          "deviation": "Rendered as a 264px left-attached flex sibling with 4px gap inside the parent Popover row instead of DOM createPortal(document.body) + getBoundingClientRect ResizeObserver tracking, avoiding outside-click races and scroll-container clipping in NSH",
+          "notes": "M3 Batch 1 audited: 264px left-attached flyout host with RADIUS.xl, cmd-palette-border, cmd-palette-bg, and menu shadow; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/PermissionSelector",
+          "milestone": "M3",
+          "group": "mode",
+          "upstream": "components/new-chat/PermissionSelector.tsx",
+          "target": "src/components/new-chat/PermissionSelector.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 2 audited: chip (h-30px bare/hover pill, iconOnly 34px, 300px menu) & field (h-9/h-10 settings-input-bg) triggers, text-only danger tints (perm-auto-selected-text / perm-bypass-selected-text), 14px MENU_ROW_TEXT options, Codex stripping of acceptEdits/plan, Shift+Tab engine-aware cycle + FullAccess confirm gate, and SQLite auto cold-restart persistence; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/FullAccessConfirmContent",
+          "milestone": "M3",
+          "group": "mode",
+          "upstream": "components/new-chat/FullAccessConfirmContent.tsx",
+          "target": "src/components/new-chat/FullAccessConfirmContent.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 2 audited: 3-row bordered checklist (files/commands/network with 16px icons, 13px/20px title, 12px/18px description) + 12px/18px text-tertiary footnote + shared confirmFullAccessUpgrade helper for PermissionSelector & Shift+Tab; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/FastModeToggle",
+          "milestone": "M3",
+          "group": "mode",
+          "upstream": "components/new-chat/FastModeToggle.tsx",
+          "target": "src/components/new-chat/FastModeToggle.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 2 audited: h-7 pill with optional 14px Zap + Fast label + 28x16 track / 12x12 white thumb (status-bar-accent / fast-toggle-off / fast-toggle-track / plan-action-approve-icon-fg), role=switch + checked/disabled accessibilityState, wired & persisted in AutomationsView + runAutomationInSolo; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/AgentSelect",
+          "milestone": "M3",
+          "group": "mode",
+          "upstream": "components/new-chat/AgentSelect.tsx",
+          "target": "src/components/new-chat/AgentSelect.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 2 audited: strictly cc/codex (no Pi per AWB), toolbar/create-agent/field triggers, 196px popover with Engine header, 14px MENU_ROW_TEXT option labels, hiddenVendors active-value preservation, disabled-closes-popover, and full engine-switch normalization of model/permission/effort/fastMode; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/PlanModeIndicator",
+          "milestone": "M3",
+          "group": "mode",
+          "upstream": "components/new-chat/PlanModeIndicator.tsx",
+          "target": "src/components/new-chat/PlanModeIndicator.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 2 audited: centered surface-chip + border-default banner above Composer with 13px ClipboardList, title, truncated hint, 16x16 exit button (hidden when disabled), and account-scoped persisted previous non-plan mode memory in modelPrefsStore; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/GoalIndicator",
+          "milestone": "M3",
+          "group": "goal-plan",
+          "upstream": "components/new-chat/GoalIndicator.tsx",
+          "target": "src/components/new-chat/GoalIndicator.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 3 audited: composer-above surface-chip / error-border banner mounted in both SoloWorkspace and NewChatHomeView, Target 13px + status classification (capacity backoff vs usage limit + reset time) + truncated objective + turn counter + 1s live active elapsed timer (zh-CN '小时/分') + SquarePen/Pause/Play/Trash2 controls + blocked ErrorNotice redaction + EditGoalDialog modal (menu shadow, submitBehavior='submit', autoFocus, auto-close on external goal clear) & SQLite persistence; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/NewGoalDialog",
+          "milestone": "M3",
+          "group": "goal-plan",
+          "upstream": "components/new-chat/NewGoalDialog.tsx",
+          "target": "src/components/new-chat/NewGoalDialog.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 3 audited: 460px modal-panel (menu shadow, modalOverlayColor, confirm-bg), multiline Input (minHeight 112, submitBehavior='submit', autoFocus, IME composition guard, once-on-open initialObjective capture), embedded GoalAdvancedLimits, inline error-fg, saving-state Esc lock, and hover/active pill CTAs; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/GoalAdvancedLimits",
+          "milestone": "M3",
+          "group": "goal-plan",
+          "upstream": "components/new-chat/GoalAdvancedLimits.tsx",
+          "target": "src/components/new-chat/GoalAdvancedLimits.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 3 audited: collapsible Advanced settings disclosure + 3 safety limit rows (maxTurns [10,20,50,100], budgetTokens [500K,1M,2M,5M], noProgressLimit [2,3,5], defaults null/null/3) with 140px pill triggers/popovers preserving custom historical values; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/PinnedPlanPanel",
+          "milestone": "M3",
+          "group": "goal-plan",
+          "upstream": "components/new-chat/PinnedPlanPanel.tsx",
+          "target": "src/components/new-chat/PinnedPlanPanel.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 3 audited: wraps TodoListCard with 2s completion retirement (COMPLETED_PLAN_VISIBLE_MS), monotonic deadline floor + fresh Date.now() clock-skew guard, terminal turn sealing (turn_complete/error/closed), Codex live/failed keep-alive, user-turn ownership excluding mid-turn [Steer] injections, and per-snapshot dismiss; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/PlanViewerCard",
+          "milestone": "M3",
+          "group": "goal-plan",
+          "upstream": "components/new-chat/PlanViewerCard.tsx",
+          "target": "src/components/new-chat/PlanViewerCard.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 3 audited: maxWidth 914 RADIUS.xl plan-* frame (44px minimized bar restoring lastExpandedState incl. edit; outer-card height 280px half / 424px expanded & edit; 44px header + 4-button toolbar; 180px Outline skipping code fences with click highlight & native Scroll jump; edit-mode Editor with plan-edit-body, 28/20 padding, gutter/activeLine disabled, inline saveError); awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/PlanActionCard",
+          "milestone": "M3",
+          "group": "goal-plan",
+          "upstream": "components/new-chat/PlanActionCard.tsx",
+          "target": "src/components/new-chat/PlanActionCard.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 3 audited: Approve row (20x20 brand circle + CornerDownLeft hidden during feedback edit + global Enter approve when non-edit/non-feedback) + expandable Feedback composer (submitBehavior='submit', autoFocus, IME guard, global Esc collapses & clears without cancelling plan, blur-empty collapse, double-submit freeze) + mutual hiding of Composer/Queue while active; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/MentionChipNode",
+          "milestone": "M3",
+          "group": "editor-nodes",
+          "upstream": "components/new-chat/MentionChipNode.tsx",
+          "target": "src/components/new-chat/MentionChipNode.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 5 audited: native NSH RichEditor inline atom (`mentionChip`) with parseDOM/toDOM clipboard HTML round-trip, all 9 chip kinds (file/dir/agent/slash/session/project/browser-tab/desktop-window/plugin-resource), chat-input-text tint for slash, session/project deep-link + verified workspace path paste pipeline, global-offset AgentInputReference serialization, and composerEditorBus logout cleanup; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/PastedTextChipNode",
+          "milestone": "M3",
+          "group": "editor-nodes",
+          "upstream": "components/new-chat/PastedTextChipNode.tsx",
+          "target": "src/components/new-chat/PastedTextChipNode.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 5 audited: native NSH RichEditor inline atom (`pastedTextChip`) with >=24 lines / >=4000 chars / <=2M chars collapse, parseDOM/toDOM clipboard HTML round-trip, 320x256 scrollable monospace preview Tooltip, editable ToolPayloadLightbox with exact upstream >2M unwrap & pos-targeted dispatch transaction leaving duplicate sibling chips untouched; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/ComposerQuoteNode",
+          "milestone": "M3",
+          "group": "editor-nodes",
+          "upstream": "components/new-chat/ComposerQuoteNode.tsx",
+          "target": "src/components/new-chat/ComposerQuoteNode.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 5 audited: native NSH RichEditor inline atom (`composerQuote`) wrapping QuoteChip with span/div parseDOM & span toDOM round-trip, parsePositiveLineAttr, explicit quote paste lifting, pureLineBreakIsland consecutive-quote serialization, and atomic Backspace/Delete removal; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/ListComposerTextarea",
+          "milestone": "M3",
+          "group": "editor-nodes",
+          "upstream": "components/new-chat/ListComposerTextarea.tsx",
+          "target": "src/components/new-chat/ListComposerTextarea.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 5 audited: drop-in multiline Input wrapper with tabular-nums, Shift+Enter/Alt+Enter list continuation (checkbox/bullet/ordered/CJK/quote), single-Backspace empty-prefix exit, controlled deferred caret & uncontrolled direct mutation, IME/readonly/maxLength guards, wired across UserMessageEditBox, NewGoalDialog, GoalIndicator, and PlanActionCard; awaiting Windows visual screenshot parity."
+        },
+        {
+          "id": "M3:new-chat/WorktreeChipsRow",
+          "milestone": "M3",
+          "group": "workspace",
+          "upstream": "components/new-chat/WorktreeChipsRow.tsx",
+          "target": "src/components/new-chat/WorktreeChipsRow.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4a-1 audited: joined [Branch | ☑ worktree] pill, searchable branch popover with ArrowUp/ArrowDown/Enter & retry, confirmed-ineligible hide vs fail-closed send gate (resolveWorktreeSendGate), workspace-switch render fence + request seq guard, ssh:// & awb://default hiding, per-account persisted toggle & logout reset; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/WorktreeCreatingOverlay",
+          "milestone": "M3",
+          "group": "workspace",
+          "upstream": "components/new-chat/WorktreeCreatingOverlay.tsx",
+          "target": "src/components/new-chat/WorktreeCreatingOverlay.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4a-1 audited: 90px RADIUS.xl content-area/sidebar-border mask with 32x32 animated Spinner, heading/branch subtitle, symmetric right spacer, replacing BeatriceComposer during worktree_create; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/ExtraDirsButton",
+          "milestone": "M3",
+          "group": "workspace",
+          "upstream": "components/new-chat/ExtraDirsButton.tsx",
+          "target": "src/components/new-chat/ExtraDirsButton.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4a-2 audited: 30px RADIUS.full composer-pill-bg/composer-pill-icon trigger with + / ×N count badge (max 10 per workspace) opening 480px popover embedding AtMentionPanel; referenceDirs persisted per account & injected into Real-turn systemPrompt via appendReferenceDirsToSystemPrompt; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/FolderPickerPopover",
+          "milestone": "M3",
+          "group": "workspace",
+          "upstream": "components/new-chat/FolderPickerPopover.tsx",
+          "target": "src/components/new-chat/FolderPickerPopover.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4a-2 audited: 320px popover, 252px scroll, >=5 pill search with reason==='cancel' two-step Esc clear & immediate outside-click dismiss, AWB Folder vs SSH Cloud icons, hover-revealed delete confirm strictly on deletable awb:// workspaces (never awb://default or ssh://), import folder & SSH-only Add remote project footer; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/AddRemoteProjectDialog",
+          "milestone": "M3",
+          "group": "workspace",
+          "upstream": "components/new-chat/AddRemoteProjectDialog.tsx",
+          "target": "src/components/new-chat/AddRemoteProjectDialog.tsx",
+          "status": "partial",
+          "deviation": "AWB SSH-only mode (awbHideDeviceLinkEntry): omits upstream Device-Link / My Devices tabs and local ~/.ssh scanning; browses Server-managed SSH hosts via ssh_fs_list/ssh_fs_stat/ssh_fs_mkdir and registers via ssh_project_add",
+          "notes": "M3 Batch 4a-2 audited: 560px modal with header/footer dividers, Existing vs Browse tabs, requestSeq race guard, wasOpen hosts-refresh guard, IME guard, busy lock across all controls & Escape + submit Spinner, ssh_fs_list type:'link'|'symlink' support, and confirm-btn-* tokens; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/SendDeliveryTip",
+          "milestone": "M3",
+          "group": "send",
+          "upstream": "components/new-chat/SendDeliveryTip.tsx",
+          "target": "src/components/new-chat/SendDeliveryTip.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4a-1 audited: Popover anchored above running SendButton (click-through, suppresses overlapping native tooltip), 500ms hover / immediate right-click, left swap-default button (1600ms nowDefault note) + 2 rows + platform keycaps (⌘/Ctrl+↵), alternate-preview glyph sync, and global Mod+Enter alternate-delivery / sole-row-steer binding; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/PendingQueuePanel",
+          "milestone": "M3",
+          "group": "send",
+          "upstream": "components/new-chat/PendingQueuePanel.tsx",
+          "target": "src/components/new-chat/PendingQueuePanel.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4a-1 audited: maxWidth 860 RADIUS.xl scrollable queue, 4/3 collapse threshold with 3-column footer (paused warning / Show N more / Continue sending), Orca/Scheduler/UI_ACTION_TRIGGER row badges & canEdit/canSteer rules, hover-revealed actions + live steeringIds Spinner, inline edit with Enter/Esc, and Stop-pauses-queue resume flow; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/TakeoverMask",
+          "milestone": "M3",
+          "group": "send",
+          "upstream": "components/new-chat/TakeoverMask.tsx",
+          "target": null,
+          "status": "excluded",
+          "notes": "AWB Hide List (ADR-0039): upstream TakeoverMask.tsx:4-14,42-53 exclusively handles Feishu/IM bot channel binding takeover (binding.revoke / im-bot)."
+        },
+        {
+          "id": "M3:new-chat/SlashCommandPalette",
+          "milestone": "M3",
+          "group": "palettes",
+          "upstream": "components/new-chat/SlashCommandPalette.tsx",
+          "target": "src/components/new-chat/SlashCommandPalette.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4a-2 audited: 320px 4-group panel (skills -> plugins -> app -> agent, zero Pi) + 280px wrapping side description card, 36px rows with scope meta & activeStyle, shared composerPaletteFocusIndex ArrowUp/ArrowDown/Enter keyboard nav from BeatriceComposer; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/AtMentionPanel",
+          "milestone": "M3",
+          "group": "palettes",
+          "upstream": "components/new-chat/AtMentionPanel.tsx",
+          "target": "src/components/new-chat/AtMentionPanel.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4a-2 audited: 480px standalone & embedded modes, 44px rows, pill search with ArrowUp/Down/Enter/empty-Backspace, shared standalone composer keyboard focus & 1-to-1 flatNavigable indexing, URI-aware classifyExtraDirRelation (skip same/descendant, confirm strict-ancestor), IME guard, skeleton/inline-loading/inline-error+retry/empty/truncated states; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/HomeUsageDashboard",
+          "milestone": "M3",
+          "group": "home",
+          "upstream": "components/new-chat/HomeUsageDashboard.tsx",
+          "target": "src/components/new-chat/HomeUsageDashboard.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4b audited: collapsible RADIUS.xl card (full-card click/hover when collapsed, chevron-only when expanded), 5 StatCells (Today vs soft daily limit + 3-active-day >=$0.01 2x anomaly warning, Tokens today/30d + top-5 tooltip, Monthly, Streak, Last 30d), responsive 2-column UsageHeatmap + UsageDailyBars divider, 140-day Real-mode refresh on mount/expand & 2s turn_complete debounce, and per-account Storage persistence; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/UsageHeatmap",
+          "milestone": "M3",
+          "group": "home",
+          "upstream": "components/new-chat/UsageHeatmap.tsx",
+          "target": "src/components/new-chat/UsageHeatmap.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4b audited: 12px cells (2px radius, 3px gap), 20-week money mode & fillWidth auto 4/7-row tokens mode with onLayout width scaling, 4-quantile theme-mixed color ramp (accent-emphasis on Home, process-agent-task-icon blue in Settings Usage History with interactive selected-day summary), anti-overlap month labels, and scoped testIDs; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M3:new-chat/UsageDailyBars",
+          "milestone": "M3",
+          "group": "home",
+          "upstream": "components/new-chat/UsageDailyBars.tsx",
+          "target": "src/components/new-chat/UsageDailyBars.tsx",
+          "status": "partial",
+          "notes": "M3 Batch 4b audited: 96px height, 30-day stacked bars (2px radius, normalized 0-100 flex weights preventing sub-$1 collapse), fixed 30px niceTicks Y-axis & 50% reference rules, top-5 + Others RANK_MIX monochrome shades, unclassified remainder (>1%), and per-day multi-model tooltip; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:terminal/TerminalDockHost",
+          "milestone": "M4",
+          "group": "terminal",
+          "upstream": "features/workspace-terminal/TerminalDockHost.tsx",
+          "target": "src/features/right-sidebar/TerminalDockHost.tsx",
+          "status": "partial",
+          "notes": "Bottom dock spanning chat + right sidebar, dock move bottom/sidebar, live PTY preservation wired; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M4:terminal/WorkspaceTerminalTabs",
+          "milestone": "M4",
+          "group": "terminal",
+          "upstream": "features/workspace-terminal/WorkspaceTerminalTabs.tsx",
+          "target": "src/features/right-sidebar/TerminalTab.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 3 audited: reactive host switcher (<If>), terminal-icon tab pills, right-click native Menu.popup listing only opposite dock move + conditional Restart + Close, and ExitedBadge (exit code / capacity reclaimed); pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/TabBar",
+          "milestone": "M4",
+          "group": "chrome",
+          "upstream": "features/right-sidebar/TabBar.tsx",
+          "target": "src/features/right-sidebar/RightSidebarPane.tsx",
+          "status": "partial",
+          "deviation": "SortableJS drag-to-reorder tabs are not available on NSH; tab management uses TabOverview, AddTabDropdown, per-tab close buttons, native right-click Menu.popup context menus, and right-tab-prev/next keyboard cycling",
+          "notes": "M4 Batch 1 audited: [▾ TabOverview] [order-preserving Tabs (flush Win 36px / chip Mac 46px, 30px height, flex 1 1 156px min 60px, border-default, zero hover text reflow) + AddTabDropdown] [Controls], unified rightSidebar.tabs.kinds.* labels, popout close/merge-back sync, EmptyState fallback, TabBodyErrorBoundary isolation, and right-tab-prev/next shortcuts; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/AddTabDropdown",
+          "milestone": "M4",
+          "group": "chrome",
+          "upstream": "features/right-sidebar/AddTabDropdown.tsx",
+          "target": "src/features/right-sidebar/AddTabDropdown.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 1 audited: 24x24 rounded-full '+' trigger vertically centered in 30px tab row, cmd-palette-bg/border popover, 14px MENU_ROW_TEXT items in exact upstream order, singleton 'Open'/'已打开' trailing meta, terminal kept available in bottom-dock mode (hidden only in popout tab windows); pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/TabOverview",
+          "milestone": "M4",
+          "group": "chrome",
+          "upstream": "features/right-sidebar/TabOverview.tsx",
+          "target": "src/features/right-sidebar/TabOverview.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 1 audited: pinned far-left 28x30 chevron-down trigger outside horizontal scroll, 260px popover with autoFocus & text-placeholder search input (auto-clears on close), 60s OpenedAgo refresh, active row highlight, and hover-revealed row close button; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/TabBodyErrorBoundary",
+          "milestone": "M4",
+          "group": "chrome",
+          "upstream": "features/right-sidebar/TabBodyErrorBoundary.tsx",
+          "target": "src/features/right-sidebar/TabBodyErrorBoundary.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 1 audited: NSH ErrorBoundary isolating tab render crashes with reportSilentError, 32px surface-chip TriangleAlert + accent-cta-bg Reload pill, and automatic error reset on tabId/tabKind change; verified via headless crash-recovery harness; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/EmptyState",
+          "milestone": "M4",
+          "group": "chrome",
+          "upstream": "features/right-sidebar/EmptyState.tsx",
+          "target": "src/features/right-sidebar/EmptyState.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 1 audited: F1 Welcome layout (px-10 pt-16 pb-8 gap-8), uppercase eyebrow, 20px title, 13px desc, 7 upstream ActionRows (terminal opens bottom dock when docked at bottom, hidden only in popout tab windows) with reduceMotion-safe ChevronRight hover shift, and '+' footer hint; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/CenteredState",
+          "milestone": "M4",
+          "group": "chrome",
+          "upstream": "features/right-sidebar/CenteredState.tsx",
+          "target": "src/features/right-sidebar/CenteredState.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 1 audited: unified centered empty/loading/error placeholder (20px icon with reduceMotion-safe spin, 13px label, 280px max-width 12px detail, optional 32px rounded-full action pill); verified via headless test harness; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/ImageDiffPreview",
+          "milestone": "M4",
+          "group": "review",
+          "upstream": "features/right-sidebar/plugins/review/DiffViewer/ImageDiffPreview.tsx",
+          "target": "src/features/right-sidebar/review/ImageDiffPreview.tsx",
+          "status": "partial",
+          "note": "Side-by-side/single-column before/after raster image preview (10 raster exts, SVG excluded, 4MB cap, loading spinner, error/missing/too-large cards, lightbox click-to-zoom, maxHeight 420, untracked old=null); Deviation: Node git_exec returns UTF-8 stdout rather than raw binary buffers so Real-mode old git blob awaits binary RPC; pending graphical screenshot parity."
+        },
+        {
+          "id": "M4:right-sidebar/MarkdownDiffPreview",
+          "milestone": "M4",
+          "group": "review",
+          "upstream": "features/right-sidebar/plugins/review/DiffViewer/MarkdownDiffPreview.tsx",
+          "target": "src/features/right-sidebar/review/MarkdownDiffPreview.tsx",
+          "status": "partial",
+          "note": "Rich Markdown preview (default on per file, 4.4MB cap, staged git-index cat-file -s + git show reader, unstaged size pre-check, FallbackNotice + PlainUnifiedDiff fallback on deleted/too-large/error); pending graphical screenshot parity."
+        },
+        {
+          "id": "M4:right-sidebar/PlainUnifiedDiff",
+          "milestone": "M4",
+          "group": "review",
+          "upstream": "features/right-sidebar/plugins/review/DiffViewer/PlainUnifiedDiff.tsx",
+          "target": "src/features/right-sidebar/review/PlainUnifiedDiff.tsx",
+          "status": "partial",
+          "note": "Reactive unified/split diff with 56px gutters, unmodified-line separators, word-wrap & horizontal split Scroll, inline word-diff highlights (0.3 ratio / 1000-char line cap / 150 pairs / 200k chars, default off), 200-row pagination window, non-text kind notices + Open File, ImageDiffPreview routing, hover-revealed HunkActionPill with partialAllowed gate, discard confirmation, and added-file unstage handling; Deviation: monospace + word-diff without Shiki syntax worker; pending graphical screenshot parity."
+        },
+        {
+          "id": "M4:right-sidebar/InlineHtmlPreview",
+          "milestone": "M4",
+          "group": "files",
+          "upstream": "features/right-sidebar/plugins/file-browser/InlineHtmlPreview.tsx",
+          "target": "src/features/right-sidebar/files/InlineHtmlPreview.tsx",
+          "status": "partial",
+          "note": "Default inline HTML preview on .html/.htm/.xhtml with loading overlay, manual reload, deferred reload while hidden (active prop), error retry overlay, and hasOpenModal() WebView2 occlusion guard; Deviation: NSH <WebView> loads UTF-8 data:text/html URI (2MB cap) instead of Electron pooled <webview> + HTTP preview tunnel; pending graphical screenshot parity."
+        },
+        {
+          "id": "M4:right-sidebar/DirectoryContents",
+          "milestone": "M4",
+          "group": "files",
+          "upstream": "features/right-sidebar/plugins/file-browser/DirectoryContents.tsx",
+          "target": "src/features/right-sidebar/files/DirectoryContents.tsx",
+          "status": "partial",
+          "note": "List (52px min row) & responsive grid (148px min col, 144px row, trailing-row spacer padding) directory browser with inline filename filter, clear button, dirs-first + mtime desc + name asc sort, gitignored dimming, loading/empty states, and head-window pagination; pending graphical screenshot parity."
+        },
+        {
+          "id": "M4:right-sidebar/ResourceUsageBody",
+          "milestone": "M4",
+          "group": "resource-usage",
+          "upstream": "features/right-sidebar/plugins/resource-usage/ResourceUsageBody.tsx",
+          "target": "src/features/right-sidebar/resource-usage/ResourceUsageBody.tsx",
+          "status": "partial",
+          "deviation": "AWB remote-first: Real AWB/SSH sessions fail closed identically to upstream remoteHostId guard (ServerOff notice); local Demo mode & Command Palette entry (hiddenFromMenu: true) exercise full sortable table, <360px inline PID breakpoint, and destructive Terminate confirm flow. Strictly omits Pi engine (agent-pi).",
+          "notes": "M4 Batch 3 audited: 32px sortable header / 42px rows / 28px uppercase sections / 44px footer, PID tie-breaker, Math.round 360px narrow breakpoint, empty-agents & loading states, and destructive ConfirmDialog; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/SubagentsDetailView",
+          "milestone": "M4",
+          "group": "subagents",
+          "upstream": "features/right-sidebar/plugins/subagents/DetailView.tsx",
+          "target": "src/features/right-sidebar/subagents/SubagentDetailView.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 3 audited: 44px HeaderBack with 28x28 rounded-full back button & right-aligned status glyph, quiet metadata grid (Claude Code / Codex only, zero Pi), SubagentConversationStream, foldable technical details/runtime log, loading & not-found views; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/SubagentsConversationStream",
+          "milestone": "M4",
+          "group": "subagents",
+          "upstream": "features/right-sidebar/plugins/subagents/ConversationStream.tsx",
+          "target": "src/features/right-sidebar/subagents/SubagentConversationStream.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 3 audited: 3-tier tool call pairing (toolCallId -> nearest anonymous open -> orphan end + legacy fallback), system log routing, parent bubbles with controlAction badges (steer/follow_up/resume/stop), MarkdownRenderer assistant prose, and foldable SubagentToolCard; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/SubagentToolCard",
+          "milestone": "M4",
+          "group": "subagents",
+          "upstream": "features/right-sidebar/plugins/subagents/SubagentToolCard.tsx",
+          "target": "src/features/right-sidebar/subagents/SubagentToolCard.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 3 audited: foldable msg-tool-card-bg/border card with running spinner, error-fg status, pretty-printed JSON input (verbatim fallback on truncated JSON) & scrollable 256px result panel; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/WorkflowProgressTree",
+          "milestone": "M4",
+          "group": "tasks",
+          "upstream": "features/right-sidebar/plugins/background-tasks/WorkflowProgressTree.tsx",
+          "target": "src/features/right-sidebar/tasks/WorkflowProgressTree.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 3 audited: dual-source entries + fileProgress merge with dual agentId/label+phase O(1) terminal backfill, file phase order & phaseIndex resolution, queued default, terminal correction of non-terminal states to error, singular/plural toolUses, and strict kind !== 'agent' filtering in BackgroundTasksTab; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/WorkflowAgentStrip",
+          "milestone": "M4",
+          "group": "tasks",
+          "upstream": "features/right-sidebar/plugins/background-tasks/WorkflowAgentStrip.tsx",
+          "target": "src/features/right-sidebar/tasks/WorkflowAgentStrip.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 3 audited: canonical 8x8 4-color per-agent status strip (done/running/failed/queued incl. in_progress mapping, zero continuous animation, maxVisible +overflow, tooltips) shared between AgentTaskCard and WorkflowProgressTree; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/BrowserChrome",
+          "milestone": "M4",
+          "group": "browser",
+          "upstream": "features/right-sidebar/plugins/web-browser/BrowserChrome.tsx",
+          "target": "src/features/right-sidebar/WebViewTab.tsx",
+          "status": "partial",
+          "notes": "M4 Batch 3 audited: 40px border-b toolbar with ←/→/↻, 28px rounded-full HTTPS lock/unlock URL pill with focus ring & upstream parseOmnibox (IPv4, host:port, query URLs, Ctrl+Enter .com, rejects malformed http:foo), compact right action icon buttons, and ⋯ More menu disabling Copy Link / Open External on about:blank & non-HTTP URLs; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M4:right-sidebar/BrowserCommentPopover",
+          "milestone": "M4",
+          "group": "browser",
+          "upstream": "features/right-sidebar/plugins/web-browser/BrowserCommentPopover.tsx",
+          "target": "src/features/right-sidebar/WebViewTab.tsx",
+          "status": "partial",
+          "notes": "Element/region/text visual commenting panel with style tweaks, numbered markers, and Send-to-Composer injection wired in WebViewTab; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/SettingsSidebarNav",
+          "milestone": "M5",
+          "group": "chrome",
+          "upstream": "components/settings/SettingsSidebarNav.tsx",
+          "target": "src/features/settings/SettingsView.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/SettingsPageHeader",
+          "milestone": "M5",
+          "group": "chrome",
+          "upstream": "components/settings/SettingsPageHeader.tsx",
+          "target": "src/features/settings/SettingsPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/SettingsSearchBox",
+          "milestone": "M5",
+          "group": "chrome",
+          "upstream": "components/settings/SettingsSearchBox.tsx",
+          "target": "src/features/settings/SettingsView.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/SettingsSearchNavigation",
+          "milestone": "M5",
+          "group": "chrome",
+          "upstream": "components/settings/SettingsSearchNavigation.ts",
+          "target": "src/state/settingsWaveDStore.ts",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/settingsRowClasses",
+          "milestone": "M5",
+          "group": "chrome",
+          "upstream": "components/settings/settingsRowClasses.ts",
+          "target": "src/features/settings/settingsRowStyles.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 1 audited: unified SettingsRow / DefaultOverrideControls (Rule-20 custom pill + 30x30 RotateCcw) & SettingsSegmentedControl (segmented/outline variants, radiogroup/radio roles, disabled hover guard, SPACE tokens); pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/LanguageSection",
+          "milestone": "M5",
+          "group": "general",
+          "upstream": "components/settings/LanguageSection.tsx",
+          "target": "src/features/settings/SettingsGeneralPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/LinkOpenSection",
+          "milestone": "M5",
+          "group": "general",
+          "upstream": "components/settings/LinkOpenSection.tsx",
+          "target": "src/features/settings/LinkOpenSection.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 1 audited: mounted in Personalization tab matching upstream SettingsView.tsx:480, Rule-20 override-only persistence (web='external', local='sidebar'), isLocalOpenUrl (file:, localhost, *.localhost, 127/8 valid octets, ::1; excludes LAN), and chat InlineLinkChips/UserMessageUrlLink routing + dual context menu; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/WindowBehaviorSection",
+          "milestone": "M5",
+          "group": "general",
+          "upstream": "components/settings/WindowBehaviorSection.tsx",
+          "target": "src/features/settings/WindowBehaviorSection.tsx",
+          "status": "partial",
+          "deviation": "AWB Hide List (ADR-0039): strictly omits Keep-Awake (keepAwake); section hidden on Linux and filtered out of settings search on Linux; OS login-item/activation-click/tray native hooks await M7 Windows/macOS platform bridge",
+          "notes": "M5 Batch 1 audited: macOS login-item + swallowActivationClick (default false) and Windows login-item + close-button segmented control (tray/quit/ask-every-time), account-isolated Storage persistence; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/NotificationSection",
+          "milestone": "M5",
+          "group": "general",
+          "upstream": "components/settings/NotificationSection.tsx",
+          "target": "src/features/settings/NotificationSection.tsx",
+          "status": "partial",
+          "deviation": "AWB Hide List (ADR-0039): omits Feishu/WeCom/Slack IM bot channel toggles; retains only Chibi desktop notification mode (always/unfocused/off)",
+          "notes": "M5 Batch 1 audited: 3-option segmented control (always/unfocused/off) with account-isolated Storage persistence and bidirectional sync with legacy pref.notificationsEnabled; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/ComposerSendShortcutSection",
+          "milestone": "M5",
+          "group": "general",
+          "upstream": "components/settings/ComposerSendShortcutSection.tsx",
+          "target": "src/features/settings/SettingsGeneralPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/KeyboardShortcutsSection",
+          "milestone": "M5",
+          "group": "general",
+          "upstream": "components/settings/KeyboardShortcutsSection.tsx",
+          "target": "src/features/settings/SettingsP1Panels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/AppearanceSection",
+          "milestone": "M5",
+          "group": "appearance",
+          "upstream": "components/settings/AppearanceSection.tsx",
+          "target": "src/features/settings/SettingsGeneralPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/FontFamilyPicker",
+          "milestone": "M5",
+          "group": "appearance",
+          "upstream": "components/settings/FontFamilyPicker.tsx",
+          "target": "src/features/settings/FontFamilyPicker.tsx",
+          "status": "partial",
+          "deviation": "NSH renders native views without browser :root CSS custom-property rem cascades; font preferences persist with upstream Rule-20 override-only semantics, drive TerminalTab <Terminal fontFamily fontSize> directly, and expose reactive signals for FontFamilyPicker live previews and typography consumers",
+          "notes": "M5 Batch 2 audited: UI/Code/Terminal FontFamilyPickers (live hover preview, presets, custom CSS input with unquoteFontFamily, 32x32 reset) + Slider/Input font sizes (14/14/13 defaults, 12-24 & 10-24 clamps), serialized write queue, Rule-20 storage removal, and account isolation; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/WallpaperSection",
+          "milestone": "M5",
+          "group": "appearance",
+          "upstream": "components/settings/WallpaperSection.tsx",
+          "target": "src/features/settings/SettingsGeneralPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/ChatLayoutSettings",
+          "milestone": "M5",
+          "group": "appearance",
+          "upstream": "components/settings/ChatLayoutSettings.tsx",
+          "target": "src/features/settings/SettingsGeneralPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/StreamFadeSection",
+          "milestone": "M5",
+          "group": "appearance",
+          "upstream": "components/settings/StreamFadeSection.tsx",
+          "target": "src/features/settings/SettingsGeneralPanels.tsx",
+          "status": "partial",
+          "notes": "Toggle wired to m3Store.streamFadeEnabled & MarkdownRenderer; visual screenshot acceptance pending"
+        },
+        {
+          "id": "M5:settings/MessageNavRailCell",
+          "milestone": "M5",
+          "group": "appearance",
+          "upstream": "components/settings/MessageNavRailCell.tsx",
+          "target": "src/features/settings/TipsSection.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 3 audited: hosted inside unified TipsSection card (matching upstream TipsSection.tsx) with ListOrdered icon, Rule-20 override toggle, Custom badge, and 30x30 RotateCcw restore button; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/LayoutResetControl",
+          "milestone": "M5",
+          "group": "appearance",
+          "upstream": "components/settings/LayoutResetControl.tsx",
+          "target": "src/features/settings/LayoutResetControl.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 2 audited: Sidebar & panels reset row with RADIUS.full secondary button, busy Spinner, full await of all persisted layout Storage/native writes (returns persisted:false on any failure), and success/error toasts; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/UserPromptSection",
+          "milestone": "M5",
+          "group": "personalization",
+          "upstream": "components/settings/UserPromptSection.tsx",
+          "target": "src/features/settings/SettingsGeneralPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/MemorySection",
+          "milestone": "M5",
+          "group": "personalization",
+          "upstream": "components/settings/MemorySection.tsx",
+          "target": "src/features/settings/SettingsGeneralPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/SoloTaskPreferencesSection",
+          "milestone": "M5",
+          "group": "personalization",
+          "upstream": "components/settings/SoloTaskPreferencesSection.tsx",
+          "target": "src/features/settings/SoloTaskPreferencesSection.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 2 audited: mounted on General tab matching upstream SettingsView.tsx:433-437; Default project selector (routes blank New sessions + uncollapses & refreshes right sidebar) + Idle archive (7/14/30/90/180 days) with full upstream protection set (active/streaming/unread/pinned/worktree/incomplete-goal/queued/zero-user-message) and 60m+focus sweep scheduler; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/CompactionSection",
+          "milestone": "M5",
+          "group": "personalization",
+          "upstream": "components/settings/CompactionSection.tsx",
+          "target": "src/features/settings/CompactionSection.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 3 audited: 50-95% Slider (default 75%) with Claude Code only pill, Rule-20 DefaultOverrideControls, 300ms debounced & serialized compactionWriteQueue Storage persistence, and cleanup() unmount flush; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/QuotaRetrySection",
+          "milestone": "M5",
+          "group": "personalization",
+          "upstream": "components/settings/QuotaRetrySection.tsx",
+          "target": "src/features/settings/QuotaRetrySection.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 3 audited: mounted in both General (mode='solo', solo_quota_auto_resume) and Team Space Settings Preferences (mode='team', team_quota_auto_retry), backed by GET/PATCH /team/v1/me with per-mode save epoch and account-switch isolation; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/ProvidersSection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/ProvidersSection.tsx",
+          "target": null,
+          "status": "excluded",
+          "notes": "AWB hidden (SettingsView.tsx:602 replaced by AwbModelCatalogSection)"
+        },
+        {
+          "id": "M5:settings/AwbModelCatalogSection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/AwbModelCatalogSection.tsx",
+          "target": "src/features/settings/SettingsAdvancedPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/SubagentModelSection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/SubagentModelSection.tsx",
+          "target": "src/features/settings/SettingsAdvancedPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/BuiltinToolsSection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/BuiltinToolsSection.tsx",
+          "target": "src/features/settings/SettingsP1Panels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/McpServersSection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/McpServersSection.tsx",
+          "target": "src/features/settings/SettingsP1Panels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/McpServerDialog",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/McpServerDialog.tsx",
+          "target": "src/features/settings/SettingsP1Panels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/HookConnectionsSection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/HookConnectionsSection.tsx",
+          "target": null,
+          "status": "excluded",
+          "notes": "AWB hidden (rendered inside ImBotSection.tsx:177, IM bot hidden in AWB)"
+        },
+        {
+          "id": "M5:settings/GitSafetySection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/GitSafetySection.tsx",
+          "target": null,
+          "status": "excluded",
+          "notes": "AWB hidden (SettingsView.tsx:461 !isAwbProductModeEnabled())"
+        },
+        {
+          "id": "M5:settings/ComputerUseSection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/ComputerUseSection.tsx",
+          "target": "src/features/settings/SettingsP1Panels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/AgentResourceSection",
+          "milestone": "M5",
+          "group": "models-tools",
+          "upstream": "components/settings/AgentResourceSection.tsx",
+          "target": null,
+          "status": "excluded",
+          "notes": "AWB hidden (SettingsView.tsx:451 !isAwbProductModeEnabled())"
+        },
+        {
+          "id": "M5:settings/AwbRemoteHostsSection",
+          "milestone": "M5",
+          "group": "remote",
+          "upstream": "components/settings/AwbRemoteHostsSection.tsx",
+          "target": "src/features/settings/SettingsAdvancedPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/RemoteHostDetail",
+          "milestone": "M5",
+          "group": "remote",
+          "upstream": "components/settings/RemoteHostDetail.tsx",
+          "target": "src/features/settings/SettingsP2UsagePanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/AwbSshBrowseDialog",
+          "milestone": "M5",
+          "group": "remote",
+          "upstream": "components/settings/AwbSshBrowseDialog.tsx",
+          "target": "src/features/settings/AwbSshBrowseDialog.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 3 audited: single-host auto-list & multi-host pick-host-first, ssh_fs_list/ssh_fs_stat/ssh_project_add wire contracts, show/hide hidden dirs, pre- & post-stat alreadyAdded guard, requestSeq race guard, hasOpenModal/Escape busy guard, rootUri dedup in root host, and responsive truncation; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/SshKeySetupDialog",
+          "milestone": "M5",
+          "group": "remote",
+          "upstream": "components/settings/SshKeySetupDialog.tsx",
+          "target": "src/features/settings/SettingsP2UsagePanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/UserProfileCard",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/UserProfileCard.tsx",
+          "target": "src/features/settings/SettingsP2UsagePanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/ProfileEditDialog",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/ProfileEditDialog.tsx",
+          "target": "src/features/settings/SettingsP2UsagePanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/LogoutSection",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/LogoutSection.tsx",
+          "target": "src/features/settings/SettingsAdvancedPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/AccountDeletionSection",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/AccountDeletionSection.tsx",
+          "target": null,
+          "status": "excluded",
+          "notes": "AWB hidden (rendered inside LogoutSection.tsx:15, returns null for awb: operator identity)"
+        },
+        {
+          "id": "M5:settings/AboutSection",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/AboutSection.tsx",
+          "target": "src/features/settings/SettingsAdvancedPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/StorageManagementCard",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/StorageManagementCard.tsx",
+          "target": "src/features/settings/SettingsAdvancedPanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/HelpSection",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/HelpSection.tsx",
+          "target": "src/features/settings/SettingsP1Panels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/HelpAssistantPanel",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/HelpAssistantPanel.tsx",
+          "target": "src/features/settings/SettingsP1Panels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/TipsSection",
+          "milestone": "M5",
+          "group": "account-about",
+          "upstream": "components/settings/TipsSection.tsx",
+          "target": "src/features/settings/TipsSection.tsx",
+          "status": "partial",
+          "notes": "M5 Batch 3 audited: unified Personalization Tips card with full-bleed 1px dividers hosting Prompt Recommendations (sparkles), Silent Encrypted Retry (shield-alert, Rule-20 + toast), and MessageNavRailCell (list-ordered); strictly omits ChatEmbeddingCell in AWB mode per upstream TipsSection.tsx:91-93; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M5:settings/UsageHistorySection",
+          "milestone": "M5",
+          "group": "usage",
+          "upstream": "components/settings/usage/UsageHistorySection.tsx",
+          "target": "src/features/settings/SettingsP2UsagePanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M5:settings/NodeUsageSection",
+          "milestone": "M5",
+          "group": "usage",
+          "upstream": "components/settings/usage/NodeUsageSection.tsx",
+          "target": "src/features/settings/SettingsP2UsagePanels.tsx",
+          "status": "partial"
+        },
+        {
+          "id": "M6:team/TeamLayout",
+          "milestone": "M6",
+          "group": "shell",
+          "upstream": "features/team/TeamLayout.tsx",
+          "target": "src/features/team/TeamWorkspace.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 1 audited: 32px pill nav rows (TeamSidebarContent) + 24px collapsible NavGroups with active-when-closed label + 18px inverted TeamUnreadBadge (99+ cap) + New Issue (C) & Search (Mod+K) actions + collapsed 28x28 compact ModeSwitcher gated strictly to Team mode in AppShell + ContentHeader clearance + account-isolated team.nav.closedGroups.v1 persistence; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M6:team/ModeSwitcher",
+          "milestone": "M6",
+          "group": "shell",
+          "upstream": "features/team/ModeSwitcher.tsx",
+          "target": "src/components/sidebar/ModeSwitcher.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 1 audited: unified 36px (h-9) dropdown switcher + 28x28 compact collapsed mode; maps server pinned_at -> pinned on GET /team/v1/spaces & PUT /team/v1/spaces/{id}/pin, sorts pinned/unpinned groups with in-group reorder (team.spaceOrder account-isolated), cross-space unread badge & breakdown, inline create space; Deviation: NSH lacks @dnd-kit drag-sort so hover Up/Down buttons invoke the same reorder logic; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M6:team/PinnedNav",
+          "milestone": "M6",
+          "group": "shell",
+          "upstream": "features/team/PinnedNav.tsx",
+          "target": "src/features/team/TeamPinnedNav.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 1 audited: dedicated Pinned section beneath primary nav with PINNED_PREVIEW_LIMIT=5 cap & space-scoped expand toggle, issue/project/view type icons, private lock & unread dot, DELETE /team/v1/pins/{pinId} unpin & 1-based PUT /team/v1/spaces/{spaceId}/pins/reorder; Deviation: hover Up/Down buttons replace @dnd-kit pointer drag; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M6:team/InboxPage",
+          "milestone": "M6",
+          "group": "inbox",
+          "upstream": "features/team/pages/InboxPage.tsx",
+          "target": "src/features/team/TeamInboxPane.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 1 audited: split pane (280–480px persisted team.listWidth) split cleanly across TeamInboxHeader/TeamInboxRow/TeamInboxPane/inboxModel; 46px header with inbox/snoozed/archived tabs (space-switch reload + loading/error retry), multi-dimensional Filter popover (unread/idle/running/status/priority/type + negated exclude toggles) & More popover (compact 40px vs 56px + 4 bulk POST /inbox/{action} wire contracts); row snooze presets (22:00–06:00 -> 09:00 snap, local date+time formatting), standalone POST /inbox/{id}/read without opening issue, adjacent selection advance on archive/snooze/mute, failure classifier; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M6:team/InboxEmptyState",
+          "milestone": "M6",
+          "group": "inbox",
+          "upstream": "features/team/inbox/EmptyState.tsx",
+          "target": "src/features/team/TeamNavBits.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 1 audited: TeamEmptyState (64px/48px icon disc + title/description/action, notification settings shortcut on empty inbox) + TeamNoMatches (dynamic Clear filters / Clear search / Clear filters & search); pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M6:team/MyIssuesPage",
+          "milestone": "M6",
+          "group": "issues",
+          "upstream": "features/team/pages/MyIssuesPage.tsx",
+          "target": "src/features/team/IssuesBoardView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 2 audited (IssuesBoardView.tsx + IssueViewToolbar.tsx + issueViewsModel.ts): 4-scope switcher (all/assigned/created/involved) persisted per account (team.issues.myScope.v1) and forwarded via GET /team/v1/spaces/{sp}/my-issues?scope=..., scope-isolated SavedViews restoring my_scope, and full 5-view parity; pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M6:team/IssuesPage",
+          "milestone": "M6",
+          "group": "issues",
+          "upstream": "features/team/pages/IssuesPage.tsx",
+          "target": "src/features/team/IssuesBoardView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 2 audited (IssuesBoardView.tsx + IssueBoardAndListViews.tsx + IssueTableViewCanvas.tsx + IssueSwimlaneGanttViews.tsx + IssueFilterDisplayPopovers.tsx + IssueSavedViewsStrip.tsx + IssueBatchFloatingBar.tsx + issueViewsModel.ts): 5 views (Board 220-300px + 44px collapsed empty strip with status label, List 40px/36px, Table 32px/36px with hierarchy indent/collapse + inline rename + date desc-first sort, Swimlanes with pinned-last none + Up/Down reorder, Gantt day/week/month full-span + 1900-2200 clamping + undated bucket), Filter/Display popovers, SavedViews (swimlane<->swimlanes wire mapping, expected_revision 409 detection, personal default, delete confirm), BatchFloatingBar (common-field checks, busy guard, skipped retention, dynamic done status), loading skeleton & load-error retry, and status_key/status_category sync. Deviation: NSH lacks HTML5/@dnd-kit drag-reorder, so Board/Table/Swimlane use explicit move arrows persisting identical wire fields. Pending graphical-host screenshot sign-off."
+        },
+        {
+          "id": "M6:team/IssueDetailPage",
+          "milestone": "M6",
+          "group": "issue-detail",
+          "upstream": "features/team/pages/IssueDetailPage.tsx",
+          "target": "src/features/team/IssueDetailPane.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 3 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: issueDetailModel.ts, IssueHeaderOverlays.tsx, IssueDetailHeaderAndEditor.tsx, IssueSidebarSections.tsx. Covers breadcrumb/copy-id, working-agent chip, in-page Find bar, 10-section persisted sidebar layout customizer (strictly zero SVN per ADR-0039), More menu with terminal-state Archive guard & DELETE /team/v1/issues/{id}, Archived/Blocked/Failed-run banners, inline Title/Description editing with 1500ms autosave + unmount/switch flush + 409 RevisionConflictCompare LCS diff, 8-emoji reactions, 36px SidebarSectionHeader, parent/details/date editors, and upstream-faithful Timeline handoff/system-run-error coalescing."
+        },
+        {
+          "id": "M6:team/CommentEditor",
+          "milestone": "M6",
+          "group": "issue-detail",
+          "upstream": "features/team/comments/CommentEditor.tsx",
+          "target": "src/features/team/IssueCommentsSection.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 3 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: IssueCommentComposer.tsx, issueDetailModel.ts, TeamMentionPalette.tsx. Covers ThreadMinimap (>80 reply rail collapse), threaded comment nesting with Reply/Copy/Edit/Convert-to-sub-issue/Delete/Reactions synced to issuesById, RichEditor toolbar (Bold/Italic/Strike/Code/Bullet/Ordered/Blockquote), structured [@Name](mention://kind/id) chips & height-clamped palette, /note & /done quick actions, 100ms debounced account-isolated drafts with 30d TTL & persistent idempotent request_id, 350ms debounced POST trigger-preview with employee suppression & employee_id+dispatched 3-way steering (steer/after_run/restart), and sticky-bottom preference."
+        },
+        {
+          "id": "M6:team/EmployeesPage",
+          "milestone": "M6",
+          "group": "employees",
+          "upstream": "features/team/pages/EmployeesPage.tsx",
+          "target": "src/features/team/TeamEmployeesView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 4 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: EmployeeCreateForm.tsx, EmployeeListControls.tsx, employeesChatModel.ts. Covers Mine/All/Archived scope segmented tabs (mine clears filters, filter on mine switches to all), Engine/Access filters, search across name/desc/role/owner, Display popover (4 sort fields + all 8 toggleable columns including owner/lastActive/7d sparkline/created with account-isolated per-space persistence), spaceActiveRuns + runsByIssue workload, floating BatchBar (skips built-in system_key on archive, asks confirm, Promise.allSettled partial-error toast), dirty detail switch guard, and loading/error retry banner."
+        },
+        {
+          "id": "M6:team/EmployeeDetailPage",
+          "milestone": "M6",
+          "group": "employees",
+          "upstream": "features/team/pages/EmployeeDetailPage.tsx",
+          "target": "src/features/team/EmployeeDetailPanel.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 4 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: EmployeeSettingsSubtabs.tsx, EmployeeP1AndUsageErrorsPanels.tsx, employeesChatModel.ts. Covers 5 top sections (Overview/Work/Capabilities/Workspace/Settings) and sub-tabs with strict AWB exclusion of integrations (IM channels/bots), workload badge backed by spaceActiveRuns, archived banner & built-in archive guard, Work Assigned/Created scope toggle, Instructions Markdown & editor save, Tools switches, General validation (1-50 concurrency, 128/255 length limits, wire engine claude|codex), owner-only Access editor preserving access_members + human member toggle chips, Env/SSH editors, and unsaved dirty discard guard on tab switch & panel close."
+        },
+        {
+          "id": "M6:team/ChatPage",
+          "milestone": "M6",
+          "group": "chat",
+          "upstream": "features/team/pages/ChatPage.tsx",
+          "target": "src/features/team/EmployeeChatView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 4 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: ChatThreadListPane.tsx, employeesChatModel.ts. Covers shared team.listWidth ResizablePanel (280-480px), compact single-pane list toggle (team-chat-back-btn), QuickEmployeeBar (max 5 frequent employees + add popover), Pinned/Recent/Archived thread grouping, lazy ?status=archived fetch with loading/error retry, headChatRuns running/awaiting status dots (card-status-awaiting), inline stop-run confirm, inline delete confirm, nextChatAfterArchive neighbor switching, and account-isolated lastChatEmployee persistence."
+        },
+        {
+          "id": "M6:team/ChatWindow",
+          "milestone": "M6",
+          "group": "chat",
+          "upstream": "features/team/chat/ChatWindow.tsx",
+          "target": "src/features/team/EmployeeChatView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 4 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: ChatMessageStream.tsx, EmployeeChatP2Controls.tsx, TeamMentionPalette.tsx, employeesChatModel.ts. Covers 48px header with click-to-rename (Enter save / Escape cancel), Project context picker (PATCH /team/v1/chats/{id}), AI title regeneration ({ locale } + PATCH persist), pin/archive/mark-read/delete, onboarding employee starters (fill without auto-send), live run stage card (retrying/waiting/queued/starting/agent) with stop action, failed-run rollback on Real POST /messages error, draft restore banner, Tab prediction prompt adoption, structured [@Name](mention://kind/id) & /skill palettes, blocked read-only banner (archived/employeeArchived/noAccess/noEmployee), and account-isolated 250ms debounced drafts (30d TTL + idempotent request_id)."
+        },
+        {
+          "id": "M6:team/GoalsPage",
+          "milestone": "M6",
+          "group": "org",
+          "upstream": "features/team/pages/GoalsPage.tsx",
+          "target": "src/features/team/TeamGoalsView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 5 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: orgPagesModel.ts, TeamGoalsProjectsView.tsx, orgApi.ts. Groups goals strictly paused -> running -> achieved -> cancelled (non-empty only, NaN-safe updated_at desc), shows evaluation met/total progress & overdue calendar due_date, binds dedicated teamGoalsError with Retry, removes fake client-side +10% progress per ADR-0036/ADR-0042, and fixes POST /team/v1/spaces/{id}/goals wire contract to { title, done_when, stop_if, ... } matching goals.py."
+        },
+        {
+          "id": "M6:team/ProjectsPage",
+          "milestone": "M6",
+          "group": "org",
+          "upstream": "features/team/pages/ProjectsPage.tsx",
+          "target": "src/features/team/TeamProjectsView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 5 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: orgPagesModel.ts, TeamGoalsProjectsView.tsx, orgApi.ts. Supports Table/Board modes, grouping (none/status/priority/lead), search + status/priority filters, persisted Display popover (8 sorts, 8 toggleable columns, account-isolated), inline rename, live working/failed run signals, Archived view (?archived=true), BatchBar Pin/Archive/Restore (fixed PUT /archive { archived } flag)/Delete with confirm, dedicated teamProjectsError + Retry, POST /projects { title, description, status, priority, visibility }, and strictly zero SVN per ADR-0039."
+        },
+        {
+          "id": "M6:team/ProjectFilesPage",
+          "milestone": "M6",
+          "group": "org",
+          "upstream": "features/team/pages/ProjectFilesPage.tsx",
+          "target": "src/features/team/ProjectCloudFilesPanel.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 5 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion module: orgPagesModel.ts. Strictly browses shared/git/ssh resources only (isBrowsableProjectResource rejects kind==='svn' per ADR-0039), breadcrumb navigation + up-dir row, folders-first sorting, conflict badge, formatBytes, inline rename with name validation, delete confirmation, visibleFileVersions excluding delete/moved records, and localized SSH attach form."
+        },
+        {
+          "id": "M6:team/AutopilotsPage",
+          "milestone": "M6",
+          "group": "org",
+          "upstream": "features/team/pages/AutopilotsPage.tsx",
+          "target": "src/features/team/TeamAutopilotsView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 5 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: TeamWakeupsTab.tsx, TeamAutopilotsUsageView.tsx, orgPagesModel.ts, orgApi.ts. Covers Autopilots|Wakeups tabs, scope selector (all/active/paused) with counts, mode & trigger filters, persisted Display popover (null next_run_at always last), AppSwitch (PATCH { status: 'active'|'paused' }), Trigger, single Delete (DELETE /autopilots/{id} with confirm), Floating BatchBar (Pause/Resume/Delete skipping can_write===false), cron-preview ({ cron_expression, timezone, count }), dedicated teamAutopilotsError + Retry, and Wakeups tab aligned to active|paused|ended scope & InventoryRow group/instruction."
+        },
+        {
+          "id": "M6:team/SquadsPage",
+          "milestone": "M6",
+          "group": "org",
+          "upstream": "features/team/pages/SquadsPage.tsx",
+          "target": "src/features/team/TeamSquadsView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 5 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: TeamAiDirectoryView.tsx, orgPagesModel.ts, orgApi.ts. Fetches GET /squads?include_archived=true, supports Mine/All/Archived scope tabs with counts (Demo fallback usr-demo-1), leader filter, persisted Display popover (name/members/created sort + column toggles), member toggle chips, Copy, Archive & Permanent Delete (?permanent=true) confirmations, and dedicated teamSquadsError + Retry."
+        },
+        {
+          "id": "M6:team/SkillsPage",
+          "milestone": "M6",
+          "group": "org",
+          "upstream": "features/team/pages/SkillsPage.tsx",
+          "target": "src/features/team/TeamSkillsView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 5 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: TeamAiDirectoryView.tsx, orgPagesModel.ts, orgApi.ts. Covers search, usage (used/unused) & all 6 upstream origin filters (manual/github/skills_sh/clawhub/runtime_local/solo) with localized origin badges, persisted Display popover (created column hidden by default), Floating BatchBar (Attach to Employee filtered by can_manage!==false & !archived_at, Update from Source filtered by isSkillUpdatable with confirm, Delete gated by allDeletable with confirm), detail Markdown/files(formatBytes)/versions/restore, and dedicated teamSkillsError + Retry."
+        },
+        {
+          "id": "M6:team/UsagePage",
+          "milestone": "M6",
+          "group": "org",
+          "upstream": "features/team/pages/UsagePage.tsx",
+          "target": "src/features/team/TeamUsageView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 5 aligned (audited & all 5 gates green; awaiting GUI visual screenshot sign-off). Companion modules: TeamUsageErrorsView.tsx, TeamAutopilotsUsageView.tsx, orgPagesModel.ts, teamP1Client.ts. Covers Overview|Errors tabs, 1/7/30/90/180d ranges, project filter + clear (GET /usage/overview?project_id=), timezone-aware dayKeysWindow (QuickJS-safe new Intl.DateTimeFormat), 4 KPIs with unpriced/— semantics, full-span daily/weekly trend chart with stacked Completed/Failed/Cancelled runs, Employees|Squads expandable leaderboard, Errors tab failure trend + reason mix + MIN_RATE_SAMPLE=10 low-sample sinking offender table + clickable reason/employee drill-down + hidden causes + click-to-open issue/chat."
+        },
+        {
+          "id": "M6:team/SpaceSettingsLayout",
+          "milestone": "M6",
+          "group": "space-settings",
+          "upstream": "features/team/pages/settings/SettingsLayout.tsx",
+          "target": "src/features/team/TeamSpaceSettingsView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 6 aligned (audited & all 5 gates green, nsh test 251/251; awaiting GUI visual screenshot sign-off). Companion modules: spaceSettingsModel.ts, TeamSpaceGeneralTab.tsx, TeamSpaceMembersTab.tsx, TeamSpaceLabelsTab.tsx, TeamSpaceQuickActionsMcpTabs.tsx, TeamSpaceSettingsP1Tabs.tsx, TeamSpacePrefsNotifCodeTabs.tsx, TeamGuestPortalView.tsx, TeamWorkspace.tsx, spaceSettingsGuestApi.ts. Covers 224px sidebar with SettingsSearch + 1600ms jump flash, 4 nav groups (12 AWB-safe tabs, strictly zero Channels), SettingsScopeBadge (space/device), ReadOnlyNotice listing admins, General (24 icons/context/prefix live preview/auto-archive/Danger Zone Leave & Owner Delete with spaceDetailSnapshot sync), Members (Members|Share Links sub-tabs, filter, role management preserving guest role, Guest Projects max-100 dialog, admin-gated Guest Project Access & P2 bar), dual-scope Labels (issue|skill + PATCH), Wakeups (hydrated from space.settings + independent partial PATCH + 4000B UTF-8 limit + collapsible built-in), Properties (all 11 types + 20-active cap + inline edit/archive/delete), Quick Actions (active/archived + creator-only private gate), MCP Library (PUT update), Preferences (7x3 CreateFieldsMatrix + sticky/runningReply/imageLayout/floatingChat + QuotaRetrySection, account-isolated persistence), Notifications (8 groups + load-error/cross-space reset guard), Code/GitLab (namespace PATCH, webhook rotate confirm + one-time secret reveal, error classifier, MR linking), and full Guest Space Portal (13 /guest/* endpoints, strict guest boundary, space-switch reset, pref load gate)."
+        },
+        {
+          "id": "M6:team/TemplatesSettings",
+          "milestone": "M6",
+          "group": "space-settings",
+          "upstream": "features/team/pages/settings/TemplatesSettings.tsx",
+          "target": "src/features/team/TeamTemplatesView.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 6 aligned (audited & all 5 gates green, nsh test 251/251; awaiting GUI visual screenshot sign-off). Companion modules: TeamSpaceSettingsP1Tabs.tsx, spacesApi.ts, orgSpaceP2Store.ts. Covers search, version/source/count badges, preview/install/publish-new-version/withdraw (with confirm), Real mount/space-change loading of GET /template-installs synced into templateInstalls, newer-version indicator, item chips (dimmed when gone), undo confirm, and admin canManage() gate on publish/P2 controls."
+        },
+        {
+          "id": "M6:team/WorkflowsSettings",
+          "milestone": "M6",
+          "group": "space-settings",
+          "upstream": "features/team/pages/settings/WorkflowsSettings.tsx",
+          "target": "src/features/team/TeamSpaceWorkflowMcpTabs.tsx",
+          "status": "partial",
+          "notes": "M6 Batch 6 aligned (audited & all 5 gates green, nsh test 251/251; awaiting GUI visual screenshot sign-off). Companion modules: spaceSettingsModel.ts, TeamSpaceQuickActionsMcpTabs.tsx, spacesApi.ts, spaceSettingsGuestApi.ts. Covers default-first workflows, StepChain pills filtering blocked/closed, 3 WORKFLOW_TEMPLATES (delivery/content/community) sending verified wire key new_status (workflows.py:1033), inline Handoff editor with Brief preview & Save Handoff, and StatusLibrary grouped by 4 categories with Built-in badges, custom status PATCH/delete, and category-local reorder."
+        },
+        {
+          "id": "M6:team/ChannelsSettings",
+          "milestone": "M6",
+          "group": "space-settings",
+          "upstream": "features/team/pages/settings/ChannelsSettings.tsx",
+          "target": null,
+          "status": "excluded",
+          "deviation": "AWB Hide List / ADR-0039 excludes IM bot channels"
+        }
       ]
     }
   }

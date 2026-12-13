@@ -52,6 +52,7 @@ export function IssueDetailP2Controls(props: {
   firstCommentRevision?: number;
   firstPrId?: string;
   firstRunId?: string;
+  hideReactions?: boolean;
 }) {
   const tokens = () => activeTheme().tokens;
   const subIssueTitleDraft = signal("");
@@ -105,30 +106,32 @@ export function IssueDetailP2Controls(props: {
       }}
     >
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, alignItems: "center" }}>
-        {(["👍", "🚀", "👀"] as const).map((emoji) => (
-          <Button
-            testID={`issue-react-${emoji}`}
-            onPress={() =>
-              void toggleIssueReactionAction(
-                connectionMode(),
-                credentials(),
-                props.issueId,
-                emoji,
-                refreshCurrentCredentials,
-              )
-            }
-            style={{
-              paddingHorizontal: 7,
-              paddingVertical: 3,
-              borderRadius: 12,
-              backgroundColor: (reactions()[emoji] ?? 0) > 0 ? tokens().accentSoft : tokens().surfaceElevated,
-            }}
-          >
-            <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
-              {`${emoji} ${reactions()[emoji] ?? 0}`}
-            </Text>
-          </Button>
-        ))}
+        <If when={!props.hideReactions}>
+          {(["👍", "🚀", "👀"] as const).map((emoji) => (
+            <Button
+              testID={`issue-react-${emoji}`}
+              onPress={() =>
+                void toggleIssueReactionAction(
+                  connectionMode(),
+                  credentials(),
+                  props.issueId,
+                  emoji,
+                  refreshCurrentCredentials,
+                )
+              }
+              style={{
+                paddingHorizontal: 7,
+                paddingVertical: 3,
+                borderRadius: 12,
+                backgroundColor: (reactions()[emoji] ?? 0) > 0 ? tokens().accentSoft : tokens().surfaceElevated,
+              }}
+            >
+              <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
+                {`${emoji} ${reactions()[emoji] ?? 0}`}
+              </Text>
+            </Button>
+          ))}
+        </If>
 
         <Button
           testID="issue-snooze-btn"

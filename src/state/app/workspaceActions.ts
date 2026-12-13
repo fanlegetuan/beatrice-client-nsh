@@ -1,8 +1,14 @@
 import { closeLiveAgent, ensureServerCwd, setLivePermissionMode } from "../../agent/agentManager";
+import {
+  clearSessionUnreadDone,
+  manualPinnedOrder,
+  sortPinnedByManualOrder,
+} from "../../components/sidebar/railPanelStore";
 import { currentLocale } from "../../i18n";
 import { awbServerWorkdir, buildSshProjectWorkingDir, parseSshProjectWorkingDir } from "../../protocol/awbProfile";
 import { loadAndAckFeedbackUpdatesAction, manageSquadSkillTemplateSpaceP2Action } from "../teamP2Store";
 import { refreshPersonalAndNodeUsageAction, refreshSubscriptionQuotasAction } from "../p2NodeStore";
+import { stopAllMediaPlayback } from "../lightboxStore";
 import { removeSshProjectRpc } from "../../transport/nodeP2Client";
 import { DEMO_FILE_CONTENTS, DEMO_FS_TREE, DEMO_QUOTA, DEMO_REVIEW_EVIDENCE } from "../../transport/mockScenario";
 import {
@@ -46,7 +52,30 @@ import {
 } from "../m3Store";
 import { fetchPersonalUsageHistory } from "../../transport/teamClient";
 import { accountNamespace, deletePersistedRealSession, persistSshWorkspaces } from "../persistence";
-import type { AgentEngine, PermissionMode, SoloSessionItem, SoloWorkspaceItem } from "../../transport/types";
+import {
+  getPreviousNonPlanPermissionMode,
+  rememberNonPlanPermissionMode,
+  setSessionFavoriteAnchor,
+} from "../modelPrefsStore";
+import {
+  normalizeSessionControlsForEngine,
+  planModeExitTarget,
+} from "../../components/new-chat/composerControlsModel";
+import {
+  DEFAULT_GOAL_LIMITS,
+  type GoalLimitValues,
+} from "../../components/new-chat/goalPlanModel";
+import {
+  resolveDefaultWorkspaceIdForNewSoloSession,
+  soloDefaultProject,
+} from "../../features/settings/settingsAppearanceSoloModel";
+import type {
+  AgentEngine,
+  PermissionMode,
+  SoloGoalStatus,
+  SoloSessionItem,
+  SoloWorkspaceItem,
+} from "../../transport/types";
 import {
   type SettingsTabId,
   getNativeStore,
@@ -103,6 +132,7 @@ export function openSettingsAt(tab: SettingsTabId): void {
 }
 
 export function selectWorkspace(id: string): void {
+  stopAllMediaPlayback();
   soloView.set("chat");
   activeWorkspaceId.set(id);
   collapsedWorkspaceIds.update((prev) => (prev[id] ? { ...prev, [id]: false } : prev));
@@ -131,7 +161,11 @@ export function selectWorkspace(id: string): void {
 export function selectSoloSession(sessionId: string): void {
   const target = sessions().find((s) => s.id === sessionId);
   if (!target) return;
+  if (activeSessionId() !== target.id) {
+    stopAllMediaPlayback();
+  }
   soloView.set("chat");
+  clearSessionUnreadDone(target.id);
   const changedWorkspace = target.workspaceId !== activeWorkspaceId();
   activeSessionId.set(target.id);
   if (changedWorkspace) {
@@ -171,10 +205,10 @@ export function sessionsForWorkspace(workspaceId: string): SoloSessionItem[] {
 export function pinnedSessionsList(): SoloSessionItem[] {
   const q = sidebarSearchQuery().trim().toLowerCase();
   const includeArchived = showArchivedSessions();
-  return sessions()
+  const filtered = sessions()
     .filter((s) => s.pinned && (includeArchived || !s.archived))
-    .filter((s) => !q || s.title.toLowerCase().includes(q))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+    .filter((s) => !q || s.title.toLowerCase().includes(q));
+  return sortPinnedByManualOrder(filtered, manualPinnedOrder());
 }
 
 export function createSoloSessionInWorkspace(workspaceId: string): void {
@@ -306,8 +340,20 @@ export function addSshProject(host: string, dir: string): void {
 }
 
 export function createSoloSession(workspaceId?: string): void {
+  stopAllMediaPlayback();
   soloView.set("chat");
-  const wsId = workspaceId ?? activeWorkspace()?.id ?? "ws-beatrice";
+  const preferredWsId =
+    workspaceId === undefined
+      ? resolveDefaultWorkspaceIdForNewSoloSession(workspaces(), soloDefaultProject())
+      : null;
+  const wsId = workspaceId ?? preferredWsId ?? activeWorkspace()?.id ?? "ws-beatrice";
+  const switchedWorkspace = Boolean(preferredWsId && activeWorkspaceId() !== preferredWsId);
+  if (switchedWorkspace && preferredWsId) {
+    activeWorkspaceId.set(preferredWsId);
+    collapsedWorkspaceIds.update((prev) =>
+      prev[preferredWsId] ? { ...prev, [preferredWsId]: false } : prev,
+    );
+  }
   const defaultModel = capabilitiesByEngine()["claude-code"]?.defaultModel || "claude-sonnet-4-6";
   const next: SoloSessionItem = {
     id: `sess-${Date.now()}`,
@@ -323,6 +369,11 @@ export function createSoloSession(workspaceId?: string): void {
   activeSessionId.set(next.id);
   messagesBySession.set({ ...messagesBySession(), [next.id]: [] });
   syncRealPersistence(next.id);
+  if (switchedWorkspace) {
+    void navigateFilesDir("");
+    void refreshReviewEvidence();
+    void refreshActiveWorktreeInfo();
+  }
 }
 
 export function togglePinSession(sessionId: string): void {
@@ -337,6 +388,7 @@ export function archiveSoloSession(sessionId: string, archived = true): void {
     sessions().map((s) => (s.id === sessionId ? { ...s, archived, updatedAt: Date.now() } : s)),
   );
   if (archived && activeSessionId() === sessionId) {
+    stopAllMediaPlayback();
     const next = sessions().find((s) => s.id !== sessionId && !s.archived);
     if (next) activeSessionId.set(next.id);
   }
@@ -356,6 +408,7 @@ export function deleteSoloSession(sessionId: string): void {
     persistSshWorkspaces(owner, workspaces());
   }
   if (activeSessionId() === sessionId) {
+    stopAllMediaPlayback();
     const next = sessions().find((s) => !s.archived);
     if (next) activeSessionId.set(next.id);
     else createSoloSession(activeWorkspaceId() || "ws-beatrice");
@@ -365,14 +418,116 @@ export function deleteSoloSession(sessionId: string): void {
 export function setSessionGoal(
   sessionId: string,
   objective: string | null,
-  status: "active" | "achieved" | "paused" = "active",
+  status: SoloGoalStatus = "active",
+  limits?: Partial<GoalLimitValues>,
 ): void {
+  const now = Date.now();
+  sessions.set(
+    sessions().map((s) => {
+      if (s.id !== sessionId) return s;
+      const clean = objective?.trim() ?? "";
+      if (!clean) {
+        return { ...s, goal: null, updatedAt: now };
+      }
+      const prev = s.goal;
+      const sameObjective = prev?.objective === clean;
+      return {
+        ...s,
+        goal: {
+          objective: clean,
+          status,
+          updatedAt: now,
+          startedAt: sameObjective ? (prev?.startedAt ?? now) : now,
+          turnsUsed: sameObjective ? (prev?.turnsUsed ?? 0) : 0,
+          tokensUsed: sameObjective ? (prev?.tokensUsed ?? 0) : 0,
+          maxTurns:
+            limits && "maxTurns" in limits
+              ? (limits.maxTurns ?? null)
+              : (prev?.maxTurns ?? DEFAULT_GOAL_LIMITS.maxTurns),
+          budgetTokens:
+            limits && "budgetTokens" in limits
+              ? (limits.budgetTokens ?? null)
+              : (prev?.budgetTokens ?? DEFAULT_GOAL_LIMITS.budgetTokens),
+          noProgressLimit:
+            limits && "noProgressLimit" in limits
+              ? (limits.noProgressLimit ?? null)
+              : (prev?.noProgressLimit ?? DEFAULT_GOAL_LIMITS.noProgressLimit),
+          usageResetAt: status === "usageLimited" ? (prev?.usageResetAt ?? null) : null,
+          lastReason: status === "active" ? null : (prev?.lastReason ?? null),
+        },
+        updatedAt: now,
+      };
+    }),
+  );
+  syncRealPersistence(sessionId);
+}
+
+export function updateSessionGoal(
+  sessionId: string,
+  patch: {
+    objective?: string;
+    maxTurns?: number | null;
+    budgetTokens?: number | null;
+    noProgressLimit?: number | null;
+  },
+): void {
+  const now = Date.now();
+  sessions.set(
+    sessions().map((s) => {
+      if (s.id !== sessionId || !s.goal) return s;
+      const nextObjective =
+        patch.objective !== undefined ? patch.objective.trim() : s.goal.objective;
+      if (!nextObjective) return s;
+      return {
+        ...s,
+        goal: {
+          ...s.goal,
+          objective: nextObjective,
+          maxTurns: "maxTurns" in patch ? (patch.maxTurns ?? null) : (s.goal.maxTurns ?? null),
+          budgetTokens:
+            "budgetTokens" in patch ? (patch.budgetTokens ?? null) : (s.goal.budgetTokens ?? null),
+          noProgressLimit:
+            "noProgressLimit" in patch
+              ? (patch.noProgressLimit ?? null)
+              : (s.goal.noProgressLimit ?? DEFAULT_GOAL_LIMITS.noProgressLimit),
+          updatedAt: now,
+        },
+        updatedAt: now,
+      };
+    }),
+  );
+  syncRealPersistence(sessionId);
+}
+
+export function pauseSessionGoal(sessionId: string): void {
+  const now = Date.now();
   sessions.set(
     sessions().map((s) =>
-      s.id === sessionId
+      s.id === sessionId && s.goal && s.goal.status === "active"
+        ? { ...s, goal: { ...s.goal, status: "paused", updatedAt: now }, updatedAt: now }
+        : s,
+    ),
+  );
+  syncRealPersistence(sessionId);
+}
+
+export function resumeSessionGoal(sessionId: string): void {
+  const now = Date.now();
+  sessions.set(
+    sessions().map((s) =>
+      s.id === sessionId &&
+      s.goal &&
+      (s.goal.status === "paused" || s.goal.status === "blocked" || s.goal.status === "usageLimited")
         ? {
             ...s,
-            goal: objective && objective.trim() ? { objective: objective.trim(), status, updatedAt: Date.now() } : null,
+            goal: {
+              ...s.goal,
+              status: "active",
+              lastReason: null,
+              usageResetAt: null,
+              updatedAt: now,
+            },
+            updatedAt: now,
           }
         : s,
     ),
@@ -391,6 +546,13 @@ export function toggleSessionFastMode(): void {
   const sess = activeSession();
   if (!sess) return;
   sessions.set(sessions().map((s) => (s.id === sess.id ? { ...s, fastMode: !s.fastMode } : s)));
+  syncRealPersistence(sess.id);
+}
+
+export function setSessionFastMode(enabled: boolean): void {
+  const sess = activeSession();
+  if (!sess) return;
+  sessions.set(sessions().map((s) => (s.id === sess.id ? { ...s, fastMode: enabled } : s)));
   syncRealPersistence(sess.id);
 }
 
@@ -544,16 +706,30 @@ export function renameSession(sessionId: string, title: string): void {
 export function setSessionEngine(engine: AgentEngine): void {
   const sess = activeSession();
   if (!sess || sess.engine === engine) return;
-  const model =
-    capabilitiesByEngine()[engine]?.defaultModel ??
-    (engine === "codex" ? "gpt-5.4" : "claude-sonnet-4-6");
+  const normalized = normalizeSessionControlsForEngine({
+    prevPermissionMode: sess.permissionMode,
+    prevEffort: sess.effort,
+    prevFastMode: sess.fastMode,
+    targetEngine: engine,
+    capabilities: capabilitiesByEngine()[engine],
+  });
   sessions.set(
     sessions().map((item) =>
       item.id === sess.id
-        ? { ...item, engine, model, resumeId: undefined, updatedAt: Date.now() }
+        ? {
+            ...item,
+            engine,
+            model: normalized.model,
+            permissionMode: normalized.permissionMode,
+            effort: normalized.effort,
+            fastMode: normalized.fastMode,
+            resumeId: undefined,
+            updatedAt: Date.now(),
+          }
         : item,
     ),
   );
+  setSessionFavoriteAnchor(sess.id, null);
   syncRealPersistence(sess.id);
   void closeLiveAgent(sess.id);
   if (connectionMode() === "real" && sess.serverSessionId && credentials()) {
@@ -577,18 +753,96 @@ export function setSessionModel(model: string): void {
   syncRealPersistence(sess.id);
 }
 
+/** Atomically applies an engine + model + effort + fast + favoriteAnchor selection on the active session. */
+export function applyUnifiedSessionModelSelection(args: {
+  engine: AgentEngine;
+  model: string;
+  effort?: string | null;
+  fastMode?: boolean;
+  favoriteUid?: string | null;
+}): void {
+  const sess = activeSession();
+  const nextModel = args.model.trim();
+  if (!sess || !nextModel) return;
+  const engineChanged = sess.engine !== args.engine;
+  const normalized = normalizeSessionControlsForEngine({
+    prevPermissionMode: sess.permissionMode,
+    prevEffort: args.effort !== undefined ? (args.effort ?? undefined) : sess.effort,
+    prevFastMode: args.fastMode !== undefined ? args.fastMode : sess.fastMode,
+    targetEngine: args.engine,
+    capabilities: capabilitiesByEngine()[args.engine],
+    targetModel: nextModel,
+  });
+  sessions.set(
+    sessions().map((item) =>
+      item.id === sess.id
+        ? {
+            ...item,
+            engine: args.engine,
+            model: nextModel,
+            permissionMode: normalized.permissionMode,
+            ...(args.effort !== undefined
+              ? { effort: args.effort ?? undefined }
+              : engineChanged
+                ? { effort: normalized.effort }
+                : {}),
+            ...(args.fastMode !== undefined
+              ? { fastMode: args.fastMode }
+              : engineChanged
+                ? { fastMode: normalized.fastMode }
+                : {}),
+            ...(engineChanged ? { resumeId: undefined } : {}),
+            updatedAt: Date.now(),
+          }
+        : item,
+    ),
+  );
+  if (args.favoriteUid !== undefined) {
+    setSessionFavoriteAnchor(sess.id, args.favoriteUid);
+  }
+  syncRealPersistence(sess.id);
+  if (engineChanged) {
+    void closeLiveAgent(sess.id);
+    if (connectionMode() === "real" && sess.serverSessionId && credentials()) {
+      void setNodeSessionEngine(
+        credentials()!,
+        sess.serverSessionId,
+        args.engine,
+        refreshCurrentCredentials,
+      ).catch((err) => reportSilentError("solo.applyUnifiedSessionEngine", err));
+    }
+  }
+}
+
 export function setSessionPermissionMode(permissionMode: PermissionMode): void {
   const sess = activeSession();
   if (!sess) return;
+  const normalizedMode: PermissionMode =
+    sess.engine === "codex" && (permissionMode === "acceptEdits" || permissionMode === "plan")
+      ? "default"
+      : permissionMode;
+  if (normalizedMode === "plan" && sess.permissionMode !== "plan") {
+    rememberNonPlanPermissionMode(sess.id, sess.permissionMode);
+  } else if (normalizedMode !== "plan") {
+    rememberNonPlanPermissionMode(sess.id, normalizedMode);
+  }
   sessions.set(
     sessions().map((item) =>
-      item.id === sess.id ? { ...item, permissionMode, updatedAt: Date.now() } : item,
+      item.id === sess.id ? { ...item, permissionMode: normalizedMode, updatedAt: Date.now() } : item,
     ),
   );
   syncRealPersistence(sess.id);
   if (connectionMode() === "real") {
-    void setLivePermissionMode(sess.id, permissionMode);
+    void setLivePermissionMode(sess.id, normalizedMode);
   }
+}
+
+export function exitPlanMode(): void {
+  const sess = activeSession();
+  if (!sess || sess.permissionMode !== "plan") return;
+  const prev = getPreviousNonPlanPermissionMode(sess.id) as PermissionMode | null;
+  const target = planModeExitTarget(prev, sess.engine);
+  setSessionPermissionMode(target);
 }
 
 export async function navigateFilesDir(relPath: string): Promise<void> {

@@ -1,7 +1,7 @@
-import { Scroll, Text, View, WebView, signal, type WebViewRef } from "nsh";
+import { Clipboard, openUrl, Scroll, Text, View, WebView, signal, type WebViewRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
-import { showToast } from "../../components/ui";
+import { AppMenu, AppMenuItem, beatriceTooltip, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
   composerDraft,
@@ -20,9 +20,73 @@ import {
   removeBrowserCommentDraft,
   type BrowserCommentKind,
 } from "../../state/browserCommentStore";
-import { activeTheme } from "../../theme/themeStore";
+import { FONT, RADIUS, SPACE } from "../../theme/scale";
+import { activeTheme, themeColor } from "../../theme/themeStore";
 
-/** Right Sidebar embedded WebView tab with `hasOpenModal` guard and Browser Visual Commenting overlay. */
+/** Upstream `lib/parseOmnibox.ts`: known explicit schemes accepted verbatim (rejects malformed `http:foo`). */
+const OMNIBOX_KNOWN_SCHEMES = ["http://", "https://", "about:", "file://", "ftp://", "data:"] as const;
+const OMNIBOX_SEARCH_PREFIX = "https://www.google.com/search?q=";
+
+function looksLikeOmniboxHost(s: string): boolean {
+  if (s.includes(".")) {
+    if (s.replace(/\./g, "") === "") return false;
+    return true;
+  }
+  const colonIdx = s.indexOf(":");
+  if (colonIdx > 0) {
+    const host = s.slice(0, colonIdx);
+    const rest = s.slice(colonIdx + 1);
+    const port = rest.split(/[/?#]/, 1)[0] ?? "";
+    if (host && /^\d{1,5}$/.test(port)) return true;
+  }
+  return false;
+}
+
+function looksLikeBareSingleLabel(s: string): boolean {
+  if (/\s/.test(s)) return false;
+  if (s.includes(".") || s.includes(":") || s.includes("/")) return false;
+  return /^[a-z0-9-]+$/i.test(s);
+}
+
+/**
+ * Upstream `features/right-sidebar/plugins/web-browser/lib/parseOmnibox.ts`:
+ * Normalizes explicit schemes, IPv4/hosts/host:port/query URLs, optional Ctrl+Enter `.com`,
+ * and falls back to Google Search; empty input resolves to `about:blank`.
+ */
+export function normalizeBrowserOmniboxUrl(
+  raw: string,
+  options: { ctrlEnter?: boolean } = {},
+): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "about:blank";
+  const lower = trimmed.toLowerCase();
+  for (const scheme of OMNIBOX_KNOWN_SCHEMES) {
+    if (lower.startsWith(scheme)) return trimmed;
+  }
+  if (options.ctrlEnter && looksLikeBareSingleLabel(trimmed)) {
+    return `https://www.${trimmed}.com`;
+  }
+  if (/\s/.test(trimmed)) {
+    return `${OMNIBOX_SEARCH_PREFIX}${encodeURIComponent(trimmed)}`;
+  }
+  if (looksLikeOmniboxHost(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return `${OMNIBOX_SEARCH_PREFIX}${encodeURIComponent(trimmed)}`;
+}
+
+/** Upstream `BrowserChrome.tsx:241`: true when current URL is a copyable non-blank link. */
+export function isValidBrowserLink(url: string): boolean {
+  const trimmed = url.trim();
+  return trimmed.length > 0 && trimmed.toLowerCase() !== "about:blank";
+}
+
+/** True when current URL can safely be handed to `openUrl` (system browser). */
+export function canOpenBrowserUrlExternally(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim());
+}
+
+/** Right Sidebar embedded WebView tab with upstream BrowserChrome 40px bar, `hasOpenModal` guard, and Browser Visual Commenting overlay. */
 export function WebViewTab() {
   const tokens = () => activeTheme().tokens;
   let webviewRef: WebViewRef | null = null;
@@ -31,6 +95,58 @@ export function WebViewTab() {
   const commentTextDraft = signal("");
   const stylePropDraft = signal<"color" | "background-color" | "font-size" | "border-radius">("color");
   const styleNextValDraft = signal("");
+  const history = signal<string[]>([webviewUrl()]);
+  const historyIndex = signal(0);
+  const moreMenuOpen = signal(false);
+  const urlFocused = signal(false);
+
+  const canGoBack = () => historyIndex() > 0;
+  const canGoForward = () => historyIndex() < history().length - 1;
+  const isHttps = () => webviewUrl().toLowerCase().startsWith("https://");
+  const hasValidLink = () => isValidBrowserLink(webviewUrl());
+  const canOpenExternal = () => hasValidLink() && canOpenBrowserUrlExternally(webviewUrl());
+
+  function navigateTo(rawInput: string): void {
+    if (!rawInput.trim()) return;
+    const resolved = normalizeBrowserOmniboxUrl(rawInput);
+    const base = history().slice(0, historyIndex() + 1);
+    if (base[base.length - 1] !== resolved) {
+      base.push(resolved);
+      history.set(base);
+      historyIndex.set(base.length - 1);
+    }
+    webviewUrl.set(resolved);
+    webviewUrlDraft.set(resolved);
+  }
+
+  function handleGoBack(): void {
+    if (!canGoBack()) return;
+    const nextIdx = historyIndex() - 1;
+    const target = history()[nextIdx];
+    historyIndex.set(nextIdx);
+    if (target) {
+      webviewUrl.set(target);
+      webviewUrlDraft.set(target);
+    }
+  }
+
+  function handleGoForward(): void {
+    if (!canGoForward()) return;
+    const nextIdx = historyIndex() + 1;
+    const target = history()[nextIdx];
+    historyIndex.set(nextIdx);
+    if (target) {
+      webviewUrl.set(target);
+      webviewUrlDraft.set(target);
+    }
+  }
+
+  function handleReload(): void {
+    const cur = webviewUrl();
+    if (!cur) return;
+    webviewUrl.set("about:blank");
+    queueMicrotask(() => webviewUrl.set(cur));
+  }
 
   function handleToggleAnnotate(): void {
     const next = !browserCommentMode();
@@ -90,84 +206,217 @@ export function WebViewTab() {
     showToast({ title: tr("rsb.webview.sentComments"), tone: "success" });
   }
 
+  const navBtnStyle = (disabled: boolean, active = false) => ({
+    width: 24,
+    height: 24,
+    borderRadius: RADIUS.md,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    flexShrink: 0,
+    opacity: disabled ? 0.4 : 1,
+    backgroundColor: active ? themeColor("surface-chip", tokens().accentSoft) : "transparent",
+  });
+
   return (
     <View style={{ flex: 1, minHeight: 0, gap: 8 }}>
-      <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+      {/* Upstream BrowserChrome.tsx:244: 40px top bar with border-b, ← → ↻, 28px rounded-full URL pill, compact tools, ⋯ More */}
+      <View
+        testID="rsb-browser-chrome"
+        style={{
+          height: 40,
+          flexShrink: 0,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: SPACE["1"],
+          paddingHorizontal: SPACE["2"],
+          borderBottomWidth: 1,
+          borderColor: themeColor("border-default", tokens().borderDefault),
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 0 }}>
+          <Button
+            testID="rsb-webview-back-btn"
+            disabled={!canGoBack()}
+            accessibilityLabel={tr("rightSidebar.browser.back")}
+            tooltip={beatriceTooltip(tr("rightSidebar.browser.back"), undefined, "bottom")}
+            onPress={handleGoBack}
+            hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+            style={navBtnStyle(!canGoBack())}
+          >
+            <Icon name="arrow-left" size={14} color={themeColor("text-secondary", tokens().textSecondary)} />
+          </Button>
+          <Button
+            testID="rsb-webview-forward-btn"
+            disabled={!canGoForward()}
+            accessibilityLabel={tr("rightSidebar.browser.forward")}
+            tooltip={beatriceTooltip(tr("rightSidebar.browser.forward"), undefined, "bottom")}
+            onPress={handleGoForward}
+            hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+            style={navBtnStyle(!canGoForward())}
+          >
+            <Icon name="arrow-right" size={14} color={themeColor("text-secondary", tokens().textSecondary)} />
+          </Button>
+          <Button
+            testID="rsb-webview-reload-btn"
+            accessibilityLabel={tr("rightSidebar.browser.reload")}
+            tooltip={beatriceTooltip(tr("rightSidebar.browser.reload"), undefined, "bottom")}
+            onPress={handleReload}
+            hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+            style={navBtnStyle(false)}
+          >
+            <Icon name="rotate-cw" size={14} color={themeColor("text-secondary", tokens().textSecondary)} />
+          </Button>
+        </View>
+
+        <View
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: 28,
+            marginHorizontal: SPACE["1"],
+            flexDirection: "row",
+            alignItems: "center",
+            gap: SPACE["1.5"],
+            paddingHorizontal: SPACE["2.5"],
+            borderRadius: RADIUS.full,
+            borderWidth: 1,
+            borderColor: urlFocused()
+              ? themeColor("focus-ring", tokens().accentBg)
+              : themeColor("border-default", tokens().chatInputBorder),
+            backgroundColor: themeColor("surface-elevated", tokens().chatInputBg),
+          }}
+        >
+          <Icon
+            name={isHttps() ? "lock" : "unlock"}
+            size={11}
+            color={themeColor("text-tertiary", tokens().textTertiary)}
+          />
           <Input
             testID="rsb-webview-url"
             value={webviewUrlDraft()}
+            placeholder={tr("rightSidebar.browser.urlPlaceholder")}
+            onFocus={() => urlFocused.set(true)}
+            onBlur={() => urlFocused.set(false)}
             onChange={({ value }) => webviewUrlDraft.set(value)}
-            onSubmit={({ text }) => {
-              const next = text.trim();
-              if (next) webviewUrl.set(next);
-            }}
+            onSubmit={({ text }) => navigateTo(text)}
             style={{
-              paddingHorizontal: 8,
-              paddingVertical: 5,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: tokens().chatInputBorder,
-              backgroundColor: tokens().chatInputBg,
-              fontSize: 12,
-              color: tokens().textPrimary,
-              placeholderColor: tokens().textTertiary,
-              caretColor: tokens().accentBg,
+              flex: 1,
+              minWidth: 0,
+              height: 22,
+              borderWidth: 0,
+              paddingHorizontal: 0,
+              paddingVertical: 0,
+              backgroundColor: "transparent",
+              fontSize: FONT.xs,
+              color: themeColor("text-primary", tokens().textPrimary),
+              placeholderColor: themeColor("text-placeholder", tokens().textTertiary),
+              caretColor: themeColor("focus-ring", tokens().accentBg),
             }}
           />
         </View>
+
         <Button
           testID="rsb-webview-go"
-          onPress={() => {
-            const next = webviewUrlDraft().trim();
-            if (next) webviewUrl.set(next);
-          }}
-          style={{
-            paddingHorizontal: 8,
-            paddingVertical: 5,
-            borderRadius: 6,
-            backgroundColor: tokens().accentBg,
-          }}
+          accessibilityLabel={tr("rsb.webviewGo")}
+          tooltip={beatriceTooltip(tr("rsb.webviewGo"), undefined, "bottom")}
+          onPress={() => navigateTo(webviewUrlDraft())}
+          hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+          style={navBtnStyle(false)}
         >
-          <Text style={{ fontSize: 12, color: tokens().accentFg }}>{tr("rsb.webviewGo")}</Text>
+          <Icon name="corner-down-left" size={13} color={themeColor("text-secondary", tokens().textSecondary)} />
         </Button>
+
         <Button
           testID="rsb-webview-annotate-btn"
+          accessibilityLabel={tr("rsb.webview.annotate")}
+          tooltip={beatriceTooltip(tr("rsb.webview.annotate"), undefined, "bottom")}
           onPress={handleToggleAnnotate}
+          hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
           style={{
-            paddingHorizontal: 8,
-            paddingVertical: 5,
-            borderRadius: 6,
-            borderWidth: 1,
-            borderColor: browserCommentMode() ? tokens().accentBg : tokens().borderDefault,
-            backgroundColor: browserCommentMode() ? tokens().accentSoft : tokens().surfaceCard,
+            height: 24,
+            minWidth: 24,
+            paddingHorizontal: browserCommentDrafts().length > 0 ? SPACE["1.5"] : 0,
+            borderRadius: RADIUS.md,
+            backgroundColor: browserCommentMode()
+              ? themeColor("surface-chip", tokens().accentSoft)
+              : "transparent",
             flexDirection: "row",
             alignItems: "center",
-            gap: 4,
+            justifyContent: "center",
+            gap: 3,
+            flexShrink: 0,
           }}
         >
-          <Icon name="message-square-plus" size={11} color={browserCommentMode() ? tokens().accentBg : tokens().textPrimary} />
-          <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textPrimary }}>
-            {`${tr("rsb.webview.annotate")}${browserCommentDrafts().length ? ` (${browserCommentDrafts().length})` : ""}`}
-          </Text>
+          <Icon
+            name="message-square-plus"
+            size={14}
+            color={
+              browserCommentMode()
+                ? themeColor("text-primary", tokens().accentBg)
+                : themeColor("text-secondary", tokens().textSecondary)
+            }
+          />
+          <If when={browserCommentDrafts().length > 0}>
+            <Text style={{ fontSize: FONT["10"], fontWeight: "600", color: themeColor("text-primary", tokens().textPrimary) }}>
+              {String(browserCommentDrafts().length)}
+            </Text>
+          </If>
         </Button>
+
         <Button
           testID="rsb-webview-ping"
+          accessibilityLabel={tr("rsb.webviewPing")}
+          tooltip={beatriceTooltip(tr("rsb.webviewPing"), undefined, "bottom")}
           onPress={() => {
             webviewRef?.postMessage(JSON.stringify({ type: "beatrice.ping", ts: Date.now() }));
             webviewLastMessage.set("Sent beatrice.ping to embedded WebView");
           }}
-          style={{
-            paddingHorizontal: 7,
-            paddingVertical: 5,
-            borderRadius: 6,
-            borderWidth: 1,
-            borderColor: tokens().borderDefault,
-            backgroundColor: tokens().surfaceCard,
-          }}
+          hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+          style={navBtnStyle(false)}
         >
-          <Text style={{ fontSize: 11, color: tokens().textPrimary }}>{tr("rsb.webviewPing")}</Text>
+          <Icon name="activity" size={13} color={themeColor("text-secondary", tokens().textSecondary)} />
         </Button>
+
+        <AppMenu
+          testID="rsb-webview-more-menu"
+          open={moreMenuOpen()}
+          onOpenChange={({ open }) => moreMenuOpen.set(open)}
+          placement="bottom"
+          align="end"
+          trigger={
+            <Button
+              testID="rsb-webview-more-btn"
+              accessibilityLabel={tr("rightSidebar.browser.more")}
+              tooltip={beatriceTooltip(tr("rightSidebar.browser.more"), undefined, "bottom")}
+              hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+              style={navBtnStyle(false, moreMenuOpen())}
+            >
+              <Icon name="more-horizontal" size={14} color={themeColor("text-secondary", tokens().textSecondary)} />
+            </Button>
+          }
+        >
+          <AppMenuItem
+            testID="rsb-webview-open-external"
+            icon="external-link"
+            disabled={!canOpenExternal()}
+            label={tr("rightSidebar.browser.openExternal")}
+            onSelect={() => {
+              if (!canOpenExternal()) return;
+              openUrl(webviewUrl());
+            }}
+          />
+          <AppMenuItem
+            testID="rsb-webview-copy-link"
+            icon="link"
+            disabled={!hasValidLink()}
+            label={tr("rightSidebar.browser.copyLink")}
+            onSelect={() => {
+              if (!hasValidLink()) return;
+              void Clipboard.writeText(webviewUrl());
+              showToast({ title: tr("rightSidebar.browser.copiedLink"), tone: "success" });
+            }}
+          />
+        </AppMenu>
       </View>
 
       <If when={browserCommentMode() || browserCommentDrafts().length > 0}>

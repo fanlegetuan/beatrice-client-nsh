@@ -24,7 +24,9 @@ import {
   createSpaceSkill,
   createSpaceSquad,
   createTeamChat,
+  fetchEmployeeRunCounts,
   fetchIssueRuns,
+  fetchSpaceActiveRuns,
   fetchSpaceAutopilots,
   fetchSpaceEmployees,
   fetchSpaceGoals,
@@ -39,12 +41,15 @@ import {
   patchAutopilot,
   patchTeamIssue,
   pinSpaceItem,
+  resolveIssueStatusFields,
   retryIssueRun,
   sendTeamChatMessage,
   triggerGoalAction,
   triggerSpaceAutopilot,
   unpinSpaceItem,
 } from "../transport/teamClient";
+import { employeeRunCounts } from "./settingsWaveDStore";
+import { myIssuesActiveScope } from "../features/team/issueViewsModel";
 import type {
   AwbSessionCredentials,
   ConnectionMode,
@@ -68,16 +73,24 @@ import type {
 
 export const spaceIssues = signal<TeamIssueSummary[]>([]);
 export const myIssues = signal<TeamIssueSummary[]>([]);
+export const teamIssuesLoading = signal(false);
+export const teamIssuesError = signal<string | null>(null);
 export const issueViewMode = signal<TeamIssueViewMode>("board");
 export const issueFilterPriority = signal<string>("all");
 export const issueSearchQuery = signal("");
 
 export const spaceGoals = signal<TeamGoalItem[]>([]);
+export const teamGoalsError = signal<string | null>(null);
 export const spaceProjects = signal<TeamProjectDetail[]>([]);
+export const teamProjectsError = signal<string | null>(null);
 export const spaceAutopilots = signal<TeamAutopilotItem[]>([]);
+export const teamAutopilotsError = signal<string | null>(null);
 export const spaceEmployees = signal<TeamEmployeeDetail[]>([]);
+export const spaceActiveRuns = signal<Array<{ id: string; employee_id: string; status: string }>>([]);
 export const spaceSquads = signal<TeamSquadDetail[]>([]);
+export const teamSquadsError = signal<string | null>(null);
 export const spaceSkills = signal<TeamSkillItem[]>([]);
+export const teamSkillsError = signal<string | null>(null);
 export const selectedSkillId = signal<string>("");
 
 export const teamChats = signal<TeamChatSession[]>([]);
@@ -199,6 +212,13 @@ export async function refreshActiveChatMessages(
 export function resetTeamDomainState(): void {
   spaceIssues.set([]);
   myIssues.set([]);
+  teamIssuesLoading.set(false);
+  teamIssuesError.set(null);
+  teamGoalsError.set(null);
+  teamProjectsError.set(null);
+  teamAutopilotsError.set(null);
+  teamSquadsError.set(null);
+  teamSkillsError.set(null);
   issueViewMode.set("board");
   issueFilterPriority.set("all");
   issueSearchQuery.set("");
@@ -206,6 +226,7 @@ export function resetTeamDomainState(): void {
   spaceProjects.set([]);
   spaceAutopilots.set([]);
   spaceEmployees.set([]);
+  spaceActiveRuns.set([]);
   spaceSquads.set([]);
   spaceSkills.set([]);
   selectedSkillId.set("");
@@ -220,8 +241,16 @@ export function resetTeamDomainState(): void {
 
 export function seedDemoTeamDomain(spaceId: string): void {
   setSpaceCatalog(spaceId, DEMO_TEAM_CATALOG);
+  teamIssuesLoading.set(false);
+  teamIssuesError.set(null);
+  teamGoalsError.set(null);
+  teamProjectsError.set(null);
+  teamAutopilotsError.set(null);
+  teamSquadsError.set(null);
+  teamSkillsError.set(null);
   spaceIssues.set([...DEMO_SPACE_ISSUES]);
-  myIssues.set(DEMO_SPACE_ISSUES.filter((it) => it.assignee_id === "usr-demo-1" || it.assignee_type === "member"));
+  // In Demo mode all 3 seeded issues involve usr-demo-1 (assigned or created/assigned to demo digital employee).
+  myIssues.set([...DEMO_SPACE_ISSUES]);
   spaceGoals.set([...DEMO_TEAM_GOALS]);
   spaceProjects.set([...DEMO_TEAM_PROJECTS]);
   spaceAutopilots.set([...DEMO_TEAM_AUTOPILOTS]);
@@ -259,45 +288,159 @@ export function seedDemoTeamDomain(spaceId: string): void {
   });
 }
 
+function enrichTeamIssue(spaceId: string, it: TeamIssueSummary): TeamIssueSummary {
+  return {
+    ...it,
+    assignee_name: resolveActorName(spaceId, it.assignee_type ?? "member", it.assignee_id, it.assignee_name),
+  };
+}
+
+export async function reloadSpaceIssuesAction(
+  creds: AwbSessionCredentials,
+  spaceId: string,
+  refreshToken: RefreshTokenFn,
+  mineOnly = false,
+): Promise<boolean> {
+  teamIssuesLoading.set(true);
+  teamIssuesError.set(null);
+  try {
+    const scope = myIssuesActiveScope();
+    if (mineOnly) {
+      const mine = await fetchSpaceIssues(creds, spaceId, { mineOnly: true, scope }, refreshToken);
+      myIssues.set(mine.map((it) => enrichTeamIssue(spaceId, it)));
+    } else {
+      const [issues, mine] = await Promise.all([
+        fetchSpaceIssues(creds, spaceId, false, refreshToken),
+        fetchSpaceIssues(creds, spaceId, { mineOnly: true, scope }, refreshToken),
+      ]);
+      spaceIssues.set(issues.map((it) => enrichTeamIssue(spaceId, it)));
+      myIssues.set(mine.map((it) => enrichTeamIssue(spaceId, it)));
+    }
+    return true;
+  } catch (err) {
+    reportSilentError("state.teamStore.reloadSpaceIssues", err);
+    teamIssuesError.set(err instanceof Error ? err.message : String(err));
+    return false;
+  } finally {
+    teamIssuesLoading.set(false);
+  }
+}
+
+export async function loadArchivedTeamChatsAction(
+  creds: AwbSessionCredentials | null,
+  mode: ConnectionMode,
+  spaceId: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<void> {
+  if (mode !== "real" || !creds || !spaceId) return;
+  const archived = await fetchTeamChats(creds, spaceId, refreshToken, "archived");
+  teamChats.update((existing) => {
+    const byId = new Map(existing.map((c) => [c.id, c]));
+    for (const c of archived) {
+      byId.set(c.id, { ...c, archived: true, status: "archived" });
+    }
+    return [...byId.values()];
+  });
+}
+
 export async function loadRealTeamDomain(
   creds: AwbSessionCredentials,
   spaceId: string,
   refreshToken: RefreshTokenFn,
 ): Promise<void> {
-  const [issues, mine, goals, projects, autopilots, employees, squads, skills, chats, usage, pins] = await Promise.all([
-    fetchSpaceIssues(creds, spaceId, false, refreshToken).catch(() => []),
-    fetchSpaceIssues(creds, spaceId, true, refreshToken).catch(() => []),
-    fetchSpaceGoals(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceProjects(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceAutopilots(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceEmployees(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceSquads(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceSkills(creds, spaceId, refreshToken).catch(() => []),
-    fetchTeamChats(creds, spaceId, refreshToken).catch(() => []),
-    fetchSpaceUsageOverview(creds, spaceId, refreshToken),
-    fetchSpacePins(creds, spaceId, refreshToken).catch(() => []),
-  ]);
-  spaceUsageOverview.set(usage);
+  teamIssuesLoading.set(true);
+  teamIssuesError.set(null);
+  teamGoalsError.set(null);
+  teamProjectsError.set(null);
+  teamAutopilotsError.set(null);
+  teamSquadsError.set(null);
+  teamSkillsError.set(null);
+  const scope = myIssuesActiveScope();
+  const wrap = <T,>(p: Promise<T>) =>
+    p.then((items) => ({ ok: true as const, items })).catch((err) => ({ ok: false as const, err }));
+  try {
+    const [
+      issuesRes,
+      mineRes,
+      goalsRes,
+      projectsRes,
+      autopilotsRes,
+      employees,
+      squadsRes,
+      skillsRes,
+      chats,
+      usage,
+      pins,
+      activeRuns,
+      runCounts,
+    ] = await Promise.all([
+      wrap(fetchSpaceIssues(creds, spaceId, false, refreshToken)),
+      wrap(fetchSpaceIssues(creds, spaceId, { mineOnly: true, scope }, refreshToken)),
+      wrap(fetchSpaceGoals(creds, spaceId, refreshToken)),
+      wrap(fetchSpaceProjects(creds, spaceId, refreshToken)),
+      wrap(fetchSpaceAutopilots(creds, spaceId, refreshToken)),
+      fetchSpaceEmployees(creds, spaceId, refreshToken).catch(() => []),
+      wrap(fetchSpaceSquads(creds, spaceId, refreshToken)),
+      wrap(fetchSpaceSkills(creds, spaceId, refreshToken)),
+      fetchTeamChats(creds, spaceId, refreshToken, "active").catch(() => []),
+      fetchSpaceUsageOverview(creds, spaceId, refreshToken),
+      fetchSpacePins(creds, spaceId, refreshToken).catch(() => []),
+      fetchSpaceActiveRuns(creds, spaceId, refreshToken).catch(() => []),
+      fetchEmployeeRunCounts(creds, spaceId, refreshToken).catch(() => []),
+    ]);
+    spaceUsageOverview.set(usage);
+    spaceActiveRuns.set(activeRuns);
+    employeeRunCounts.set(runCounts);
 
-  const enrichIssue = (it: TeamIssueSummary): TeamIssueSummary => ({
-    ...it,
-    assignee_name: resolveActorName(spaceId, it.assignee_type ?? "member", it.assignee_id, it.assignee_name),
-  });
-  spaceIssues.set(issues.map(enrichIssue));
-  myIssues.set(mine.map(enrichIssue));
-  pinnedTeamItems.set(pins);
-  spaceGoals.set(goals);
-  spaceProjects.set(projects);
-  spaceAutopilots.set(autopilots);
-  spaceEmployees.set(employees);
-  spaceSquads.set(squads);
-  spaceSkills.set(skills);
-  selectedSkillId.set(skills[0]?.id ?? "");
-  teamChats.set(chats);
-  const targetChatId = activeChatId() && chats.some((c) => c.id === activeChatId()) ? activeChatId() : chats[0]?.id ?? "";
-  if (targetChatId) {
-    activeChatId.set(targetChatId);
-    await refreshActiveChatMessages(creds, targetChatId, refreshToken);
+    if (issuesRes.ok) {
+      spaceIssues.set(issuesRes.items.map((it) => enrichTeamIssue(spaceId, it)));
+    } else {
+      reportSilentError("state.teamStore.fetchSpaceIssues", issuesRes.err);
+      teamIssuesError.set(issuesRes.err instanceof Error ? issuesRes.err.message : String(issuesRes.err));
+    }
+    if (mineRes.ok) {
+      myIssues.set(mineRes.items.map((it) => enrichTeamIssue(spaceId, it)));
+    } else if (!teamIssuesError()) {
+      reportSilentError("state.teamStore.fetchMyIssues", mineRes.err);
+      teamIssuesError.set(mineRes.err instanceof Error ? mineRes.err.message : String(mineRes.err));
+    }
+    if (goalsRes.ok) spaceGoals.set(goalsRes.items);
+    else {
+      reportSilentError("state.teamStore.fetchSpaceGoals", goalsRes.err);
+      teamGoalsError.set(goalsRes.err instanceof Error ? goalsRes.err.message : String(goalsRes.err));
+    }
+    if (projectsRes.ok) spaceProjects.set(projectsRes.items);
+    else {
+      reportSilentError("state.teamStore.fetchSpaceProjects", projectsRes.err);
+      teamProjectsError.set(projectsRes.err instanceof Error ? projectsRes.err.message : String(projectsRes.err));
+    }
+    if (autopilotsRes.ok) spaceAutopilots.set(autopilotsRes.items);
+    else {
+      reportSilentError("state.teamStore.fetchSpaceAutopilots", autopilotsRes.err);
+      teamAutopilotsError.set(autopilotsRes.err instanceof Error ? autopilotsRes.err.message : String(autopilotsRes.err));
+    }
+    if (squadsRes.ok) spaceSquads.set(squadsRes.items);
+    else {
+      reportSilentError("state.teamStore.fetchSpaceSquads", squadsRes.err);
+      teamSquadsError.set(squadsRes.err instanceof Error ? squadsRes.err.message : String(squadsRes.err));
+    }
+    if (skillsRes.ok) {
+      spaceSkills.set(skillsRes.items);
+      selectedSkillId.set(skillsRes.items[0]?.id ?? "");
+    } else {
+      reportSilentError("state.teamStore.fetchSpaceSkills", skillsRes.err);
+      teamSkillsError.set(skillsRes.err instanceof Error ? skillsRes.err.message : String(skillsRes.err));
+    }
+    pinnedTeamItems.set(pins);
+    spaceEmployees.set(employees);
+    teamChats.set(chats);
+    const targetChatId = activeChatId() && chats.some((c) => c.id === activeChatId()) ? activeChatId() : chats[0]?.id ?? "";
+    if (targetChatId) {
+      activeChatId.set(targetChatId);
+      await refreshActiveChatMessages(creds, targetChatId, refreshToken);
+    }
+  } finally {
+    teamIssuesLoading.set(false);
   }
 }
 
@@ -322,11 +465,15 @@ export async function createIssueAction(params: {
       space_id: params.spaceId,
       identifier: `BEA-${nextNum}`,
       title: cleanTitle,
+      status_key: "todo",
       status_name: "Open",
+      status_category: "unstarted",
       priority,
       assignee_id: params.creds?.userId ?? "usr-demo-1",
       assignee_type: "member",
       assignee_name: params.creds?.displayName ?? "Allen",
+      creator_id: params.creds?.userId ?? "usr-demo-1",
+      creator_type: "member",
       updated_at: "刚刚",
     };
   } else {
@@ -339,6 +486,7 @@ export async function createIssueAction(params: {
   }
 
   spaceIssues.set([summary, ...spaceIssues()]);
+  myIssues.set([summary, ...myIssues()]);
   params.onDetailCreated({
     id: summary.id,
     space_id: summary.space_id,
@@ -360,7 +508,7 @@ export async function patchIssueAction(params: {
   creds: AwbSessionCredentials | null;
   mode: ConnectionMode;
   issueId: string;
-  patch: { status?: string; status_name?: string; priority?: TeamIssueSummary["priority"] };
+  patch: { status?: string; status_name?: string; priority?: TeamIssueSummary["priority"]; title?: string };
   statuses?: TeamStatusEntry[];
   refreshToken: RefreshTokenFn;
   syncInboxAndDetail: (updater: (inbox: TeamInboxEntry[]) => TeamInboxEntry[]) => void;
@@ -368,12 +516,15 @@ export async function patchIssueAction(params: {
   if (params.mode === "real" && params.creds) {
     await patchTeamIssue(params.creds, params.issueId, params.patch, params.refreshToken, params.statuses);
   }
+  const statusInput = params.patch.status ?? params.patch.status_name;
+  const statusPatch = statusInput ? resolveIssueStatusFields(statusInput, params.statuses) : null;
   const applyLocal = (it: TeamIssueSummary): TeamIssueSummary =>
     it.id === params.issueId
       ? {
           ...it,
-          ...(params.patch.status_name ? { status_name: params.patch.status_name } : {}),
+          ...(statusPatch ?? {}),
           ...(params.patch.priority ? { priority: params.patch.priority } : {}),
+          ...(params.patch.title ? { title: params.patch.title } : {}),
         }
       : it;
   spaceIssues.set(spaceIssues().map(applyLocal));
@@ -383,8 +534,9 @@ export async function patchIssueAction(params: {
       entry.issue_id === params.issueId
         ? {
             ...entry,
-            ...(params.patch.status_name ? { status_name: params.patch.status_name } : {}),
+            ...(statusPatch ? { status_name: statusPatch.status_name } : {}),
             ...(params.patch.priority ? { priority: params.patch.priority } : {}),
+            ...(params.patch.title ? { title: params.patch.title } : {}),
           }
         : entry,
     ),
@@ -398,13 +550,20 @@ export async function toggleAutopilotAction(params: {
   enabled: boolean;
   refreshToken: RefreshTokenFn;
 }): Promise<void> {
+  const prev = spaceAutopilots();
+  const nextStatus = params.enabled ? "active" : "paused";
   spaceAutopilots.set(
-    spaceAutopilots().map((ap) =>
-      ap.id === params.autopilotId ? { ...ap, enabled: params.enabled } : ap,
+    prev.map((ap) =>
+      ap.id === params.autopilotId ? { ...ap, enabled: params.enabled, status: nextStatus } : ap,
     ),
   );
   if (params.mode === "real" && params.creds) {
-    await patchAutopilot(params.creds, params.autopilotId, { enabled: params.enabled }, params.refreshToken);
+    try {
+      await patchAutopilot(params.creds, params.autopilotId, { status: nextStatus }, params.refreshToken);
+    } catch (err) {
+      spaceAutopilots.set(prev);
+      throw err;
+    }
   }
 }
 
@@ -415,13 +574,25 @@ export async function triggerGoalActionInStore(params: {
   action: "pause" | "resume";
   refreshToken: RefreshTokenFn;
 }): Promise<void> {
+  const prev = spaceGoals();
   spaceGoals.set(
-    spaceGoals().map((g) =>
-      g.id === params.goalId ? { ...g, status: params.action === "pause" ? "paused" : "active" } : g,
+    prev.map((g) =>
+      g.id === params.goalId
+        ? {
+            ...g,
+            status: params.action === "pause" ? "paused" : "active",
+            paused: params.action === "pause",
+          }
+        : g,
     ),
   );
   if (params.mode === "real" && params.creds) {
-    await triggerGoalAction(params.creds, params.goalId, params.action, params.refreshToken);
+    try {
+      await triggerGoalAction(params.creds, params.goalId, params.action, params.refreshToken);
+    } catch (err) {
+      spaceGoals.set(prev);
+      throw err;
+    }
   }
 }
 
@@ -431,33 +602,58 @@ export async function selectOrStartEmployeeChat(params: {
   spaceId: string;
   employee: TeamEmployeeDetail;
   refreshToken: RefreshTokenFn;
-}): Promise<void> {
-  const existing = teamChats().find((c) => c.employee_id === params.employee.id);
-  if (existing) {
-    activeChatId.set(existing.id);
-    if (params.mode === "real" && params.creds && !chatMessagesById()[existing.id]) {
-      const msgs = await fetchTeamChatMessages(params.creds, existing.id, params.refreshToken).catch(() => []);
-      chatMessagesById.set({ ...chatMessagesById(), [existing.id]: msgs });
+  forceNew?: boolean;
+  projectId?: string | null;
+}): Promise<TeamChatSession> {
+  if (!params.forceNew) {
+    const existing = teamChats().find(
+      (c) => c.employee_id === params.employee.id && c.status !== "archived" && !c.archived,
+    );
+    if (existing) {
+      activeChatId.set(existing.id);
+      if (params.mode === "real" && params.creds && !chatMessagesById()[existing.id]) {
+        const msgs = await fetchTeamChatMessages(params.creds, existing.id, params.refreshToken).catch(() => []);
+        chatMessagesById.set({ ...chatMessagesById(), [existing.id]: msgs });
+      }
+      return existing;
     }
-    return;
   }
 
   let created: TeamChatSession;
   if (params.mode === "real" && params.creds) {
-    created = await createTeamChat(params.creds, params.spaceId, params.employee.id, params.refreshToken);
+    created = await createTeamChat(
+      params.creds,
+      params.spaceId,
+      params.employee.id,
+      params.refreshToken,
+      params.projectId,
+    );
   } else {
+    const nowIso = new Date().toISOString();
     created = {
-      id: `chat-${params.employee.id}`,
+      id: params.forceNew ? `chat-${params.employee.id}-${Date.now().toString(36)}` : `chat-${params.employee.id}`,
       employee_id: params.employee.id,
       employee_name: params.employee.display_name,
+      employee_archived: Boolean(params.employee.archived_at) || params.employee.status === "archived",
+      can_invoke: params.employee.can_invoke !== false,
       title: `与 ${params.employee.display_name} 对话`,
+      project_id: params.projectId ?? null,
+      issue_id: null,
+      status: "active",
+      archived: false,
+      pinned: false,
+      pinned_at: null,
       unread_count: 0,
-      updated_at: "刚刚",
+      has_unread: false,
+      last_message: null,
+      created_at: nowIso,
+      updated_at: nowIso,
     };
   }
-  teamChats.set([created, ...teamChats()]);
+  teamChats.set([created, ...teamChats().filter((c) => c.id !== created.id)]);
   activeChatId.set(created.id);
   chatMessagesById.set({ ...chatMessagesById(), [created.id]: [] });
+  return created;
 }
 
 export async function sendChatMessageAction(params: {
@@ -466,22 +662,61 @@ export async function sendChatMessageAction(params: {
   chatId: string;
   content: string;
   refreshToken: RefreshTokenFn;
+  locale?: string;
+  requestId?: string;
+  steer?: boolean;
 }): Promise<void> {
   const text = params.content.trim();
   if (!text) return;
+  const nowIso = new Date().toISOString();
   const userMsg: TeamChatMessage = {
     id: `cm-u-${Date.now()}`,
     chat_id: params.chatId,
     role: "user",
     author_name: params.creds?.displayName ?? "Operator",
     content: text,
-    created_at: "刚刚",
+    created_at: nowIso,
   };
-  const current = chatMessagesById()[params.chatId] ?? [];
-  chatMessagesById.set({ ...chatMessagesById(), [params.chatId]: [...current, userMsg] });
+  const prevMessages = chatMessagesById()[params.chatId] ?? [];
+  const prevChat = teamChats().find((c) => c.id === params.chatId);
+  const prevLastMessage = prevChat?.last_message ?? null;
+  const prevUpdatedAt = prevChat?.updated_at ?? "";
+
+  chatMessagesById.set({ ...chatMessagesById(), [params.chatId]: [...prevMessages, userMsg] });
+  teamChats.update((list) =>
+    list.map((c) =>
+      c.id === params.chatId
+        ? {
+            ...c,
+            updated_at: nowIso,
+            last_message: { role: "user", content: text, failure_reason: null, created_at: nowIso },
+          }
+        : c,
+    ),
+  );
 
   if (params.mode === "real" && params.creds) {
-    await sendTeamChatMessage(params.creds, params.chatId, text, params.refreshToken);
+    try {
+      await sendTeamChatMessage(params.creds, params.chatId, text, params.refreshToken, {
+        locale: params.locale,
+        requestId: params.requestId,
+        steer: params.steer ?? true,
+      });
+    } catch (err) {
+      // Roll back optimistic bubble & thread preview so failed sends never leave ghost messages.
+      chatMessagesById.update((map) => ({
+        ...map,
+        [params.chatId]: (map[params.chatId] ?? []).filter((m) => m.id !== userMsg.id),
+      }));
+      teamChats.update((list) =>
+        list.map((c) =>
+          c.id === params.chatId
+            ? { ...c, last_message: prevLastMessage, updated_at: prevUpdatedAt }
+            : c,
+        ),
+      );
+      throw err;
+    }
     const synced = await fetchTeamChatMessages(params.creds, params.chatId, params.refreshToken).catch(() => null);
     if (synced) {
       chatMessagesById.set({ ...chatMessagesById(), [params.chatId]: synced });
@@ -490,18 +725,30 @@ export async function sendChatMessageAction(params: {
   }
 
   const chat = teamChats().find((c) => c.id === params.chatId);
+  const replyIso = new Date().toISOString();
   const reply: TeamChatMessage = {
     id: `cm-a-${Date.now() + 1}`,
     chat_id: params.chatId,
     role: "assistant",
     author_name: chat?.employee_name ?? "Amadeus (数字员工)",
     content: `已收到指令：「${text}」。正在基于团队空间上下文协调处理并回写任务状态。`,
-    created_at: "刚刚",
+    created_at: replyIso,
   };
   chatMessagesById.set({
     ...chatMessagesById(),
     [params.chatId]: [...(chatMessagesById()[params.chatId] ?? []), reply],
   });
+  teamChats.update((list) =>
+    list.map((c) =>
+      c.id === params.chatId
+        ? {
+            ...c,
+            updated_at: replyIso,
+            last_message: { role: "assistant", content: reply.content, failure_reason: null, created_at: replyIso },
+          }
+        : c,
+    ),
+  );
 }
 
 export async function createGoalAction(params: {
@@ -526,20 +773,6 @@ export async function createGoalAction(params: {
           summary: params.summary ?? "团队目标推进中",
         };
   spaceGoals.set([item, ...spaceGoals()]);
-}
-
-export function stepGoalProgressAction(goalId: string, delta = 10): void {
-  spaceGoals.set(
-    spaceGoals().map((g) =>
-      g.id === goalId
-        ? {
-            ...g,
-            progress: Math.min(100, Math.max(0, g.progress + delta)),
-            status: g.progress + delta >= 100 ? "achieved" : g.status,
-          }
-        : g,
-    ),
-  );
 }
 
 export async function createProjectAction(params: {

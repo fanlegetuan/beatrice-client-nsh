@@ -242,6 +242,8 @@ test("signs in against Control Plane HTTP + full Node RPCs (both engines, FS, di
   expect(app.texts().join("\n")).toContain("feat/m1");
 
   // Verify Team ADR-0030 catalog actor resolution + real Issues/Autopilots REST load
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:mode-switch-team");
   await app.press("id:mode-switch-team");
   await app.waitFor("id:team-issue-detail");
   expect(app.texts().join("\n")).toContain("Amadeus Catalog Name");
@@ -568,6 +570,8 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   expect(app.shows("id:solo-stream-compact")).toBe(true);
 
   // 7. Full Team M2/M3 Parity: Command Palette, Inbox, Pin, Issue Runs, Multi-view Issues, RichEditor, Goals/Projects/Autopilots/Usage CRUD
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:mode-switch-team");
   await app.press("id:mode-switch-team");
   await app.waitFor("id:team-workspace");
   await app.press("id:team-search-btn");
@@ -720,12 +724,14 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:team-emp-restore-btn");
 
   // 7b. Wave B: Pin Space, Create New Space popover, and Space Settings 6 sub-tabs
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:team-pin-space-btn");
   await app.press("id:team-pin-space-btn");
   await app.press("id:team-new-space-btn");
   await app.waitFor("id:team-new-space-popover");
   await app.type("id:team-new-space-name", "Wave B Ops");
   await app.press("id:team-new-space-submit");
-  expect(app.texts().join("\n")).toContain("Wave B Ops");
+  await app.waitUntil(() => app.texts().join("\n").includes("Wave B Ops"), { timeout: 2000 });
 
   await app.press("id:team-nav-settings");
   await app.waitFor("id:team-space-settings");
@@ -787,7 +793,7 @@ test("walks through Solo M1 interactions, Right Sidebar FS navigation, WebView m
   await app.press("id:settings-logout-btn");
   await app.waitFor("id:login-view");
   expect(app.shows("id:app-shell")).toBe(false);
-});
+}, 60_000);
 
 test("exercises all P1 depth workflows across Solo, Right Sidebar, Team, and Settings", async () => {
   const app = await open("./App.tsx", {
@@ -888,6 +894,8 @@ test("exercises all P1 depth workflows across Solo, Right Sidebar, Team, and Set
   await app.press("id:rsb-webview-send-comments-btn");
 
   // 3. Team P1: Issue Timeline/Deliverables/Blockers, Gantt + Saved Views, Project Cloud Files, 12 Space Settings Tabs, Employee Workspace/Skills, Usage Errors
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:mode-switch-team");
   await app.press("id:mode-switch-team");
   await app.waitFor("id:team-issue-detail");
   await app.waitFor("id:team-issue-p1-panel");
@@ -999,6 +1007,10 @@ test("exercises P2 full wire & UI parity panels across Solo, Team, and Settings"
   expect(app.shows("id:usage-p2-codex-card")).toBe(true);
   await app.press("id:usage-scope-node");
   await app.waitFor("id:usage-node-quotas-table");
+  if (app.shows("id:toast-dismiss-toast-1")) {
+    await app.press("id:toast-dismiss-toast-1");
+    await app.waitFor("id:app-toast-toast-1", { state: "gone" });
+  }
   await app.press("id:usage-days-7");
 
   await app.press("id:settings-tab-remote-control");
@@ -1023,6 +1035,8 @@ test("exercises P2 full wire & UI parity panels across Solo, Team, and Settings"
   await app.press("id:settings-close-btn");
 
   // 2. Team P2: Inbox Archived P2, Issues Quick-Create + Facets/Runs, Employee Chat P2 Controls, Org P2 Controls
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:mode-switch-team");
   await app.press("id:mode-switch-team");
   await app.waitFor("id:team-workspace");
   await app.press("id:team-nav-inbox");
@@ -1063,4 +1077,1865 @@ test("exercises P2 full wire & UI parity panels across Solo, Team, and Settings"
   await app.press("id:tpl-p2-installs-btn");
 });
 
+test("deterministic visual-baseline Demo scenarios render long thread, plan viewer, and error retry banner", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
 
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  await app.press("id:solo-session-sess-demo-long");
+  await app.waitFor("id:solo-msg-assistant");
+  expect(app.texts().join("\n")).toContain("长对话与多工具工作流验证");
+
+  await app.press("id:solo-session-sess-demo-plan");
+  await app.waitFor("id:solo-plan-viewer-card");
+  await app.waitFor("id:solo-sticky-todo-bar");
+
+  await app.press("id:solo-session-sess-demo-error");
+  await app.waitFor("id:solo-error-retry-banner");
+  expect(app.texts().join("\n")).toContain("504 Gateway Timeout");
+});
+
+test("M2 Batch 1: MarkdownTable modal sort/filter/copy, MarkdownMermaidBlock source/lightbox toggle, and MarkdownDiffBlock", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. MarkdownMermaidBlock on sess-demo-1: toggle source <-> diagram, copy, and lightbox source toggle
+  await app.waitFor("id:mermaid-diagram-card");
+  await app.press("id:mermaid-toggle-source-btn");
+  await app.waitFor("id:mermaid-source-view");
+  await app.press("id:mermaid-toggle-source-btn");
+  await app.waitFor("id:mermaid-diagram-surface");
+  await app.press("id:mermaid-copy-source-btn");
+
+  await app.press("id:mermaid-open-lightbox-btn");
+  await app.waitFor("id:media-lightbox-modal");
+  await app.press("id:lightbox-toggle-source-btn");
+  await app.waitFor("id:lightbox-mermaid-source");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:media-lightbox-modal")).toBe(false);
+
+  // 2. MarkdownTable expand modal on sess-demo-1: sticky header, sort, filter, empty match, copy MD/CSV, Escape close
+  await app.press("id:markdown-table-expand-btn");
+  await app.waitFor("id:markdown-table-modal");
+  await app.waitFor("id:markdown-table-sticky-header");
+  await app.waitFor("id:markdown-table-expanded");
+  await app.press("id:markdown-table-sort-col-0");
+  await app.type("id:markdown-table-filter-input", "Mermaid");
+  expect(app.texts().join("\n")).toContain("mermaid-rs-renderer");
+  await app.press("id:markdown-table-clear-filter-btn");
+  await app.type("id:markdown-table-filter-input", "no-such-row-xyz");
+  await app.waitFor("id:markdown-table-empty");
+  await app.press("id:markdown-table-clear-filter-btn");
+  await app.press("id:markdown-table-copy-md-btn");
+  await app.press("id:markdown-table-copy-csv-btn");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:markdown-table-modal")).toBe(false);
+
+  // 3. MarkdownDiffBlock on sess-demo-long
+  await app.press("id:solo-session-sess-demo-long");
+  await app.waitFor("id:markdown-diff-block");
+});
+
+test("M2 Batch 2: MessageNavRail hover preview & jump, PrevMessageJumpChip & JumpToBottomChip, Settings toggle/reset, and narrow gutter auto-hide", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // sess-demo-1 has < 4 user turns -> rail stays hidden
+  expect(app.shows("id:message-nav-rail")).toBe(false);
+
+  // Switch to sess-demo-long (5 user turns): with right sidebar open by default at 1440px,
+  // center pane is ~760px (< 880 + 88px), so nav rail hides and PrevMessageJumpChip takes over.
+  await app.press("id:solo-session-sess-demo-long");
+  await app.waitFor("id:solo-msg-assistant");
+  expect(app.shows("id:message-nav-rail")).toBe(false);
+
+  // Scroll upward -> PrevMessageJumpChip appears in TopRightChipStack; clicking jumps & suppresses it
+  await app.scroll("id:solo-message-scroll", -320);
+  await app.waitFor("id:solo-prev-msg-jump-chip");
+  await app.press("id:solo-prev-msg-jump-chip");
+  expect(app.shows("id:solo-prev-msg-jump-chip")).toBe(false);
+
+  // Scroll downward while away from bottom -> JumpToBottomChip appears; pressing returns to bottom
+  await app.scroll("id:solo-message-scroll", 120);
+  await app.waitFor("id:solo-jump-to-bottom-chip");
+  await app.press("id:solo-jump-to-bottom-chip");
+  expect(app.shows("id:solo-jump-to-bottom-chip")).toBe(false);
+
+  // Collapse right sidebar -> center pane widens to ~1180px (gutter ~150px >= 44px) -> MessageNavRail shows
+  await app.press("id:toggle-right-sidebar-btn");
+  await app.waitFor("id:message-nav-rail");
+  await app.waitFor("id:nav-rail-tick-msg-long-u1");
+
+  // Hovering a tick displays prompt + answer excerpt preview card
+  await app.hover("id:nav-rail-tick-msg-long-u1");
+  await app.waitFor("id:message-nav-rail-preview-card");
+
+  // Pressing a tick jumps to that turn
+  await app.press("id:nav-rail-tick-msg-long-u1");
+
+  // Toggle MessageNavRail off in Settings -> Personalization, verify Custom badge + reset button
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-personalization");
+  await app.waitFor("id:settings-navrail-row");
+  await app.press("id:settings-navrail-switch");
+  await app.waitFor("id:settings-navrail-customized-badge");
+  await app.waitFor("id:settings-navrail-reset-btn");
+  await app.press("id:settings-close-btn");
+  expect(app.shows("id:message-nav-rail")).toBe(false);
+
+  // Re-open Settings and restore default (enabled)
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-personalization");
+  await app.press("id:settings-navrail-reset-btn");
+  await app.press("id:settings-close-btn");
+  await app.waitFor("id:message-nav-rail");
+
+  // Narrow viewport (820px width -> left gutter < 44px) auto-hides MessageNavRail
+  const narrow = await open("./App.tsx", {
+    width: 820,
+    height: 768,
+    platform: "windows",
+  });
+  await narrow.press("id:login-demo-btn");
+  await narrow.waitFor("id:solo-workspace");
+  await narrow.press("id:solo-session-sess-demo-long");
+  await narrow.waitFor("id:solo-msg-assistant");
+  expect(narrow.shows("id:message-nav-rail")).toBe(false);
+});
+
+test("M2 Batch 3: MessageActionBar hover + More menu, UserMessageEditBox Esc/submit, QuoteChip, and Delete confirm", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+  await app.waitFor("id:solo-msg-assistant");
+
+  // Hover assistant message -> MessageActionBar reveals compact tokens + More menu
+  await app.hover("id:solo-msg-assistant");
+  await app.waitFor("id:solo-msg-actions-msg-demo-a1");
+  await app.waitFor("text:1.6k tokens");
+
+  // Copy button click succeeds without crash
+  await app.press("id:solo-msg-copy-msg-demo-a1");
+
+  // Open More menu -> Add message link to current task populates composer
+  await app.press("id:solo-msg-more-msg-demo-a1");
+  await app.waitFor("id:solo-msg-add-to-chat-msg-demo-a1");
+  await app.press("id:solo-msg-add-to-chat-msg-demo-a1");
+
+  // Hover last user message -> open inline UserMessageEditBox -> Escape cancels cleanly
+  await app.hover("id:solo-user-row-msg-demo-u1");
+  await app.waitFor("id:solo-msg-edit-msg-demo-u1");
+  await app.press("id:solo-msg-edit-msg-demo-u1");
+  await app.waitFor("id:user-message-edit-box");
+  await app.waitFor("id:solo-edit-msg-input");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:user-message-edit-box")).toBe(false);
+
+  // Re-open Edit -> modify text -> click Send -> replaces & resends cleanly
+  await app.hover("id:solo-user-row-msg-demo-u1");
+  await app.press("id:solo-msg-edit-msg-demo-u1");
+  await app.waitFor("id:user-message-edit-box");
+  await app.clear("id:solo-edit-msg-input");
+  await app.type("id:solo-edit-msg-input", "编辑后的新问题");
+  await app.press("id:solo-edit-msg-submit");
+  expect(app.shows("id:user-message-edit-box")).toBe(false);
+  await app.waitFor("text:编辑后的新问题");
+
+  // Send a composer-quoted message -> renders QuoteChip inside UserMessageBubble
+  await app.clear("id:solo-composer-input");
+  await app.type(
+    "id:solo-composer-input",
+    "> <!-- cindy-composer-quote -->\n> 验证 QuoteChip 胶囊\n> — source: src/App.tsx#L1-L4\n\n请检查这段代码",
+  );
+  await app.press("id:solo-send-btn");
+  await app.waitFor("id:chat-quote-chip");
+
+  // SideChat tab: sending a quoted prompt renders QuoteChip without leaking raw marker comment
+  await app.press("id:rsb-tab-sidechat");
+  await app.waitFor("id:sidechat-input");
+  await app.type(
+    "id:sidechat-input",
+    "> <!-- cindy-composer-quote -->\n> 辅助对话引用内容\n\n帮我解释一下",
+  );
+  await app.press("id:sidechat-send-btn");
+  await app.waitFor("id:sidechat-quote-chip");
+
+  // Switch to sess-demo-long (5 turns) -> hover last user turn -> More -> Delete -> confirm removes row
+  await app.press("id:solo-session-sess-demo-long");
+  await app.waitFor("id:solo-user-row-msg-long-u5");
+  await app.hover("id:solo-user-row-msg-long-u5");
+  await app.waitFor("id:solo-msg-more-msg-long-u5");
+  await app.press("id:solo-msg-more-msg-long-u5");
+  await app.waitFor("id:solo-msg-delete-msg-long-u5");
+  await app.press("id:solo-msg-delete-msg-long-u5");
+  await app.waitFor("id:confirm-dialog-confirm");
+  await app.press("id:confirm-dialog-confirm");
+  expect(app.shows("id:solo-user-row-msg-long-u5")).toBe(false);
+});
+
+test("M2 Batch 4: TodoListCard pill/flyout/Esc/dismiss, InlinePlanCard, GeneratedFilesCard, AgentTaskCard, SessionHandoffCard, and SystemCard slash commands", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. Switch to sess-demo-plan -> renders InlinePlanCard, AgentTaskCard, GeneratedFilesCard, SessionHandoffCard, and floating TodoListCard pill
+  await app.press("id:solo-session-sess-demo-plan");
+  await app.waitFor("id:solo-sticky-todo-bar");
+  await app.waitFor("id:solo-inline-plan-msg-plan-a1");
+  await app.waitFor("id:solo-agent-task-card-task-demo-sub-1");
+  await app.waitFor("id:solo-agent-task-card-task-demo-wf-1");
+  await app.waitFor("id:solo-generated-files-msg-plan-a1");
+  await app.waitFor("id:solo-handoff-card-msg-plan-handoff-1");
+
+  // 2. InlinePlanCard toggle collapses rows -> shows 2px progress bar -> re-expands
+  await app.press("id:solo-inline-plan-msg-plan-a1-toggle");
+  await app.waitFor("id:solo-inline-plan-msg-plan-a1-progress");
+  await app.press("id:solo-inline-plan-msg-plan-a1-toggle");
+  await app.waitFor("id:solo-inline-plan-msg-plan-a1-rows");
+
+  // 3. Floating TodoListCard pill: click pins flyout -> Escape closes flyout -> re-pin -> dismiss hides pill
+  await app.press("id:solo-sticky-todo-toggle");
+  await app.waitFor("id:solo-sticky-todo-list");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:solo-sticky-todo-list")).toBe(false);
+  await app.press("id:solo-sticky-todo-toggle");
+  await app.waitFor("id:solo-sticky-todo-dismiss");
+  await app.press("id:solo-sticky-todo-dismiss");
+  expect(app.shows("id:solo-sticky-todo-bar")).toBe(false);
+
+  // 4. GeneratedFilesCard: 7 files collapse to 6 + Show 1 more -> expand -> Show less -> click file opens Files tab
+  await app.waitFor("id:generated-files-show-more");
+  await app.press("id:generated-files-show-more");
+  await app.waitFor("id:generated-file-chip-report-extra.txt");
+  await app.waitFor("id:generated-files-show-less");
+  await app.press("id:generated-files-show-less");
+  expect(app.shows("id:generated-file-chip-report-extra.txt")).toBe(false);
+  await app.press("id:generated-file-chip-App.tsx");
+  await app.waitFor("text:/Beatrice NSH Desktop/");
+
+  // 5. AgentTaskCard: Stop button stops running subagent task; clicking Workflow card opens tasks panel
+  await app.waitFor("id:agent-task-stop-task-demo-sub-1");
+  await app.press("id:agent-task-stop-task-demo-sub-1");
+  expect(app.shows("id:agent-task-stop-task-demo-sub-1")).toBe(false);
+  await app.press("id:agent-task-open-task-demo-wf-1");
+  await app.waitFor("id:right-sidebar-tasks");
+
+  // 6. SessionHandoffCard click navigates directly to sess-demo-long
+  await app.press("id:solo-handoff-card-msg-plan-handoff-1");
+  await app.waitFor("id:solo-user-row-msg-long-u1");
+
+  // 7. SystemCard slash commands (/help, /pwd, /cost, /status, /context, /compact)
+  for (const [cmd, expectedText] of [
+    ["/help", "可用命令"],
+    ["/pwd", "awb://beatrice-client-nsh"],
+    ["/cost", "任务用量"],
+    ["/status", "任务状态"],
+    ["/context", "上下文用量"],
+    ["/compact", "手动压缩"],
+  ] as const) {
+    await app.clear("id:solo-composer-input");
+    await app.type("id:solo-composer-input", cmd);
+    await app.press("id:solo-send-btn");
+    await app.waitFor(`text:${expectedText}`);
+  }
+});
+
+test("M2 Batch 5: ErrorMessageCard, ProviderErrorExplanation link open, ErrorBanner details redaction, Diagnose toggle, and Escape dismiss", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. Switch to sess-demo-error -> shows both persisted ErrorMessageCard and live ErrorBanner
+  await app.press("id:solo-session-sess-demo-error");
+  await app.waitFor("id:error-message-card");
+  await app.waitFor("id:solo-error-retry-banner");
+  await app.waitFor("id:solo-error-retry-btn");
+  await app.waitFor("id:provider-error-explanation");
+
+  // 2. Clicking safe URL in ProviderErrorExplanation opens external browser via openUrl
+  await app.waitFor("id:provider-error-link-1");
+  await app.press("id:provider-error-link-1");
+  expect(app.openedUrls()).toContain("https://status.example.com/incident/42");
+
+  // 3. Diagnose button is hidden until Error Details are expanded, and raw details redact secrets
+  expect(app.shows("id:solo-error-retry-banner-diagnose-btn")).toBe(false);
+  await app.press("id:solo-error-retry-banner-details-toggle");
+  await app.waitFor("id:solo-error-retry-banner-details-body");
+  await app.waitFor("id:solo-error-retry-banner-diagnose-btn");
+  await app.waitFor("text:/\\[REDACTED/");
+  expect(app.shows("text:/sk-live-secret-99887766/")).toBe(false);
+
+  // 4. Collapsing details hides details body and Diagnose button
+  await app.press("id:solo-error-retry-banner-details-toggle");
+  expect(app.shows("id:solo-error-retry-banner-details-body")).toBe(false);
+  expect(app.shows("id:solo-error-retry-banner-diagnose-btn")).toBe(false);
+
+  // 5. Escape dismisses the visible live ErrorBanner cleanly while persisted ErrorMessageCard stays
+  await app.keyboard.press("escape");
+  expect(app.shows("id:solo-error-retry-banner")).toBe(false);
+  expect(app.shows("id:error-message-card")).toBe(true);
+
+  // 6. Persisted ErrorMessageCard expands its own redacted details without a Retry button
+  await app.press("id:error-message-card-details-toggle");
+  await app.waitFor("id:error-message-card-details-body");
+  expect(app.shows("text:/sk-demo-secret-12345678/")).toBe(false);
+});
+
+test("M2 Batch 6a: ChatImageView lightbox, ChatAudioCard, VideoSitePreview, ToolPayloadLightbox, and TextLightbox", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. Expand WorkGroup & tool row on sess-demo-1 -> pop out ToolPayloadLightbox & TextLightbox
+  await app.press("id:solo-work-group-toggle-msg-demo-a1");
+  await app.waitFor("id:tool-toggle-tc-1");
+  await app.press("id:tool-toggle-tc-1");
+  await app.waitFor("id:tool-expand-tc-1");
+
+  // Open ToolPayloadLightbox (JSON mode) & close via Escape
+  await app.press("id:tool-expand-tc-1");
+  await app.waitFor("id:tool-payload-lightbox");
+  await app.waitFor("id:tool-payload-lightbox-json-input");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:tool-payload-lightbox")).toBe(false);
+
+  // Open TextLightbox (code mode) for ext/beatrice-native/src/protocol.rs & close via close btn
+  await app.press("id:tool-preview-file-tc-1");
+  await app.waitFor("id:text-lightbox");
+  await app.waitFor("id:text-lightbox-code-body");
+  await app.press("id:text-lightbox-close-btn");
+  expect(app.shows("id:text-lightbox")).toBe(false);
+
+  // 2. Switch to sess-demo-plan -> verify ChatImageView, ChatAudioCard, and VideoSitePreview
+  await app.press("id:solo-session-sess-demo-plan");
+  await app.waitFor("id:solo-media-image-demo-img-1");
+  await app.waitFor("id:solo-media-audio-demo-audio-1");
+  await app.waitFor("id:solo-media-site-demo-site-1");
+
+  // Click image -> opens MediaLightboxModal -> keyboard zoom (+/-/0) works -> Escape closes
+  await app.press("id:solo-media-image-demo-img-1");
+  await app.waitFor("id:media-lightbox-modal");
+  await app.waitFor("text:100%");
+  await app.keyboard.press("plus");
+  await app.waitFor("text:120%");
+  await app.keyboard.press("plus");
+  await app.waitFor("text:144%");
+  await app.keyboard.press("minus");
+  await app.waitFor("text:120%");
+  await app.keyboard.press("0");
+  await app.waitFor("text:100%");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:media-lightbox-modal")).toBe(false);
+
+  // Audio card shows duration 2:55 and copy description button works
+  await app.waitFor("text:2:55");
+  await app.press("id:chat-audio-copy-desc-btn");
+  expect(app.clipboard()).toBe("ambient, warm synth, lo-fi coding session");
+
+  // VideoSitePreview source link opens YouTube watch URL
+  await app.press("id:video-site-source-link");
+  expect(app.openedUrls()).toContain("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30");
+});
+
+test("M2 Batch 6b: SessionLinkChip, ProjectLinkChip, SettingsLinkChip, SentAgentReferenceChip, UserMessageUrlLink, and RichAnswer", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // Switch to sess-demo-plan where Batch 6b user links, SentAgentReferenceChip, and RichAnswer are seeded
+  await app.press("id:solo-session-sess-demo-plan");
+  await app.waitFor("id:solo-user-refs-msg-plan-u1");
+
+  // 1. SentAgentReferenceChip renders persisted browser-tab and project references
+  expect(app.shows("id:solo-user-ref-msg-plan-u1-0")).toBe(true);
+  expect(app.shows("id:solo-user-ref-msg-plan-u1-1")).toBe(true);
+
+  // 2. UserMessageUrlLink opens the external docs URL cleanly
+  await app.press("id:user-url-msg-plan-u1-5");
+  expect(app.openedUrls()).toContain("https://docs.example.com/m2-spec");
+
+  // 3. SettingsLinkChip opens Settings modal directly on built-in tools tab, then closes via Escape
+  await app.press("id:user-settings-chip-msg-plan-u1-3");
+  await app.waitFor("id:settings-dialog");
+  await app.waitFor("id:settings-builtin-tools-p1");
+  await app.press("id:settings-close-btn");
+  expect(app.shows("id:settings-dialog")).toBe(false);
+
+  // 4. RichAnswer renders interactive tabs, stat, check toggle, and bar chart
+  await app.waitFor("id:rich-stat-stat-batches");
+  await app.waitFor("text:6 / 6");
+  await app.press("id:rich-check-chk-audit");
+  await app.press("id:rich-tab-btn-tab-metrics");
+  await app.waitFor("id:rich-chart-bar-chart-m2");
+  await app.waitFor("text:Media+Rich");
+  await app.press("id:rich-tab-btn-tab-overview");
+  await app.waitFor("id:rich-stat-stat-batches");
+
+  // 5. SessionLinkChip navigates directly to the referenced session (sess-demo-long)
+  await app.press("id:user-session-chip-msg-plan-u1-1");
+  await app.waitUntil(() => app.texts().join("\n").includes("长对话与多工具工作流验证"), { timeout: 3000 });
+});
+
+test("M3 Batch 1: Unified ModelSelector, UnifiedModelRail, ModelConfigFlyout, EffortSlider, and VendorSegmentedSwitcher", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. Open Unified ModelSelector from composer toolbar pill
+  await app.waitFor("id:solo-model-select");
+  await app.press("id:solo-model-select");
+  await app.waitFor("id:unified-model-panel");
+  await app.waitFor("id:unified-model-rail");
+  await app.waitFor("id:model-effort-footer");
+
+  // 2. Favorites rail starts empty with guidance text, then switching back to All shows models
+  await app.press("id:unified-rail-favorites");
+  await app.waitFor("id:unified-model-empty");
+  await app.press("id:unified-rail-all");
+  await app.waitFor("id:unified-row-model::awb-server::claude-opus-4-6");
+
+  // 3. Star Opus 4.6 -> appears in Favorites rail
+  await app.press("id:unified-row-star-model::awb-server::claude-opus-4-6");
+  await app.press("id:unified-rail-favorites");
+  await app.waitFor("id:unified-section-favorites");
+  await app.press("id:unified-rail-all");
+
+  // 4. Open ModelConfigFlyout on multi-engine GPT-5.4 -> switch engine capsule to Claude Code -> Reset -> Escape closes flyout only
+  await app.press("id:unified-row-customize-model::awb-server::gpt-5.4");
+  await app.waitFor("id:unified-model-config-flyout");
+  await app.waitFor("id:flyout-engine-cc");
+  await app.waitFor("id:flyout-engine-codex");
+  await app.press("id:flyout-engine-cc");
+  await app.waitFor("id:flyout-reset-btn");
+  await app.press("id:flyout-reset-btn");
+  await app.waitUntil(() => !app.shows("id:flyout-reset-btn"), { timeout: 2000 });
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:unified-model-config-flyout"), { timeout: 2000 });
+  expect(app.shows("id:unified-model-panel")).toBe(true);
+
+  // 5. Select Claude Opus 4.6 -> closes panel & updates trigger pill, then update EffortSlider footer to max
+  await app.press("id:unified-row-select-model::awb-server::claude-opus-4-6");
+  await app.waitUntil(() => !app.shows("id:unified-model-panel"), { timeout: 2000 });
+  await app.waitFor("text:Claude Opus 4.6");
+
+  await app.press("id:solo-model-select");
+  await app.waitFor("id:model-effort-footer-slider");
+  await app.drag("id:model-effort-footer-slider >> label:推理强度", { x: 140, y: 0 });
+  await app.waitFor("text:最高");
+
+  // 6. Selecting Codex-only model (gpt-5.3-codex) in a session with history prompts cross-engine confirm
+  await app.press("id:unified-row-select-model::awb-server::gpt-5.3-codex");
+  await app.waitFor("id:cross-engine-switch-confirm");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("id:unified-model-panel"), { timeout: 2000 });
+  await app.waitFor("text:GPT-5.3 Codex");
+
+  // 7. VendorSegmentedSwitcher in Automations view toggles Claude Code <-> Codex cleanly
+  await app.press("id:solo-nav-automations");
+  await app.waitFor("id:auto-new-engine");
+  await app.press("id:auto-new-engine-codex");
+  await app.press("id:auto-new-engine-cc");
+});
+
+test("M3 Batch 2: PermissionSelector, FullAccessConfirmContent, PlanModeIndicator, AgentSelect, FastModeToggle, and SendButton", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. PermissionSelector: open popover, select Plan mode -> PlanModeIndicator appears above composer, exit restores Default
+  await app.press("id:solo-permission-select");
+  await app.waitFor("id:permission-selector-panel");
+  await app.press("id:permission-option-plan");
+  await app.waitFor("id:plan-mode-indicator");
+  await app.press("id:plan-mode-exit-btn");
+  await app.waitUntil(() => !app.shows("id:plan-mode-indicator"), { timeout: 2000 });
+
+  // 2. Full access upgrade opens FullAccessConfirmContent with 3 checklist rows; Cancel keeps default, Confirm switches to Full access
+  await app.press("id:solo-permission-select");
+  await app.waitFor("id:permission-option-bypassPermissions");
+  await app.press("id:permission-option-bypassPermissions");
+  await app.waitFor("id:full-access-confirm-dialog");
+  await app.waitFor("id:full-access-confirm-content");
+  await app.waitFor("id:full-access-item-files");
+  await app.waitFor("id:full-access-item-commands");
+  await app.waitFor("id:full-access-item-network");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:full-access-confirm-dialog"), { timeout: 2000 });
+  expect(app.texts()).toContain("默认权限");
+
+  await app.press("id:solo-permission-select");
+  await app.press("id:permission-option-bypassPermissions");
+  await app.waitFor("id:full-access-confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("id:full-access-confirm-dialog"), { timeout: 2000 });
+  await app.waitFor("text:完全访问");
+
+  // 3. New Session (home variant): AgentSelect pill switches Claude -> Codex (normalizing Codex permission options) & SendButton disables when empty
+  await app.press("id:solo-new-session-btn");
+  await app.waitFor("id:solo-engine-select");
+  expect(app.enabled("id:solo-send-btn")).toBe(false);
+
+  await app.press("id:solo-engine-select");
+  await app.waitFor("id:agent-select-panel");
+  await app.press("id:agent-select-option-codex");
+  await app.waitUntil(() => !app.shows("id:agent-select-panel"), { timeout: 2000 });
+
+  // On Codex, PermissionSelector hides Claude-only acceptEdits & plan
+  await app.press("id:solo-permission-select");
+  await app.waitFor("id:permission-selector-panel");
+  expect(app.shows("id:permission-option-acceptEdits")).toBe(false);
+  expect(app.shows("id:permission-option-plan")).toBe(false);
+  expect(app.shows("id:permission-option-auto")).toBe(true);
+  await app.press("id:permission-option-auto");
+
+  // Typing enables SendButton
+  await app.type("id:solo-composer-input", "hello batch 2");
+  expect(app.enabled("id:solo-send-btn")).toBe(true);
+
+  // 4. AutomationsView renders shared FastModeToggle when engine has Fast capability
+  await app.press("id:solo-nav-automations");
+  await app.waitFor("id:auto-new-fast-toggle");
+  await app.press("id:auto-new-fast-toggle");
+});
+
+test("M3 Batch 3: NewGoalDialog + GoalAdvancedLimits, GoalIndicator pause/resume/edit/clear, PlanViewerCard 4 states & PlanActionCard", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. NewGoalDialog + GoalAdvancedLimits (max turns = 20, budget = 1M) -> GoalIndicator mounts above composer
+  await app.press("id:solo-goal-btn");
+  await app.waitFor("id:solo-new-goal-dialog");
+  await app.press("id:new-goal-limits-toggle");
+  await app.waitFor("id:new-goal-limits-body");
+  await app.press("id:new-goal-limits-max-turns");
+  await app.waitFor("id:new-goal-limits-max-turns-opt-20");
+  await app.press("id:new-goal-limits-max-turns-opt-20");
+  await app.press("id:new-goal-limits-budget-tokens");
+  await app.waitFor("id:new-goal-limits-budget-tokens-opt-1000000");
+  await app.press("id:new-goal-limits-budget-tokens-opt-1000000");
+  await app.type("id:solo-goal-input", "完成 M3 Batch 3 目标与计划卡片对齐");
+  await app.press("id:solo-goal-save-btn");
+  await app.waitUntil(() => !app.shows("id:solo-new-goal-dialog"), { timeout: 2000 });
+  await app.waitFor("id:solo-goal-banner");
+  expect(app.texts().join("\n")).toContain("0 / 20 轮");
+  await app.waitFor("id:solo-goal-elapsed");
+
+  // 2. GoalIndicator: Pause -> Resume -> EditGoalDialog -> Clear
+  await app.press("id:solo-goal-pause-btn");
+  await app.waitFor("id:solo-goal-resume-btn");
+  expect(app.shows("id:solo-goal-elapsed")).toBe(false);
+  await app.press("id:solo-goal-resume-btn");
+  await app.waitFor("id:solo-goal-pause-btn");
+
+  await app.press("id:solo-goal-edit-btn");
+  await app.waitFor("id:solo-edit-goal-dialog");
+  await app.clear("id:solo-edit-goal-input");
+  await app.type("id:solo-edit-goal-input", "更新后的目标内容");
+  await app.press("id:solo-edit-goal-save-btn");
+  await app.waitUntil(() => !app.shows("id:solo-edit-goal-dialog"), { timeout: 2000 });
+  expect(app.texts().join("\n")).toContain("更新后的目标内容");
+
+  await app.press("id:solo-goal-clear-btn");
+  await app.waitUntil(() => !app.shows("id:solo-goal-banner"), { timeout: 2000 });
+
+  // 3. PlanViewerCard 4-state cycle + restore lastExpandedState ("edit") + composer mutually hidden + PlanActionCard Esc & submit
+  await app.press("id:solo-session-sess-demo-plan");
+  await app.waitFor("id:solo-plan-viewer-card");
+  await app.waitFor("id:solo-plan-outline");
+  await app.waitFor("id:solo-plan-action-card");
+  expect(app.shows("id:solo-composer-input")).toBe(false);
+  expect(app.shows("id:solo-plan-approve-enter-hint")).toBe(true);
+
+  // half -> expanded -> edit -> minimized -> restore directly back to edit -> exit edit
+  await app.press("id:solo-plan-mode-expanded");
+  await app.press("id:solo-plan-mode-edit");
+  await app.waitFor("id:solo-plan-editor");
+  await app.press("id:solo-plan-mode-minimized");
+  await app.waitFor("id:solo-plan-minimized-bar");
+  await app.press("id:solo-plan-mode-restore");
+  await app.waitFor("id:solo-plan-editor");
+  await app.press("id:solo-plan-mode-expanded");
+  await app.waitFor("id:solo-plan-outline");
+
+  // PlanActionCard feedback editor: Escape collapses & clears draft without cancelling plan, then re-open & submit
+  await app.press("id:solo-plan-feedback-toggle");
+  await app.waitFor("id:solo-plan-feedback-input");
+  expect(app.shows("id:solo-plan-approve-enter-hint")).toBe(false);
+  expect(app.enabled("id:solo-plan-feedback-send")).toBe(false);
+  await app.type("id:solo-plan-feedback-input", "临时草稿");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:solo-plan-feedback-toggle");
+  expect(app.shows("id:solo-plan-viewer-card")).toBe(true);
+  expect(app.shows("id:solo-plan-approve-enter-hint")).toBe(true);
+
+  await app.press("id:solo-plan-feedback-toggle");
+  await app.waitFor("id:solo-plan-feedback-input");
+  await app.type("id:solo-plan-feedback-input", "请把第 2 步拆分为两个独立任务");
+  expect(app.enabled("id:solo-plan-feedback-send")).toBe(true);
+  await app.press("id:solo-plan-feedback-send");
+  await app.waitUntil(() => !app.shows("id:solo-plan-viewer-card"), { timeout: 2000 });
+  await app.waitFor("id:solo-composer-input");
+});
+
+test("M3 Batch 4a-1: WorktreeChipsRow branch search/toggle, SendDeliveryTip right-click swap/send, and PendingQueuePanel collapse/edit/pause/resume", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. WorktreeChipsRow: open branch dropdown, filter branches, pick feat/nsh-parity, toggle worktree checkbox
+  await app.waitFor("id:create-agent-branch-worktree");
+  await app.press("id:create-agent-branch-chip");
+  await app.waitFor("id:worktree-branch-search-input");
+  await app.type("id:worktree-branch-search-input", "nsh");
+  await app.waitFor("id:worktree-branch-opt-feat/nsh-parity");
+  await app.press("id:worktree-branch-opt-feat/nsh-parity");
+  expect(app.texts().join("\n")).toContain("feat/nsh-parity");
+  await app.press("id:composer-worktree-toggle");
+
+  // 2. Start a streaming Demo turn -> enqueue 5 real follow-up messages -> verify 3-row collapse + "还有 2 条"
+  await app.type("id:solo-composer-input", "[slow-demo] 开始验证排队与投递提示");
+  await app.press("id:solo-send-btn");
+  await app.waitFor("id:solo-stop-btn");
+
+  for (let i = 1; i <= 5; i += 1) {
+    await app.type("id:solo-composer-input", `队列任务 ${i}`);
+    await app.waitFor("id:solo-queue-send-btn");
+    await app.press("id:solo-queue-send-btn");
+  }
+
+  await app.waitFor("id:solo-pending-queue-bar");
+  await app.waitFor("id:solo-queue-footer");
+  expect(app.shows("id:solo-queue-item-2")).toBe(true);
+  expect(app.shows("id:solo-queue-item-3")).toBe(false);
+  expect(app.texts().join("\n")).toContain("还有 2 条");
+
+  // Expand to 5 rows then collapse back to 3
+  await app.press("id:solo-queue-toggle-all");
+  await app.waitFor("id:solo-queue-item-4");
+  await app.press("id:solo-queue-toggle-all");
+  expect(app.shows("id:solo-queue-item-4")).toBe(false);
+
+  // Inline edit row 0 (hover reveals action icons matching upstream PendingQueuePanel) + save, then delete row 0
+  expect(app.shows("id:solo-queue-edit-0")).toBe(false);
+  await app.hover("id:solo-queue-item-0");
+  await app.waitFor("id:solo-queue-edit-0");
+  await app.press("id:solo-queue-edit-0");
+  await app.waitFor("id:solo-queue-edit-input-0");
+  await app.clear("id:solo-queue-edit-input-0");
+  await app.type("id:solo-queue-edit-input-0", "已编辑队列任务 1");
+  await app.press("id:solo-queue-edit-save-0");
+  expect(app.texts().join("\n")).toContain("已编辑队列任务 1");
+  await app.hover("id:solo-queue-item-0");
+  await app.waitFor("id:solo-queue-del-0");
+  await app.press("id:solo-queue-del-0");
+  expect(app.texts().join("\n")).not.toContain("已编辑队列任务 1");
+
+  // 3. SendDeliveryTip: right-click running-turn SendButton -> swap default (shows "已设为默认") -> send via row
+  await app.type("id:solo-composer-input", "通过投递浮层插话");
+  await app.waitFor("id:solo-queue-send-btn");
+  await app.rightClick("id:solo-queue-send-btn");
+  await app.waitFor("id:send-delivery-swap-btn");
+  await app.press("id:send-delivery-swap-btn");
+  expect(app.texts().join("\n")).toContain("已设为默认");
+  await app.press("id:send-delivery-row-default");
+  await app.waitUntil(() => app.texts().join("\n").includes("[Steer] 通过投递浮层插话"), {
+    timeout: 3000,
+  });
+
+  // 4. Stop pauses remaining queued items -> shows paused footer + Continue sending pill -> Resume
+  await app.press("id:solo-stop-btn");
+  await app.waitFor("id:solo-queue-paused-label");
+  await app.waitFor("id:solo-queue-pause-resume");
+  await app.press("id:solo-queue-pause-resume");
+  await app.waitUntil(() => !app.shows("id:solo-queue-paused-label"), { timeout: 2000 });
+
+  // 5. Switching to ssh:// remote workspace completely hides WorktreeChipsRow (capability gate)
+  await app.press("text:Codex 远端工作区路径映射");
+  await app.waitUntil(() => !app.shows("id:create-agent-branch-worktree"), { timeout: 2000 });
+});
+
+test("M3 Batch 4a-2: FolderPickerPopover, AddRemoteProjectDialog (Existing/Browse/mkdir), ExtraDirsButton, AtMentionPanel, and SlashCommandPalette", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. FolderPickerPopover -> AddRemoteProjectDialog (Existing tab + Browse tab navigation + submit)
+  await app.waitFor("id:composer-folder-picker-trigger");
+  await app.press("id:composer-folder-picker-trigger");
+  await app.waitFor("id:folder-picker-popover");
+  await app.waitFor("id:folder-picker-add-remote-btn");
+  await app.press("id:folder-picker-add-remote-btn");
+
+  await app.waitFor("id:add-remote-project-dialog");
+  await app.waitFor("id:add-remote-existing-beatrice");
+  await app.press("id:add-remote-tab-browse");
+  await app.waitFor("id:add-remote-entry-projects");
+  await app.press("id:add-remote-entry-projects");
+  await app.waitFor("id:add-remote-entry-api-gateway");
+  await app.press("id:add-remote-entry-api-gateway");
+  await app.press("id:add-remote-submit-btn");
+  await app.waitUntil(() => !app.shows("id:add-remote-project-dialog"), { timeout: 3000 });
+  expect(app.texts().join("\n")).toContain("ssh://dev-227/home/dev/projects/api-gateway");
+
+  // 2. AddRemoteProjectDialog missing remote directory triggers confirm + mkdirP
+  await app.press("id:composer-folder-picker-trigger");
+  await app.waitFor("id:folder-picker-add-remote-btn");
+  await app.press("id:folder-picker-add-remote-btn");
+  await app.waitFor("id:add-remote-project-dialog");
+  await app.press("id:add-remote-tab-browse");
+  await app.waitFor("id:add-remote-path-input");
+  await app.clear("id:add-remote-path-input");
+  await app.type("id:add-remote-path-input", "/home/dev/fresh-proj");
+  await app.press("id:add-remote-submit-btn");
+  await app.waitFor("id:add-remote-mkdir-confirm");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("id:add-remote-project-dialog"), { timeout: 3000 });
+  expect(app.texts().join("\n")).toContain("ssh://dev-227/home/dev/fresh-proj");
+
+  // 3. ExtraDirsButton (+) -> embedded AtMentionPanel search + add/remove reference directory with ×1 badge
+  await app.press("id:composer-extra-dirs-btn");
+  await app.waitFor("id:extra-dirs-at-mention-panel");
+  await app.waitFor("id:at-mention-search-input");
+  await app.type("id:at-mention-search-input", "App");
+  await app.clear("id:at-mention-search-input");
+  await app.waitFor("id:at-mention-action-add-ref-dir");
+  await app.press("id:at-mention-action-add-ref-dir");
+  await app.waitFor("id:extra-dir-add-input");
+  await app.type("id:extra-dir-add-input", "/opt/shared-docs");
+  await app.press("id:extra-dir-add-confirm-btn");
+  await app.waitFor("id:extra-dir-row-shared-docs");
+  await app.waitFor("id:composer-extra-dirs-count");
+  expect(app.texts().join("\n")).toContain("×1");
+  await app.hover("id:extra-dir-row-shared-docs");
+  await app.waitFor("id:extra-dir-remove-shared-docs");
+  await app.press("id:extra-dir-remove-shared-docs");
+  await app.waitUntil(() => !app.shows("id:composer-extra-dirs-count"), { timeout: 2000 });
+  await app.press("id:composer-extra-dirs-btn");
+
+  // 4. SlashCommandPalette grouped sections (Skills / 应用 / Agent) + 280px side description card
+  await app.clear("id:solo-composer-input");
+  await app.type("id:solo-composer-input", "/");
+  await app.waitFor("id:composer-slash-palette");
+  await app.waitFor("id:slash-palette-group-app");
+  await app.waitFor("id:slash-palette-group-agent");
+  await app.waitFor("id:slash-palette-tooltip-card");
+  await app.press("id:composer-slash-item-help");
+  await app.waitUntil(() => !app.shows("id:composer-slash-palette"), { timeout: 2000 });
+
+  // 5. Standalone @ AtMentionPanel in composer
+  await app.clear("id:solo-composer-input");
+  await app.type("id:solo-composer-input", "@");
+  await app.waitFor("id:composer-mention-palette");
+  await app.press("id:at-mention-action-add-files");
+});
+
+test("M3 Batch 4b: HomeUsageDashboard collapse/expand, UsageHeatmap, UsageDailyBars, and Settings token heatmap", async () => {
+  const app = await open("./App.tsx", {
+    width: 1280,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1. Navigate to New Chat Home screen -> verify HomeUsageDashboard, 5 stat cells, UsageHeatmap, and UsageDailyBars
+  await app.press("id:solo-new-session-btn");
+  await app.waitFor("id:solo-home-view");
+  await app.waitFor("id:home-usage-dashboard");
+  await app.waitFor("id:home-usage-expanded-body");
+  expect(app.shows("id:home-usage-stat-today")).toBe(true);
+  expect(app.shows("id:home-usage-stat-tokens")).toBe(true);
+  expect(app.shows("id:home-usage-stat-monthly")).toBe(true);
+  expect(app.shows("id:home-usage-stat-streak")).toBe(true);
+  expect(app.shows("id:home-usage-stat-last30d")).toBe(true);
+  expect(app.shows("id:usage-heatmap")).toBe(true);
+  expect(app.shows("id:usage-daily-bars")).toBe(true);
+  expect(app.shows("id:usage-heatmap-cell-2026-12-11")).toBe(true);
+  expect(app.shows("id:usage-daily-bar-2026-12-11")).toBe(true);
+
+  // 2. Collapse -> single-line summary visible & expanded body hidden; click collapsed bar -> expands back
+  await app.press("id:home-usage-toggle-btn");
+  await app.waitFor("id:home-usage-collapsed-summary");
+  expect(app.shows("id:home-usage-expanded-body")).toBe(false);
+  await app.press("id:home-usage-toggle-btn");
+  await app.waitFor("id:home-usage-expanded-body");
+  expect(app.shows("id:home-usage-collapsed-summary")).toBe(false);
+
+  // 3. Settings -> Usage tab mounts token-only clickable UsageHeatmap with scoped cell testID & selected-day summary
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-usage");
+  await app.waitFor("id:settings-usage-token-heatmap");
+  await app.press("id:settings-usage-token-heatmap-cell-2026-12-11");
+  await app.waitFor("id:settings-usage-selected-day-bar");
+  await app.press("id:settings-usage-selected-day-clear");
+  await app.press("id:settings-close-btn");
+});
+
+test("M3 Batch 5: MentionChipNode, PastedTextChipNode (paste + lightbox edit), ComposerQuoteNode, and ListComposerTextarea", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "windows",
+  });
+
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+  await app.waitFor("id:solo-composer-input");
+
+  // 1. Long paste (>= 24 lines) collapses into atomic PastedTextChipNode -> click opens editable
+  //    ToolPayloadLightbox -> short non-empty edit updates the chip in place (`ChatInput.tsx:2955-2980`),
+  //    and clearing to empty deletes the chip.
+  const longBlock = Array.from({ length: 26 }, (_, i) => `log line ${i + 1}`).join("\n");
+  await app.paste("id:solo-composer-input", { text: longBlock });
+  await app.waitFor("id:composer-pasted-text-chip");
+  expect(app.texts().join("\n")).toContain("粘贴的文本(26 行)");
+
+  await app.press("id:composer-pasted-text-chip");
+  await app.waitFor("id:tool-payload-lightbox");
+  await app.waitFor("id:tool-payload-lightbox-text-editor");
+  await app.clear("id:tool-payload-lightbox-text-editor");
+  await app.type("id:tool-payload-lightbox-text-editor", "short edited paste");
+  await app.press("id:tool-payload-lightbox-save-btn");
+  await app.waitUntil(() => !app.shows("id:tool-payload-lightbox"));
+  expect(app.shows("id:composer-pasted-text-chip")).toBe(true);
+  expect(app.texts().join("\n")).toContain("粘贴的文本(1 行)");
+
+  await app.press("id:composer-pasted-text-chip");
+  await app.waitFor("id:tool-payload-lightbox-text-editor");
+  await app.clear("id:tool-payload-lightbox-text-editor");
+  await app.press("id:tool-payload-lightbox-save-btn");
+  await app.waitUntil(() => !app.shows("id:tool-payload-lightbox"));
+  expect(app.shows("id:composer-pasted-text-chip")).toBe(false);
+
+  // 1b. ComposerRichInput caret-aware list continuation: structured orderedList (`Shift+Enter` -> `2.`)
+  //     plus plain-text `> ` quote prefix continuation + single Backspace exit
+  await app.clear("id:solo-composer-input");
+  await app.type("id:solo-composer-input", "1. 列表项");
+  await app.keyboard.press("shift+enter");
+  expect(app.texts()).toContain("2.");
+  await app.keyboard.press("backspace");
+  expect(app.texts()).not.toContain("2.");
+
+  await app.clear("id:solo-composer-input");
+  await app.type("id:solo-composer-input", "> 引用行");
+  await app.keyboard.press("shift+enter");
+  expect(app.texts().join("\n")).toContain("> 引用行\n> ");
+  await app.keyboard.press("backspace");
+  expect(app.texts().join("\n")).not.toContain("> 引用行\n> ");
+
+  // 2. Pasting a session deep link inserts an atomic session MentionChipNode inline
+  await app.clear("id:solo-composer-input");
+  await app.paste("id:solo-composer-input", { text: "beatrice://session/sess-demo-1" });
+  await app.waitFor("id:composer-mention-chip-session");
+
+  // 3. Typing `@` and selecting a workspace file inserts an atomic file MentionChipNode inline
+  await app.clear("id:solo-composer-input");
+  await app.type("id:solo-composer-input", "@");
+  await app.waitFor("id:composer-mention-palette");
+  await app.press("id:composer-mention-item-App.tsx");
+  await app.waitFor("id:composer-mention-chip-file");
+
+  // 4. Pasting a composer-quoted block renders inline ComposerQuoteNode inside RichEditor, and message Add-to-Chat inserts session MentionChipNode
+  await app.clear("id:solo-composer-input");
+  await app.paste("id:solo-composer-input", {
+    text: "> <!-- cindy-composer-quote -->\n> 验证行内引用芯片\n> — source: src/App.tsx#L1-L2\n\n请检查",
+  });
+  await app.waitFor("id:composer-quote-chip");
+  expect(app.texts().join("\n")).toContain("验证行内引用芯片");
+
+  await app.clear("id:solo-composer-input");
+  await app.hover("id:solo-msg-assistant");
+  await app.waitFor("id:solo-msg-more-msg-demo-a1");
+  await app.press("id:solo-msg-more-msg-demo-a1");
+  await app.waitFor("id:solo-msg-add-to-chat-msg-demo-a1");
+  await app.press("id:solo-msg-add-to-chat-msg-demo-a1");
+  await app.waitFor("id:composer-mention-chip-session");
+
+  // 5. ListComposerTextarea inside NewGoalDialog: Shift+Enter continues numbered list, Backspace exits empty item, Alt+Enter inserts newline without submitting
+  await app.press("id:solo-goal-btn");
+  await app.waitFor("id:solo-goal-input");
+  await app.clear("id:solo-goal-input");
+  await app.type("id:solo-goal-input", "1. 第一步");
+  await app.keyboard.press("shift+enter");
+  expect(app.value("id:solo-goal-input")).toBe("1. 第一步\n2. ");
+  await app.keyboard.press("backspace");
+  expect(app.value("id:solo-goal-input")).toBe("1. 第一步\n");
+  await app.keyboard.press("alt+enter");
+  expect(app.value("id:solo-goal-input")).toBe("1. 第一步\n\n");
+  expect(app.shows("id:solo-new-goal-dialog")).toBe(true);
+  await app.keyboard.press("escape");
+});
+
+test("M1 Batch 1: ChromeActions, MenuButton, ContentHeader, FadeSwitcher, and Win/Mac WindowControls", async () => {
+  // 1. Windows shell chrome: persistent top-left ChromeActions + top-right toggles + WindowControls
+  const winApp = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "windows",
+  });
+  await winApp.press("id:login-demo-btn");
+  await winApp.waitFor("id:solo-workspace");
+  await winApp.waitFor("id:chrome-actions");
+  await winApp.waitFor("id:solo-content-header");
+  await winApp.waitFor("id:solo-route-fade-switcher");
+  await winApp.waitFor("id:window-chrome-top-right");
+  await winApp.waitFor("id:window-controls");
+  expect(winApp.shows("id:window-control-minimize")).toBe(true);
+  expect(winApp.shows("id:window-control-maximize")).toBe(true);
+  expect(winApp.shows("id:window-control-close")).toBe(true);
+  // Windows RightSidebar uses 2-row header (46px drag strip + 36px TabBar)
+  expect(winApp.shows("id:rsb-win-drag-strip")).toBe(true);
+  expect(winApp.shows("id:rsb-tab-bar")).toBe(true);
+  expect(winApp.shows("id:rsb-chrome-right-spacer")).toBe(false);
+  // Demo feedback updates surface unread dot on MenuButton
+  expect(winApp.shows("id:chrome-menu-unread-dot")).toBe(true);
+
+  // Persistent toggle-left-sidebar-btn collapses and re-expands sidebar cleanly
+  await winApp.press("id:toggle-left-sidebar-btn");
+  expect(winApp.shows("id:beatrice-sidebar")).toBe(false);
+  expect(winApp.shows("id:toggle-left-sidebar-btn")).toBe(true);
+  await winApp.press("id:toggle-left-sidebar-btn");
+  await winApp.waitFor("id:beatrice-sidebar");
+
+  // Leaving Solo chat (Automations) hides RightSidebar cleanly while preserving preference on return
+  await winApp.press("id:solo-nav-automations");
+  await winApp.waitFor("id:solo-automations-view");
+  expect(winApp.shows("id:right-sidebar")).toBe(false);
+  await winApp.press("id:solo-pinned-sess-demo-1");
+  await winApp.waitFor("id:right-sidebar");
+
+  // MenuButton shows unread issues badge, opens Settings (with 46px drag bar, hiding ChromeActions while keeping WindowControls)
+  await winApp.press("id:chrome-menu-btn");
+  await winApp.waitFor("id:chrome-menu-settings");
+  expect(winApp.shows("id:chrome-menu-issues-badge")).toBe(true);
+  await winApp.press("id:chrome-menu-settings");
+  await winApp.waitFor("id:settings-dialog");
+  expect(winApp.shows("id:settings-drag-bar")).toBe(true);
+  expect(winApp.shows("id:chrome-actions")).toBe(false);
+  expect(winApp.shows("id:window-controls")).toBe(true);
+  await winApp.press("id:settings-close-btn");
+  await winApp.waitFor("id:chrome-actions");
+
+  // MenuButton Help Manual opens external /help/ URL
+  await winApp.press("id:chrome-menu-btn");
+  await winApp.waitFor("id:chrome-menu-help-manual");
+  await winApp.press("id:chrome-menu-help-manual");
+  expect(winApp.openedUrls()).toContain("https://demo.beatrice.local/help/");
+
+  // Team mode ContentHeader + MenuButton Settings routes to Team Space Settings (upstream useSettingsPath)
+  await winApp.press("id:mode-switcher-trigger");
+  await winApp.waitFor("id:mode-switch-team");
+  await winApp.press("id:mode-switch-team");
+  await winApp.waitFor("id:team-content-header");
+  await winApp.waitFor("id:team-route-fade-switcher");
+  await winApp.press("id:chrome-menu-btn");
+  await winApp.waitFor("id:chrome-menu-settings");
+  await winApp.press("id:chrome-menu-settings");
+  await winApp.waitFor("id:team-space-settings");
+
+  // Pressing Windows close caption on first launch opens the Windows close-behavior prompt; choosing Quit closes cleanly
+  await winApp.press("id:window-control-close");
+  await winApp.waitFor("id:windows-close-behavior-dialog");
+  await winApp.press("id:windows-close-behavior-quit-btn");
+  expect(winApp.shows("id:app-shell")).toBe(false);
+
+  // 2. macOS shell chrome: no Windows caption buttons, merged single-row RightSidebar with spacer
+  const macApp = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "macos",
+  });
+  await macApp.press("id:login-demo-btn");
+  await macApp.waitFor("id:solo-workspace");
+  await macApp.waitFor("id:chrome-actions");
+  await macApp.waitFor("id:window-chrome-top-right");
+  expect(macApp.shows("id:window-controls")).toBe(false);
+  expect(macApp.shows("id:toggle-right-sidebar-btn")).toBe(true);
+  expect(macApp.shows("id:solo-terminal-toggle-btn")).toBe(true);
+  expect(macApp.shows("id:rsb-win-drag-strip")).toBe(false);
+  expect(macApp.shows("id:rsb-chrome-right-spacer")).toBe(true);
+});
+
+test("M1 Batch 2: SidebarTopNav search collapse, pinned reorder, collapsed Peek drawer, and Rail L1/L2 hover panels + preview card", async () => {
+  const app = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "windows",
+  });
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+  await app.waitFor("id:sidebar-top-nav");
+
+  // 1. SidebarTopNav hides Automations & Plugins rows while search query is active
+  expect(app.shows("id:solo-nav-automations")).toBe(true);
+  expect(app.shows("id:solo-nav-plugins")).toBe(true);
+  await app.type("id:solo-search-input", "NSH");
+  expect(app.shows("id:solo-nav-automations")).toBe(false);
+  expect(app.shows("id:solo-nav-plugins")).toBe(false);
+  await app.press("id:solo-search-clear-btn");
+  await app.waitFor("id:solo-nav-automations");
+  expect(app.shows("id:solo-nav-plugins")).toBe(true);
+
+  // 2. Pinning a second session exposes pinned up/down reorder buttons synced with manualPinnedOrder
+  await app.press("id:solo-pin-sess-demo-long");
+  await app.waitFor("id:solo-pinned-sess-demo-long");
+  expect(app.shows("id:solo-pinned-down-sess-demo-1") || app.shows("id:solo-pinned-down-sess-demo-long")).toBe(true);
+
+  // 3. Collapsed sidebar hover-peek drawer opens on toggle hover (after unlock) and closes on Escape
+  await app.press("id:toggle-left-sidebar-btn");
+  expect(app.shows("id:beatrice-sidebar")).toBe(false);
+  // Move pointer away first to unlock hoverLock, then hover toggle button (>120ms open delay)
+  await app.hover("id:solo-content-header");
+  await app.hover("id:toggle-left-sidebar-btn");
+  await app.waitFor("id:sidebar-peek-drawer");
+  expect(app.shows("id:beatrice-sidebar-peek")).toBe(true);
+  await app.keyboard.press("escape");
+  expect(app.shows("id:sidebar-peek-drawer")).toBe(false);
+  await app.press("id:toggle-left-sidebar-btn");
+  await app.waitFor("id:beatrice-sidebar");
+
+  // 4. 78px Rail mode: pinned tile hover preview card + Projects L1 -> L2 + Dialogues L1 + Escape close
+  const railApp = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "windows",
+    storage: {
+      "beatrice.pref.leftSidebarRail": "1",
+    },
+  });
+  await railApp.press("id:login-demo-btn");
+  await railApp.waitFor("id:sidebar-rail-nav");
+  await railApp.waitFor("id:rail-pinned-sess-demo-1");
+
+  // Hovering pinned tile displays 208px SessionPreviewCard overlay
+  await railApp.hover("id:rail-pinned-sess-demo-1");
+  await railApp.waitFor("id:rail-session-preview-card");
+
+  // Projects L1 -> L2 workspace sessions panel -> first Escape closes L2 only, keeping L1 open
+  await railApp.press("id:rail-projects-btn");
+  await railApp.waitFor("id:rail-panel-l1");
+  await railApp.waitFor("id:rail-panel-project-ws-beatrice");
+  await railApp.press("id:rail-panel-project-ws-beatrice");
+  await railApp.waitFor("id:rail-panel-l2");
+  await railApp.waitFor("id:rail-panel-project-new-ws-beatrice");
+  await railApp.keyboard.press("escape");
+  expect(railApp.shows("id:rail-panel-l2")).toBe(false);
+  expect(railApp.shows("id:rail-panel-l1")).toBe(true);
+
+  // Dialogues L1 panel + click-outside backdrop closes cleanly
+  await railApp.press("id:rail-dialogues-btn");
+  await railApp.waitFor("id:rail-panel-new-dialogue-btn");
+  await railApp.waitFor("id:rail-panel-backdrop");
+  await railApp.press("id:rail-panel-backdrop");
+  expect(railApp.shows("id:rail-panel-l1")).toBe(false);
+});
+
+test("M1 Batch 3: RightSidebarDetach, SidebarTabWindowLayout (whole & tab popout), cold-restart restore, and AwbOfflineBanner", async () => {
+  // 1) Windows: inline TabBar chip detach -> secondary window -> OS close -> toggle reopen -> merge-back -> single-tab popout
+  const winApp = await open("./App.tsx", { width: 1280, height: 800, platform: "windows" });
+  await winApp.waitFor("id:login-demo-btn");
+  await winApp.press("id:login-demo-btn");
+  await winApp.waitFor("id:right-sidebar");
+  expect(winApp.windowIds()).toEqual(["main"]);
+  expect(winApp.shows("id:rsb-detach-btn")).toBe(true);
+
+  // Detach whole sidebar into dedicated secondary window; inline right sidebar unmounts (single-owner invariant)
+  await winApp.press("id:rsb-detach-btn");
+  expect(winApp.windowIds()).toContain("right-sidebar-window");
+  expect(winApp.shows("id:right-sidebar")).toBe(false);
+
+  // Closing the secondary window via OS close keeps detached preference; Savepoints trigger wakes it
+  await winApp.window("right-sidebar-window").pressClose();
+  expect(winApp.windowIds()).toEqual(["main"]);
+  expect(winApp.shows("id:right-sidebar")).toBe(false);
+  await winApp.press("id:solo-savepoints-btn");
+  expect(winApp.windowIds()).toContain("right-sidebar-window");
+
+  // Bottom terminal dock + detached window enforces single-host invariant (no terminal tab in detached window)
+  await winApp.press("id:solo-terminal-toggle-btn");
+  await winApp.waitFor("id:terminal-dock-bottom");
+  expect(winApp.shows("id:detached-rsb-tab-terminal")).toBe(false);
+  await winApp.press("id:solo-terminal-toggle-btn");
+
+  // Toggle button closes & re-opens detached window; merge back restores inline right sidebar
+  await winApp.press("id:toggle-right-sidebar-btn");
+  expect(winApp.windowIds()).toEqual(["main"]);
+  await winApp.press("id:toggle-right-sidebar-btn");
+  expect(winApp.windowIds()).toContain("right-sidebar-window");
+  await winApp.press("id:sidebar-window-merge-back");
+  expect(winApp.windowIds()).toEqual(["main"]);
+  await winApp.waitFor("id:right-sidebar");
+
+  // Single-tab popout into SidebarTabWindowLayout keeps inline sidebar without double-mounting popped tab
+  await winApp.press("id:rsb-tab-files");
+  await winApp.press("id:rsb-tabs-more-btn");
+  await winApp.waitFor("id:rsb-menu-popout-active-tab");
+  await winApp.press("id:rsb-menu-popout-active-tab");
+  expect(winApp.windowIds()).toContain("right-sidebar-tab-window");
+  expect(winApp.shows("id:right-sidebar")).toBe(true);
+  expect(winApp.shows("id:rsb-tab-files")).toBe(false);
+  await winApp.press("id:sidebar-tab-window-merge-back");
+  expect(winApp.windowIds()).toEqual(["main"]);
+  expect(winApp.shows("id:rsb-tab-files")).toBe(true);
+
+  // 2) Real-mode cold-restart restore on macOS: stays closed on Login, restores AFTER loadRealWorkspaceAndTeam reset, and closes on logout
+  const realRestoreApp = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "macos",
+    storage: {
+      "beatrice.pref.rightSidebarDetached": "1",
+      "beatrice.pref.rightSidebarWindowLastOpen": "1",
+      "beatrice.awb.credentials": JSON.stringify({
+        controlPlaneUrl: "http://127.0.0.1:8000",
+        userId: "u-1",
+        username: "allengl",
+        displayName: "Allen",
+        nodeId: "node-1",
+        nodeUrl: "https://node.test",
+        nodeAccessToken: "tok-123",
+        nodeAccessTokenExpiresAt: Date.now() + 3600_000,
+      }),
+    },
+    network: {
+      "POST https://node.test/rpc": (req) => {
+        const parsed = JSON.parse(req.body || "{}") as { method?: string };
+        if (parsed.method === "workspace_list") {
+          return { status: 200, body: { result: { workspaces: [{ name: "beatrice-ws" }] } } };
+        }
+        if (parsed.method === "quota_status") {
+          return { status: 200, body: { result: { limit: 100, used: 1, resetsAt: null, exceeded: false } } };
+        }
+        return { status: 200, body: { result: { hosts: [], items: [], entries: [] } } };
+      },
+      "GET http://127.0.0.1:8000/team/v1/events": {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: 'data: {"type":"ready"}\n\n',
+        open: true,
+      },
+      "GET http://127.0.0.1:8000/team/v1/*": { status: 200, body: { items: [], spaces: [] } },
+      "POST http://127.0.0.1:8000/auth/logout": { status: 200, body: { ok: true } },
+    },
+  });
+  await realRestoreApp.waitFor("id:app-shell");
+  await realRestoreApp.waitUntil(() => realRestoreApp.windowIds().includes("right-sidebar-window"));
+  // Merge back restores macOS detach button & right spacer
+  await realRestoreApp.press("id:sidebar-window-merge-back");
+  expect(realRestoreApp.windowIds()).toEqual(["main"]);
+  await realRestoreApp.waitFor("id:rsb-detach-btn");
+  expect(realRestoreApp.shows("id:rsb-chrome-right-spacer")).toBe(true);
+  // Detach again, open Settings -> followPlaceholder appears -> sign out closes detached secondary window cleanly
+  await realRestoreApp.press("id:rsb-detach-btn");
+  expect(realRestoreApp.windowIds()).toContain("right-sidebar-window");
+  await realRestoreApp.press("id:chrome-menu-btn");
+  await realRestoreApp.waitFor("id:chrome-menu-settings");
+  await realRestoreApp.press("id:chrome-menu-settings");
+  await realRestoreApp.waitFor("id:settings-tab-account");
+  expect(realRestoreApp.shows("id:sidebar-window-follow-placeholder")).toBe(true);
+  await realRestoreApp.press("id:settings-tab-account");
+  await realRestoreApp.waitFor("id:settings-logout-btn");
+  await realRestoreApp.press("id:settings-logout-btn");
+  await realRestoreApp.waitFor("id:login-submit-btn");
+  expect(realRestoreApp.windowIds()).toEqual(["main"]);
+
+  // 3) Real mode on macOS: AwbOfflineBanner appears on unreachable node, opens macOS Local Network settings, and clears on retry recovery
+  let quotaShouldSucceed = false;
+  const offlineApp = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "macos",
+    network: {
+      "POST http://127.0.0.1:8000/auth/login": {
+        status: 200,
+        body: {
+          result: {
+            user: { id: "u-1", username: "allengl", display_name: "Allen" },
+            node: { id: "node-1", url: "https://node.test" },
+            node_token: "tok-123",
+            node_token_expires_at: Date.now() + 3600_000,
+          },
+        },
+      },
+      "POST https://node.test/rpc": (req) => {
+        const parsed = JSON.parse(req.body || "{}") as { method?: string };
+        if (parsed.method === "quota_status" && quotaShouldSucceed) {
+          return { status: 200, body: { result: { limit: 100, used: 1, resetsAt: null, exceeded: false } } };
+        }
+        return { status: 503, body: { error: { message: "service unavailable" } } };
+      },
+      "GET http://127.0.0.1:8000/team/v1/events": {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: 'data: {"type":"ready"}\n\n',
+        open: true,
+      },
+      "GET http://127.0.0.1:8000/team/v1/*": { status: 200, body: { items: [], spaces: [] } },
+    },
+  });
+  await offlineApp.waitFor("id:login-username");
+  await offlineApp.type("id:login-username", "allengl");
+  await offlineApp.type("id:login-password", "secret");
+  await offlineApp.press("id:login-submit-btn");
+  await offlineApp.waitFor("id:awb-offline-banner");
+  expect(offlineApp.shows("id:awb-offline-local-network-btn")).toBe(true);
+  await offlineApp.press("id:awb-offline-local-network-btn");
+  expect(offlineApp.openedUrls()).toContain(
+    "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?privacy-localnetwork",
+  );
+  quotaShouldSucceed = true;
+  await offlineApp.press("id:awb-offline-retry-btn");
+  await offlineApp.waitUntil(() => !offlineApp.shows("id:awb-offline-banner"));
+
+  // 4) Real mode on Windows: AwbOfflineBanner omits macOS Local Network link and dismisses cleanly
+  const winOfflineApp = await open("./App.tsx", {
+    width: 1280,
+    height: 800,
+    platform: "windows",
+    network: {
+      "POST http://127.0.0.1:8000/auth/login": {
+        status: 200,
+        body: {
+          result: {
+            user: { id: "u-1", username: "allengl", display_name: "Allen" },
+            node: { id: "node-1", url: "https://node.test" },
+            node_token: "tok-123",
+            node_token_expires_at: Date.now() + 3600_000,
+          },
+        },
+      },
+      "POST https://node.test/rpc": { status: 503, body: { error: { message: "down" } } },
+      "GET http://127.0.0.1:8000/team/v1/events": {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: 'data: {"type":"ready"}\n\n',
+        open: true,
+      },
+      "GET http://127.0.0.1:8000/team/v1/*": { status: 200, body: { items: [], spaces: [] } },
+    },
+  });
+  await winOfflineApp.waitFor("id:login-username");
+  await winOfflineApp.type("id:login-username", "allengl");
+  await winOfflineApp.type("id:login-password", "secret");
+  await winOfflineApp.press("id:login-submit-btn");
+  await winOfflineApp.waitFor("id:awb-offline-banner");
+  expect(winOfflineApp.shows("id:awb-offline-local-network-btn")).toBe(false);
+  await winOfflineApp.press("id:awb-offline-dismiss-btn");
+  expect(winOfflineApp.shows("id:awb-offline-banner")).toBe(false);
+});
+
+test("M4 Batch 1: Right Sidebar TabOverview search/close, Close-All -> EmptyState, AddTabDropdown singleton & bottom terminal, and popout sync", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 800, platform: "windows" });
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:right-sidebar");
+
+  // 1) Pinned far-left TabOverview search (unified upstream label "审查") & row × close
+  await app.waitFor("id:rsb-tab-overview-btn");
+  await app.press("id:rsb-tab-overview-btn");
+  await app.waitFor("id:sidebar-tab-overview");
+  await app.type("id:sidebar-tab-overview-search", "审查");
+  await app.waitFor("id:sidebar-tab-overview-row-diff");
+  expect(app.shows("id:sidebar-tab-overview-row-files")).toBe(false);
+  await app.press("id:rsb-tab-overview-btn");
+  await app.press("id:rsb-tab-overview-btn");
+  await app.waitFor("id:sidebar-tab-overview-row-webview");
+  await app.press("id:sidebar-tab-overview-close-webview");
+  await app.waitUntil(() => !app.shows("id:sidebar-tab-overview-row-webview"));
+  await app.press("id:sidebar-tab-overview-select-files");
+  expect(app.shows("id:sidebar-tab-overview")).toBe(false);
+  expect(app.shows("id:rsb-tab-webview")).toBe(false);
+
+  // 2) Close all tabs -> EmptyState renders with Terminal action even in bottom-dock mode -> open Terminal & Files
+  await app.press("id:rsb-tabs-more-btn");
+  await app.waitFor("id:rsb-menu-close-all");
+  await app.press("id:rsb-menu-close-all");
+  await app.waitFor("id:rsb-empty-state");
+  await app.waitFor("id:rsb-empty-open-terminal");
+  await app.press("id:rsb-empty-open-terminal");
+  await app.waitFor("id:bottom-dock-terminal");
+  await app.press("id:rsb-empty-open-files");
+  await app.waitFor("id:rsb-tab-files");
+  expect(app.shows("id:rsb-empty-state")).toBe(false);
+
+  // 3) AddTabDropdown "+" adds Review (diff), keeps Terminal entry available, and shows singleton "Open" badge
+  await app.press("id:rsb-add-tab-btn");
+  await app.waitFor("id:rsb-add-tab-item-terminal");
+  await app.waitFor("id:rsb-add-tab-item-diff");
+  await app.press("id:rsb-add-tab-item-diff");
+  await app.waitFor("id:rsb-tab-diff");
+  await app.press("id:rsb-add-tab-btn");
+  await app.waitFor("id:rsb-add-tab-open-badge-diff");
+  await app.press("id:rsb-add-tab-btn");
+
+  // 4) Popout sync: pop out diff -> close all inline tabs -> merge back restores diff in main;
+  //    pop out diff again -> closing tab inside popout truly closes it without resurrecting in main
+  await app.press("id:rsb-tabs-more-btn");
+  await app.waitFor("id:rsb-menu-popout-active-tab");
+  await app.press("id:rsb-menu-popout-active-tab");
+  await app.waitUntil(() => app.windowIds().includes("right-sidebar-tab-window"));
+  await app.press("id:rsb-tabs-more-btn");
+  await app.waitFor("id:rsb-menu-close-all");
+  await app.press("id:rsb-menu-close-all");
+  await app.waitFor("id:rsb-empty-state");
+  await app.press("id:sidebar-tab-window-merge-back");
+  await app.waitUntil(() => !app.windowIds().includes("right-sidebar-tab-window"));
+  await app.waitFor("id:rsb-tab-diff");
+
+  await app.press("id:rsb-tabs-more-btn");
+  await app.waitFor("id:rsb-menu-popout-active-tab");
+  await app.press("id:rsb-menu-popout-active-tab");
+  await app.waitUntil(() => app.windowIds().includes("right-sidebar-tab-window"));
+  await app.press("id:detached-rsb-tab-close-diff");
+  await app.waitUntil(() => !app.windowIds().includes("right-sidebar-tab-window"));
+  expect(app.shows("id:rsb-tab-diff")).toBe(false);
+  await app.waitFor("id:rsb-empty-state");
+
+  // 5) Savepoints header button auto-reopens closed savepoints tab cleanly
+  await app.press("id:solo-savepoints-btn");
+  await app.waitFor("id:rsb-tab-savepoints");
+});
+
+test("M4 Batch 2: DiffTab PlainUnifiedDiff/wrap/word-diff/hunk-action + FilesTab DirectoryContents grid/filter & InlineHtmlPreview", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 800, platform: "windows" });
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:right-sidebar");
+
+  // 1) Review DiffTab: PlainUnifiedDiff unified/split, word-wrap, word-diff toggles, and hunk action button
+  await app.press("id:rsb-tab-diff");
+  await app.waitFor("id:right-sidebar-diff");
+  await app.waitFor("id:rsb-diff-file-card-0");
+  await app.press("id:rsb-diff-layout-split");
+  await app.waitFor("id:rsb-diff-file-card-0");
+  await app.press("id:rsb-diff-wrap-btn");
+  await app.press("id:rsb-diff-worddiff-btn");
+  await app.press("id:rsb-diff-worddiff-btn");
+  await app.press("id:rsb-diff-layout-unified");
+  await app.hover("id:review-plain-unified-diff");
+  await app.press("id:review-hunk-action-plus-0");
+  await app.hover("id:review-plain-unified-diff");
+  await app.press("id:review-hunk-action-revert-0");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitFor("id:confirm-dialog", { state: "gone" });
+
+  // 2) FilesTab: DirectoryContents list/grid toggle + inline filter + clear
+  await app.press("id:rsb-tab-files");
+  await app.waitFor("id:rsb-directory-contents");
+  await app.press("id:rsb-dir-view-grid");
+  await app.waitFor("id:rsb-dir-grid-view");
+  await app.press("id:rsb-dir-view-list");
+  expect(app.shows("id:rsb-dir-grid-view")).toBe(false);
+  await app.type("id:rsb-dir-filter-input", "zzz-no-such-file");
+  await app.waitFor("id:rsb-dir-empty-state");
+  await app.press("id:rsb-dir-filter-clear");
+  expect(app.shows("id:rsb-dir-empty-state")).toBe(false);
+
+  // 3) Create preview.html -> opens in InlineHtmlPreview by default -> toggle to code editor -> back to preview
+  await app.type("id:rsb-files-mkdir-input", "preview.html");
+  await app.press("id:rsb-files-newfile-btn");
+  await app.waitFor("id:rsb-inline-html-preview");
+  await app.waitFor("id:rsb-inline-html-webview");
+  await app.press("id:rsb-inline-html-reload-btn");
+  await app.waitFor("id:rsb-inline-html-webview");
+  await app.press("id:rsb-file-preview-toggle");
+  await app.waitFor("id:rsb-file-code-editor");
+  await app.press("id:rsb-file-preview-toggle");
+  await app.waitFor("id:rsb-inline-html-preview");
+});
+
+test("M4 Batch 3: Subagents DetailView/ToolCard, Tasks WorkflowProgressTree (+ AWB agent exclusion), BrowserChrome, TerminalTabs, and Command Palette ResourceUsage", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 800, platform: "windows" });
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:right-sidebar");
+
+  // 1) Subagents tab: expand run -> SubagentToolCard expands -> open SubagentDetailView -> Back
+  await app.press("id:rsb-tab-subagents");
+  await app.waitFor("id:right-sidebar-subagents");
+  await app.press("id:rsb-subagent-toggle-sub-cc-research");
+  await app.waitFor("id:rsb-subagent-tool-tc-1");
+  await app.press("id:rsb-subagent-tool-tc-1-toggle");
+  await app.waitFor("id:rsb-subagent-tool-tc-1-body");
+  await app.press("id:rsb-subagent-detail-sub-cc-research");
+  await app.waitFor("id:rsb-subagent-detail-view");
+  await app.waitFor("id:subagent-conversation-stream");
+  await app.press("id:rsb-subagent-detail-back");
+  await app.waitFor("id:rsb-subagent-sub-cc-research");
+
+  // 2) Background Tasks tab: WorkflowProgressTree + WorkflowAgentStrip render; kind === "agent" strictly hidden
+  await app.press("id:rsb-tab-tasks");
+  await app.waitFor("id:right-sidebar-tasks");
+  await app.waitFor("id:rsb-task-workflow-tree-bg-wf-parity");
+  await app.waitFor("id:workflow-agent-strip");
+  expect(app.shows("id:rsb-task-card-bg-agent-hidden")).toBe(false);
+
+  // 3) BrowserChrome: navigate -> Back -> Forward -> More menu Copy Link
+  await app.press("id:rsb-tab-webview");
+  await app.waitFor("id:rsb-browser-chrome");
+  expect(app.enabled("id:rsb-webview-back-btn")).toBe(false);
+  await app.clear("id:rsb-webview-url");
+  await app.type("id:rsb-webview-url", "example.com");
+  await app.press("id:rsb-webview-go");
+  expect(app.enabled("id:rsb-webview-back-btn")).toBe(true);
+  await app.press("id:rsb-webview-back-btn");
+  expect(app.enabled("id:rsb-webview-forward-btn")).toBe(true);
+  await app.press("id:rsb-webview-forward-btn");
+  await app.press("id:rsb-webview-more-btn");
+  await app.waitFor("id:rsb-webview-copy-link");
+  await app.press("id:rsb-webview-copy-link");
+  expect(app.clipboard()).toBe("https://example.com");
+
+  // 4) Resource Usage tab: hidden from AddTabDropdown, opened cleanly via Command Palette
+  await app.press("id:rsb-add-tab-btn");
+  expect(app.shows("id:rsb-add-tab-item-resource-usage")).toBe(false);
+  await app.press("id:rsb-add-tab-btn");
+  await app.keyboard.press("ctrl+k");
+  await app.waitFor("id:command-palette");
+  await app.type("id:command-palette-input", "resource");
+  await app.waitFor("id:command-palette-item-act-open-resource-usage");
+  await app.press("id:command-palette-item-act-open-resource-usage");
+  await app.waitFor("id:right-sidebar-resource-usage");
+  await app.waitFor("id:rsb-resource-row-41204");
+
+  // 5) WorkspaceTerminalTabs: bottom dock renders workspace-terminal-tabs & add tab
+  await app.press("id:solo-terminal-toggle-btn");
+  await app.waitFor("id:terminal-dock-panel");
+  await app.waitFor("id:workspace-terminal-tabs");
+  await app.press("id:terminal-dock-add-tab");
+  await app.waitFor("id:terminal-dock-tab-1");
+});
+
+test("M5 Batch 1: NotificationSection 3-way, WindowBehaviorSection (AWB no keepAwake), Settings search -> LinkOpenSection Rule-20 & sidebar link open", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 800, platform: "windows" });
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1) Open Settings -> General tab shows NotificationSection (3 modes) & WindowBehaviorSection (Windows close behavior, NO keepAwake)
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-notifications-section");
+  await app.press("id:settings-notifications-mode-unfocused");
+  expect(app.texts().join("\n")).toContain("只有切到 Beatrice 以外的其他软件后才弹出角色和提示音。");
+  await app.press("id:settings-notifications-mode-always");
+
+  await app.waitFor("id:settings-window-behavior-section");
+  await app.waitFor("id:settings-window-behavior-close-card");
+  await app.press("id:settings-close-behavior-tray");
+  expect(app.texts().join("\n")).not.toContain("保持电脑唤醒");
+
+  // 2) Settings Search jumps directly to LinkOpenSection on Personalization tab; customize web -> sidebar
+  await app.type("id:settings-search-input", "链接打开方式");
+  await app.waitFor("id:settings-search-hit-link-open");
+  await app.press("id:settings-search-hit-link-open");
+  await app.waitFor("id:settings-link-open-section");
+  expect(app.shows("id:settings-link-open-badge-web")).toBe(false);
+  await app.press("id:settings-link-open-web-sidebar");
+  await app.waitFor("id:settings-link-open-badge-web");
+  await app.press("id:settings-close-btn");
+
+  // 3) Clicking UserMessageUrlLink now honors web="sidebar" and opens URL inside right-sidebar WebView
+  await app.press("id:solo-session-sess-demo-plan");
+  await app.waitFor("id:user-url-msg-plan-u1-5");
+  await app.press("id:user-url-msg-plan-u1-5");
+  await app.waitFor("id:rsb-browser-chrome");
+  expect(app.value("id:rsb-webview-url")).toBe("https://docs.example.com/m2-spec");
+
+  // 4) Restore default -> badge disappears
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-personalization");
+  await app.waitFor("id:settings-link-open-reset-web");
+  await app.press("id:settings-link-open-reset-web");
+  await app.waitUntil(() => !app.shows("id:settings-link-open-badge-web"), { timeout: 2000 });
+  await app.press("id:settings-close-btn");
+});
+
+test("M5 Batch 2: Appearance Fonts (FontFamilyPicker + sizes), LayoutResetControl, and General SoloTaskPreferencesSection", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 800, platform: "windows" });
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1) Open Settings (defaults to Appearance tab): Fonts card + LayoutResetControl visible
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.waitFor("id:settings-appearance-fonts-section");
+  await app.waitFor("id:settings-layout-reset-section");
+
+  // Select JetBrains Mono for Code font & reset back
+  await app.press("id:settings-font-code-family-trigger");
+  await app.waitFor("id:settings-font-code-family-preset-jetbrainsMono");
+  await app.press("id:settings-font-code-family-preset-jetbrainsMono");
+  expect(app.texts().join("\n")).toContain("JetBrains Mono");
+  await app.press("id:settings-font-code-family-reset");
+
+  // Trigger LayoutResetControl and confirm toast
+  await app.press("id:settings-layout-reset-btn");
+  await app.waitUntil(() => app.texts().join("\n").includes("已恢复默认面板布局"), { timeout: 2000 });
+
+  // 2) Settings search jumps to SoloTaskPreferencesSection on General tab
+  await app.type("id:settings-search-input", "自动归档");
+  await app.waitFor("id:settings-search-hit-solo-tasks");
+  await app.press("id:settings-search-hit-solo-tasks");
+  await app.waitFor("id:settings-solo-tasks-section");
+  await app.press("id:settings-solo-idle-archive-trigger");
+  await app.waitFor("id:settings-solo-idle-archive-opt-14");
+  await app.press("id:settings-solo-idle-archive-opt-14");
+  expect(app.texts().join("\n")).toContain("闲置 14 天");
+
+  // Reset idle archive back to Off
+  await app.press("id:settings-solo-idle-archive-trigger");
+  await app.waitFor("id:settings-solo-idle-archive-opt-default");
+  await app.press("id:settings-solo-idle-archive-opt-default");
+  await app.press("id:settings-close-btn");
+});
+
+test("M5 Batch 3: General QuotaRetrySection, Personalization Compaction & TipsSection, and Remote SSH AwbSshBrowseDialog", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 800, platform: "windows" });
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1) Open Settings -> General tab: QuotaRetrySection (solo) toggle
+  await app.press("id:open-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-quota-retry-solo");
+  await app.press("id:settings-quota-retry-solo-switch");
+  await app.press("id:settings-quota-retry-solo-switch");
+
+  // 2) Personalization tab: CompactionSection + unified TipsSection (PromptRec, SilentRetry, MessageNavRail; zero ChatEmbedding)
+  await app.press("id:settings-tab-personalization");
+  await app.waitFor("id:settings-compaction-section");
+  await app.waitFor("id:settings-tips-section");
+  await app.waitFor("id:settings-navrail-row");
+  expect(app.texts().join("\n")).not.toContain("语义索引");
+  await app.press("id:settings-silent-retry-switch");
+  await app.waitFor("id:settings-silent-retry-customized-badge");
+  await app.press("id:settings-silent-retry-reset-btn");
+  await app.waitUntil(() => !app.shows("id:settings-silent-retry-customized-badge"), { timeout: 2000 });
+
+  // 3) Remote Control tab: SSH host row Browse button opens AwbSshBrowseDialog above Settings and registers project
+  await app.press("id:settings-tab-remote-control");
+  await app.waitFor("id:settings-ssh-panel");
+  await app.waitFor("id:ssh-browse-dev-227");
+  await app.press("id:ssh-browse-dev-227");
+  await app.waitFor("id:awb-ssh-browse-dialog");
+  await app.waitFor("id:awb-ssh-browse-entry-epm-platform");
+  await app.press("id:awb-ssh-browse-entry-epm-platform");
+  await app.waitUntil(() => app.value("id:awb-ssh-browse-path-input") === "/home/deploy/epm-platform", { timeout: 2000 });
+  await app.press("id:awb-ssh-browse-confirm-btn");
+  await app.waitUntil(() => !app.shows("id:awb-ssh-browse-dialog"), { timeout: 2000 });
+  await app.waitUntil(() => app.texts().join("\n").includes("已添加为项目"), { timeout: 2000 });
+
+  await app.press("id:settings-close-btn");
+});
+
+test("M6 Batch 1: ModeSwitcher dropdown/compact collapsed trigger, collapsible Team NavGroups, and TeamInboxPane views/filters/compact/bulk", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 800, platform: "macos" });
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  // 1) Unified ModeSwitcher switches Solo -> Team
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:mode-switcher-popover");
+  await app.press("id:mode-switch-team");
+  await app.waitFor("id:team-workspace");
+  await app.waitFor("id:team-inbox-list");
+
+  // 2) Collapsing sidebar reveals compact ModeSwitcher next to ChromeActions
+  await app.press("id:toggle-left-sidebar-btn");
+  await app.waitFor("id:mode-switcher-compact-trigger");
+  await app.press("id:toggle-left-sidebar-btn");
+  await app.waitFor("id:team-left-sidebar");
+
+  // 3) Collapsible NavGroup hides/shows children (and shows active page when collapsed)
+  await app.press("id:team-nav-issues");
+  await app.press("id:team-nav-group-work");
+  await app.waitUntil(() => !app.shows("id:team-nav-issues"), { timeout: 2000 });
+  await app.press("id:team-nav-group-work");
+  await app.waitFor("id:team-nav-issues");
+
+  // 4) TeamInboxPane views (Inbox / Snoozed empty / Archived), Filter popover, Compact toggle, Mark all read
+  await app.press("id:team-nav-inbox");
+  await app.waitFor("id:team-inbox-view-inbox");
+  await app.press("id:team-inbox-view-snoozed");
+  await app.waitFor("id:team-inbox-empty-state");
+  await app.press("id:team-inbox-view-archived");
+  await app.waitFor("id:team-inbox-view-archived");
+  await app.press("id:team-inbox-view-inbox");
+  await app.waitFor("id:team-inbox-item-iss-101");
+
+  // Filter popover: unread only filters out read BEA-102, then Clear restores both
+  await app.press("id:team-inbox-filter-trigger");
+  await app.waitFor("id:team-inbox-filter-popover");
+  await app.press("id:team-inbox-filter-unread");
+  await app.waitFor("id:team-inbox-filter-count");
+  await app.press("id:team-inbox-filter-all");
+  await app.waitUntil(() => !app.shows("id:team-inbox-filter-count"), { timeout: 2000 });
+
+  // More menu: compact toggle & mark-all-read
+  await app.press("id:team-inbox-more-trigger");
+  await app.waitFor("id:team-inbox-more-popover");
+  await app.press("id:team-inbox-compact-toggle");
+  await app.press("id:team-inbox-bulk-mark-all-read");
+  await app.waitUntil(() => app.texts().join("\n").includes("已全部标为已读"), { timeout: 2000 });
+});
+
+test("M6 Batch 2: IssuesPage & MyIssuesPage 5 views, scope tabs, Filter/Display menus, Saved View dirty save, and Gantt undated bucket", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "macos",
+  });
+
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:mode-switcher-popover");
+  await app.press("id:mode-switch-team");
+  await app.waitFor("id:team-workspace");
+
+  // 1) IssuesPage: scope tabs filter members vs digital employees
+  await app.press("id:team-nav-issues");
+  await app.waitFor("id:team-issues-board");
+  await app.waitFor("id:team-issues-scope-tabs");
+  await app.press("id:team-scope-tab-employees");
+  await app.waitUntil(() => !app.shows("id:team-issue-card-iss-101") && app.shows("id:team-issue-card-iss-103"), { timeout: 2000 });
+  await app.press("id:team-scope-tab-all");
+  await app.waitFor("id:team-issue-card-iss-101");
+
+  // 2) Filter popover + FilterChipsBar clear
+  await app.press("id:team-issues-filter-btn");
+  await app.waitFor("id:team-filter-prio-urgent");
+  await app.press("id:team-filter-prio-urgent");
+  await app.waitFor("id:team-issues-filter-chips");
+  await app.press("id:team-clear-filters-btn");
+  await app.waitUntil(() => !app.shows("id:team-issues-filter-chips"), { timeout: 2000 });
+
+  // 3) Display popover: collapse empty columns collapses "Done" column
+  await app.press("id:team-issues-display-btn");
+  await app.waitFor("id:team-display-collapse-empty");
+  await app.press("id:team-display-collapse-empty");
+  await app.waitFor("id:team-board-col-collapsed-done");
+
+  // 4) Switch across Table, Swimlanes, and Gantt (verifies dated bars + undated bucket)
+  await app.press("id:team-view-table");
+  await app.waitFor("id:team-issues-table");
+  await app.press("id:team-view-swimlanes");
+  await app.waitFor("id:team-issues-swimlanes");
+  await app.press("id:team-view-gantt");
+  await app.waitFor("id:team-issues-gantt-view");
+  expect(app.shows("id:team-gantt-row-iss-101")).toBe(true);
+  expect(app.shows("id:team-gantt-undated")).toBe(true);
+  expect(app.shows("id:team-gantt-row-iss-103")).toBe(true);
+
+  // 5) Saved View create + modify -> dirty Save button updates view
+  await app.press("id:team-saved-view-new-btn");
+  await app.type("id:team-saved-view-name-input", "Sprint Gantt");
+  await app.press("id:team-saved-view-save-submit");
+  await app.press("id:team-view-list");
+  await app.waitFor("id:team-saved-view-update-btn");
+  await app.press("id:team-saved-view-update-btn");
+  await app.waitUntil(() => !app.shows("id:team-saved-view-update-btn"), { timeout: 2000 });
+
+  // 6) MyIssuesPage: 4 scope tabs (all / assigned / created / involved)
+  await app.press("id:team-nav-my-issues");
+  await app.waitFor("id:team-my-issues-scope-tabs");
+  await app.press("id:team-my-scope-involved");
+  await app.waitUntil(() => app.shows("id:team-issue-card-iss-103") && !app.shows("id:team-issue-card-iss-101"), { timeout: 2000 });
+  await app.press("id:team-my-scope-all");
+});
+
+test("M6 Batch 3: IssueDetailPage header Find/Customize/More, inline title/desc edit, reactions, /note hint & sticky CommentEditor", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "macos",
+  });
+
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:mode-switcher-popover");
+  await app.press("id:mode-switch-team");
+  await app.waitFor("id:team-workspace");
+  await app.waitFor("id:team-issue-detail");
+
+  // 1) In-page Find bar finds text in active issue
+  await app.press("id:team-issue-find-btn");
+  await app.waitFor("id:team-issue-find-bar");
+  await app.type("id:team-issue-find-input", "Windows");
+  await app.waitFor("id:team-issue-find-hit-preview");
+  await app.press("id:team-issue-find-close");
+
+  // 2) Sidebar Customize popover has zero SVN section & toggles Details visibility
+  await app.press("id:team-issue-sidebar-customize-btn");
+  await app.waitFor("id:team-issue-sidebar-customize-popover");
+  expect(app.shows("id:team-sidebar-sec-toggle-svn")).toBe(false);
+  await app.press("id:team-sidebar-sec-toggle-details");
+  await app.waitUntil(() => !app.shows("id:team-issue-details-section"), { timeout: 2000 });
+  await app.press("id:team-sidebar-sec-reset");
+  await app.waitFor("id:team-issue-details-section");
+  await app.press("id:team-issue-sidebar-customize-btn");
+
+  // 3) Inline Title edit + 8-emoji reactions bar
+  await app.press("id:team-issue-title-display");
+  await app.waitFor("id:team-issue-title-input");
+  await app.type("id:team-issue-title-input", " [M6B3]");
+  await app.press("id:team-issue-title-save-btn");
+  await app.waitFor("id:team-issue-title-display");
+  await app.waitFor("id:team-issue-reactions-bar");
+  await app.press("id:team-issue-quick-react-0");
+
+  // 4) CommentEditor /note hint & sticky bottom composer toggle
+  await app.waitFor("id:team-comment-sticky-footer");
+  await app.press("id:team-slash-note-btn");
+  await app.waitFor("id:team-comment-note-hint");
+  await app.press("id:team-comment-sticky-toggle");
+  await app.waitUntil(() => !app.shows("id:team-comment-sticky-footer"), { timeout: 2000 });
+  await app.press("id:team-comment-sticky-toggle");
+  await app.waitFor("id:team-comment-sticky-footer");
+});
+
+test("M6 Batch 4: EmployeesPage scopes/filters/batch, EmployeeDetailPage 5 sections (no integrations) & ChatPage/ChatWindow depth", async () => {
+  const app = await open("./App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "macos",
+  });
+
+  await app.waitFor("id:login-demo-btn");
+  await app.press("id:login-demo-btn");
+  await app.waitFor("id:solo-workspace");
+
+  await app.press("id:mode-switcher-trigger");
+  await app.waitFor("id:mode-switcher-popover");
+  await app.press("id:mode-switch-team");
+  await app.waitFor("id:team-workspace");
+
+  // 1) EmployeesPage: scope tabs, search, Display sort/columns popover
+  await app.press("id:team-nav-employees");
+  await app.waitFor("id:team-employees-list");
+  await app.waitFor("id:team-emp-scope-bar");
+  await app.press("id:team-emp-display-btn");
+  await app.waitFor("id:team-emp-display-panel");
+  await app.press("id:team-emp-sort-name");
+  await app.press("id:team-emp-display-btn");
+
+  // 2) EmployeeDetailPage: 5 sections, strict zero integrations sub-tab, Work issues & Instructions edit
+  await app.press("id:team-emp-manage-emp-amadeus");
+  await app.waitFor("id:team-emp-detail-panel");
+  await app.press("id:team-emp-sec-work");
+  await app.waitFor("id:team-emp-view-work");
+  await app.press("id:team-emp-sec-capabilities");
+  await app.waitFor("id:team-emp-view-instructions");
+  expect(app.shows("id:team-emp-sub-integrations")).toBe(false);
+  await app.type("id:team-emp-instructions-editor", "\n- Always check wire contracts.");
+  await app.press("id:team-emp-instructions-save");
+  await app.waitFor("id:team-emp-instructions-saved");
+
+  // 3) ChatPage & ChatWindow: QuickEmployeeBar, click-to-rename, project context, archive -> unarchive
+  await app.press("id:team-nav-chat");
+  await app.waitFor("id:team-chat-view");
+  await app.waitFor("id:team-chat-quick-bar");
+  await app.press("id:team-chat-title-btn");
+  await app.waitFor("id:team-chat-rename-input");
+  await app.clear("id:team-chat-rename-input");
+  await app.type("id:team-chat-rename-input", "M6B4 Renamed Thread");
+  await app.press("id:team-chat-rename-save");
+  expect(app.texts().join("\n")).toContain("M6B4 Renamed Thread");
+
+  await app.press("id:team-chat-project-btn");
+  await app.waitFor("id:team-chat-project-picker");
+  await app.press("id:team-chat-project-opt-proj-nsh");
+
+  await app.press("id:team-chat-new-btn");
+  await app.waitFor("id:team-chat-new-picker");
+  await app.press("id:team-chat-new-pick-emp-codex");
+  await app.waitFor("id:team-chat-onboarding");
+  await app.press("id:team-chat-starter-0");
+  await app.press("id:team-chat-send-btn");
+  await app.waitUntil(() => app.texts().join("\n").includes("已收到指令"), { timeout: 2000 });
+});

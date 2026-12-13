@@ -1,6 +1,13 @@
 import { Picker, Scroll, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { AttentionDot } from "../../components/sidebar/AttentionDot";
+import { computeLiveSessionLampSignals } from "../../components/sidebar/RailPanelHost";
+import {
+  reorderPinnedSessionStep,
+  resolveSessionLamp,
+} from "../../components/sidebar/railPanelStore";
+import { SidebarTopNav } from "../../components/sidebar/SidebarTopNav";
 import { AppPopover, beatriceTooltip, requestConfirm, showToast } from "../../components/ui";
 import { tr } from "../../i18n";
 import {
@@ -9,7 +16,6 @@ import {
   archiveSoloSession,
   collapsedWorkspaceIds,
   connectionMode,
-  createSoloSession,
   createSoloSessionInWorkspace,
   createWorkspace,
   deleteSoloSession,
@@ -18,17 +24,17 @@ import {
   pinnedSessionsList,
   selectSoloSession,
   selectWorkspace,
+  sessions,
   sessionsForWorkspace,
-  sidebarSearchQuery,
   togglePinSession,
   toggleWorkspaceCollapsed,
   workspaces,
 } from "../../state/appStore";
 import { showArchivedSessions, soloView } from "../../state/m3Store";
 import { sessionMatchesTagFilter } from "../../state/taskTagsStore";
-import { activeTheme } from "../../theme/themeStore";
+import { activeTheme, themeColor } from "../../theme/themeStore";
 import type { SoloSessionItem } from "../../transport/types";
-import { TaskTagDots, TaskTagFilterBar } from "./TaskTagComponents";
+import { TaskTagDots } from "./TaskTagComponents";
 
 /** Beatrice Solo left sidebar matching SidebarTopNav + Pinned + collapsible Project tree. */
 export function SoloSidebarContent() {
@@ -129,9 +135,14 @@ export function SoloSidebarContent() {
     }
   }
 
-  function renderSessionRow(sess: () => SoloSessionItem, indented: boolean) {
+  const visiblePinned = () => pinnedSessionsList().filter((s) => sessionMatchesTagFilter(s.id));
+
+  function renderSessionRow(sess: () => SoloSessionItem, indented: boolean, pinnedIdx?: () => number) {
     const isSelected = () => soloView() === "chat" && activeSession()?.id === sess().id;
     const engineTag = () => (sess().engine === "codex" ? "CX" : "CC");
+    const lamp = () => resolveSessionLamp(sess().id, computeLiveSessionLampSignals());
+    const pinnedCount = () => visiblePinned().length;
+
     return (
       <View
         style={{
@@ -142,15 +153,23 @@ export function SoloSidebarContent() {
           paddingLeft: indented ? 6 : 6,
           paddingRight: 4,
           gap: 3,
-          backgroundColor: isSelected() ? tokens().sidebarItemActive : "transparent",
+          backgroundColor: isSelected()
+            ? themeColor("sidebar-item-active", tokens().sidebarItemActive)
+            : "transparent",
           borderWidth: 1,
-          borderColor: isSelected() ? tokens().borderDefault : "transparent",
+          borderColor: isSelected()
+            ? themeColor("sidebar-item-active-border", tokens().borderDefault)
+            : "transparent",
         }}
       >
         <Button
           testID={indented ? `solo-session-${sess().id}` : `solo-pinned-${sess().id}`}
           onPress={() => selectSoloSession(sess().id)}
-          hoverStyle={isSelected() ? undefined : { backgroundColor: tokens().sidebarItemHover }}
+          hoverStyle={
+            isSelected()
+              ? undefined
+              : { backgroundColor: themeColor("sidebar-item-hover", tokens().sidebarItemHover) }
+          }
           style={{
             flex: 1,
             minWidth: 0,
@@ -163,6 +182,9 @@ export function SoloSidebarContent() {
             gap: 5,
           }}
         >
+          <If when={lamp().dotTone !== null}>
+            <AttentionDot size={5} tone={lamp().dotTone ?? "done"} breathing />
+          </If>
           <If when={Boolean(sess().worktreeBranch)}>
             <Icon name="git-branch" size={11} color={tokens().info} />
           </If>
@@ -172,7 +194,9 @@ export function SoloSidebarContent() {
               minWidth: 0,
               fontSize: 13,
               fontWeight: isSelected() ? "600" : "400",
-              color: isSelected() ? tokens().sidebarItemActiveFg : tokens().textPrimary,
+              color: isSelected()
+                ? themeColor("sidebar-item-active-foreground", tokens().sidebarItemActiveFg)
+                : themeColor("foreground", tokens().textPrimary),
               numberOfLines: 1,
               textOverflow: "ellipsis",
             }}
@@ -184,6 +208,59 @@ export function SoloSidebarContent() {
             {engineTag()}
           </Text>
         </Button>
+
+        <If when={!indented && pinnedCount() > 1 && pinnedIdx !== undefined}>
+          <If when={(pinnedIdx?.() ?? 0) > 0}>
+            <Button
+              testID={`solo-pinned-up-${sess().id}`}
+              tooltip={beatriceTooltip(tr("sidebar.rail.moveUp"))}
+              accessibilityLabel={tr("sidebar.rail.moveUp")}
+              onPress={() =>
+                reorderPinnedSessionStep(
+                  visiblePinned(),
+                  sess().id,
+                  "up",
+                  sessions().filter((s) => s.pinned && !s.archived),
+                )
+              }
+              hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+              style={{
+                width: 18,
+                height: 18,
+                borderRadius: 9,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="arrow-up" size={10} color={tokens().textTertiary} />
+            </Button>
+          </If>
+          <If when={(pinnedIdx?.() ?? 0) < pinnedCount() - 1}>
+            <Button
+              testID={`solo-pinned-down-${sess().id}`}
+              tooltip={beatriceTooltip(tr("sidebar.rail.moveDown"))}
+              accessibilityLabel={tr("sidebar.rail.moveDown")}
+              onPress={() =>
+                reorderPinnedSessionStep(
+                  visiblePinned(),
+                  sess().id,
+                  "down",
+                  sessions().filter((s) => s.pinned && !s.archived),
+                )
+              }
+              hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
+              style={{
+                width: 18,
+                height: 18,
+                borderRadius: 9,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="arrow-down" size={10} color={tokens().textTertiary} />
+            </Button>
+          </If>
+        </If>
 
         <Button
           testID={indented ? `solo-pin-${sess().id}` : `solo-unpin-${sess().id}`}
@@ -259,162 +336,19 @@ export function SoloSidebarContent() {
 
   return (
     <View testID="solo-left-sidebar" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-      <View style={{ paddingHorizontal: 12, gap: 3, paddingBottom: 8 }}>
-        <Button
-          testID="solo-new-session-btn"
-          onPress={() => createSoloSession()}
-          hoverStyle={{ backgroundColor: tokens().sidebarItemHover }}
-          style={{
-            height: 32,
-            paddingHorizontal: 10,
-            borderRadius: 16,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Icon name="circle-plus" size={15} color={tokens().textSecondary} />
-            <Text style={{ fontSize: 14, fontWeight: "500", color: tokens().textPrimary }}>
-              {tr("solo.newSession")}
-            </Text>
-          </View>
-          <View
-            style={{
-              paddingHorizontal: 5,
-              paddingVertical: 1,
-              borderRadius: 4,
-              borderWidth: 1,
-              borderColor: tokens().borderSubtle,
-              backgroundColor: tokens().surfaceCard,
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().textTertiary }}>C</Text>
-          </View>
-        </Button>
-
-        <View
-          style={{
-            height: 32,
-            paddingHorizontal: 10,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: tokens().borderSubtle,
-            backgroundColor: tokens().surfaceCard,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 7,
-          }}
-        >
-          <Icon name="search" size={14} color={tokens().textTertiary} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Input
-              testID="solo-search-input"
-              value={sidebarSearchQuery()}
-              placeholder={tr("solo.searchPlaceholder")}
-              onChange={({ value }) => sidebarSearchQuery.set(value)}
-              style={{
-                backgroundColor: "transparent",
-                borderWidth: 0,
-                paddingVertical: 2,
-                fontSize: 13,
-                color: tokens().textPrimary,
-                placeholderColor: tokens().textTertiary,
-                caretColor: tokens().accentBg,
-              }}
-            />
-          </View>
-        </View>
-
-        <TaskTagFilterBar />
-
-        <Button
-          testID="solo-nav-automations"
-          onPress={() => soloView.set("automations")}
-          hoverStyle={
-            soloView() === "automations" ? undefined : { backgroundColor: tokens().sidebarItemHover }
-          }
-          style={{
-            height: 32,
-            paddingHorizontal: 10,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: soloView() === "automations" ? tokens().borderDefault : "transparent",
-            backgroundColor:
-              soloView() === "automations" ? tokens().sidebarItemActive : "transparent",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <Icon
-            name="timer"
-            size={15}
-            color={
-              soloView() === "automations" ? tokens().sidebarItemActiveFg : tokens().textSecondary
-            }
-          />
-          <Text
-            style={{
-              fontSize: 14,
-              fontWeight: soloView() === "automations" ? "600" : "400",
-              color:
-                soloView() === "automations" ? tokens().sidebarItemActiveFg : tokens().textPrimary,
-            }}
-          >
-            {tr("solo.nav.automations")}
-          </Text>
-        </Button>
-
-        <Button
-          testID="solo-nav-plugins"
-          onPress={() => soloView.set("plugins")}
-          hoverStyle={
-            soloView() === "plugins" ? undefined : { backgroundColor: tokens().sidebarItemHover }
-          }
-          style={{
-            height: 32,
-            paddingHorizontal: 10,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: soloView() === "plugins" ? tokens().borderDefault : "transparent",
-            backgroundColor: soloView() === "plugins" ? tokens().sidebarItemActive : "transparent",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <Icon
-            name="plug"
-            size={15}
-            color={soloView() === "plugins" ? tokens().sidebarItemActiveFg : tokens().textSecondary}
-          />
-          <Text
-            style={{
-              fontSize: 14,
-              fontWeight: soloView() === "plugins" ? "600" : "400",
-              color: soloView() === "plugins" ? tokens().sidebarItemActiveFg : tokens().textPrimary,
-            }}
-          >
-            {tr("solo.nav.plugins")}
-          </Text>
-        </Button>
-      </View>
+      <SidebarTopNav />
 
       <Scroll
         style={{ flex: 1, minHeight: 0 }}
         contentStyle={{ paddingHorizontal: 12, paddingBottom: 10, gap: 12 }}
       >
-        <If when={pinnedSessionsList().filter((s) => sessionMatchesTagFilter(s.id)).length > 0}>
+        <If when={visiblePinned().length > 0}>
           <View style={{ gap: 3 }}>
             <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textTertiary, paddingHorizontal: 8 }}>
               {tr("solo.pinned")}
             </Text>
-            <Each
-              of={pinnedSessionsList().filter((s) => sessionMatchesTagFilter(s.id))}
-              key={(sess) => sess.id}
-            >
-              {(sess) => renderSessionRow(sess, false)}
+            <Each of={visiblePinned()} key={(sess) => sess.id}>
+              {(sess, idx) => renderSessionRow(sess, false, idx)}
             </Each>
           </View>
         </If>

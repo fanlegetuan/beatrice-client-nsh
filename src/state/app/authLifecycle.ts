@@ -1,4 +1,5 @@
 import { Storage } from "nsh";
+import { notifyTeamInboxItems, seedSeenTeamInboxItems } from "../../app/notificationsController";
 import { initI18n, tr } from "../../i18n";
 import {
   activeChatId,
@@ -44,9 +45,12 @@ import { loginAwb, logoutAwbSession, normalizeUrl } from "../../transport/contro
 import {
   DEMO_CAPABILITIES,
   DEMO_CREDENTIALS,
+  DEMO_ERROR_RETRY_TEXT,
   DEMO_FILE_CONTENTS,
   DEMO_FS_TREE,
   DEMO_INITIAL_MESSAGES,
+  DEMO_PENDING_PLAN_TEXT,
+  DEMO_PLAN_TODOS,
   DEMO_QUOTA,
   DEMO_REVIEW_EVIDENCE,
   DEMO_SESSIONS,
@@ -60,7 +64,12 @@ import { fetchAgentCapabilities, fetchQuotaStatus, listNodeWorkspaces, listSshHo
 import { fetchInterruptedResumeCandidates } from "../../transport/nodeM3Client";
 import { recordClientLog, reportSilentError } from "../diagnosticsStore";
 import { clearExtrasForRealMode, resetRightSidebarExtrasDemo } from "../rightSidebarExtrasStore";
-import { hydrateFollowUpBehaviorForAccount } from "../soloInteractionStore";
+import {
+  errorRetryTextBySession,
+  hydrateFollowUpBehaviorForAccount,
+  pendingPlanBySession,
+  todosBySession,
+} from "../soloInteractionStore";
 import { hydrateTaskTags, seedDemoTaskTags } from "../taskTagsStore";
 import {
   hydrateAutomationsForAccount,
@@ -73,6 +82,8 @@ import { fetchTeamInbox, fetchTeamSpaces, startTeamEventStream } from "../../tra
 import { loadRealTeamSpaceSettings, seedDemoTeamSpaceSettings } from "../teamSpaceSettingsStore";
 import { loadTeamTemplatesAction, seedDemoTeamWaveC } from "../teamWaveCStore";
 import { loadRealWaveDData, loadWaveDPrefsFromStorage, seedDemoWaveDState } from "../settingsWaveDStore";
+import { startIdleArchiveSweepScheduler } from "../../features/settings/settingsAppearanceSoloModel";
+import { hydrateQuotaRetryFromServer } from "../../features/settings/settingsAdvancedBatchModel";
 import {
   accountNamespace,
   hydrateMissingUiPreferences,
@@ -83,12 +94,22 @@ import {
   setActivePersistenceOwner,
   type PersistedUiPrefKey,
 } from "../persistence";
+import { hydrateChatBannerPrefs, setLiveSessionError } from "../chatBannersStore";
+import { hydrateRichAnswerState } from "../richAnswerStore";
+import { hydrateModelPrefsForAccount } from "../modelPrefsStore";
+import { hydrateManualPinnedOrderForAccount } from "../../components/sidebar/railPanelStore";
+import { hydrateOpenRightSidebarTabsForAccount } from "../../features/right-sidebar/rightSidebarChromeModel";
+import { isStorageErrorLikelyCredentialFailure } from "../../components/layout/shellBannersModel";
+import { restoreDetachedSidebarWindowIfNeeded } from "../../components/layout/sidebarWindowModel";
+import { appBootstrapHydrated, appHasPersistedSessionHint } from "../../components/splash/splashModel";
+import { isAvailable as isDesktopWindowAvailable } from "nsh/desktop";
 import type { AwbSessionCredentials, SoloMessage, SoloSessionItem, SoloWorkspaceItem } from "../../transport/types";
 import {
   STORAGE_CREDS_KEY,
   STORAGE_CP_URL_KEY,
   getNativeStore,
   credentials,
+  credentialStoreUnavailable,
   connectionMode,
   authBusy,
   authError,
@@ -135,6 +156,7 @@ import {
   setTeamSseRuntime,
 } from "./coreSignals";
 import { navigateFilesDir, refreshReviewEvidence } from "./workspaceActions";
+import { sweepIdleSoloSessionsAction } from "./soloIdleArchiveAction";
 import { openIssue, switchActiveSpace } from "./teamShellActions";
 
 let initialized = false;
@@ -157,6 +179,8 @@ export function bootstrapApp(): void {
     "leftSidebarWidth",
     "leftSidebarRail",
     "rightSidebarWidth",
+    "rightSidebarDetached",
+    "rightSidebarWindowLastOpen",
   ];
   for (const key of keys) {
     const val = loadPreference(key);
@@ -187,17 +211,31 @@ async function hydrateAsyncPreferences(): Promise<void> {
     if (savedUrl && savedUrl.trim()) {
       loginCpUrl.set(savedUrl.trim());
     }
-    const rawCreds = await Storage.getItem(STORAGE_CREDS_KEY);
+    let rawCreds: string | null = null;
+    try {
+      rawCreds = await Storage.getItem(STORAGE_CREDS_KEY);
+      credentialStoreUnavailable.set(false);
+    } catch (err) {
+      if (isStorageErrorLikelyCredentialFailure(err)) {
+        credentialStoreUnavailable.set(true);
+      }
+      reportSilentError("auth.readCreds", err);
+    }
     if (rawCreds) {
+      appHasPersistedSessionHint.set(true);
       const parsed = JSON.parse(rawCreds) as AwbSessionCredentials;
       if (parsed?.nodeAccessToken && parsed.controlPlaneUrl) {
         credentials.set(parsed);
         connectionMode.set("real");
         await loadRealWorkspaceAndTeam(parsed);
       }
+    } else {
+      appHasPersistedSessionHint.set(false);
     }
   } catch {
     // Keep clean login state
+  } finally {
+    appBootstrapHydrated.set(true);
   }
 }
 
@@ -226,8 +264,18 @@ export async function signInReal(): Promise<boolean> {
     credentials.set(creds);
     connectionMode.set("real");
     loginPassword.set("");
-    await Storage.setItem(STORAGE_CP_URL_KEY, normalizedCp);
-    await Storage.setItem(STORAGE_CREDS_KEY, JSON.stringify(creds));
+    await Storage.setItem(STORAGE_CP_URL_KEY, normalizedCp).catch((err) =>
+      reportSilentError("auth.saveCpUrl", err),
+    );
+    try {
+      await Storage.setItem(STORAGE_CREDS_KEY, JSON.stringify(creds));
+      credentialStoreUnavailable.set(false);
+    } catch (err) {
+      if (isStorageErrorLikelyCredentialFailure(err)) {
+        credentialStoreUnavailable.set(true);
+      }
+      reportSilentError("auth.saveCreds", err);
+    }
     await loadRealWorkspaceAndTeam(creds);
     recordClientLog("info", "auth", `Signed in user=${username}`);
     return true;
@@ -244,10 +292,12 @@ export async function signInReal(): Promise<boolean> {
 export function enterDemoMode(): void {
   clearTimers();
   resetAccountScopedStores();
+  credentialStoreUnavailable.set(false);
   authError.set(null);
   signedOutReason.set(null);
   connectionMode.set("demo");
   credentials.set({ ...DEMO_CREDENTIALS });
+  restoreDetachedSidebarWindowIfNeeded(isDesktopWindowAvailable);
   recordClientLog("info", "auth", "Entered local interactive demo mode");
   capabilitiesByEngine.set({
     "claude-code": DEMO_CAPABILITIES["claude-code"],
@@ -341,11 +391,44 @@ export function enterDemoMode(): void {
       updatedAt: "2 分钟前",
     },
   ]);
+  pendingPlanBySession.set({
+    "sess-demo-plan": {
+      requestId: "req-demo-plan-1",
+      sessionId: "sess-demo-plan",
+      plan: DEMO_PENDING_PLAN_TEXT,
+      editedPlan: DEMO_PENDING_PLAN_TEXT,
+      planFilePath: ".beatrice/plan-m2.md",
+      viewerState: "half",
+      lastExpandedState: "half",
+      feedbackDraft: "",
+      previousPermissionMode: "default",
+      status: "pending",
+      isDemo: true,
+    },
+  });
+  todosBySession.set({
+    "sess-demo-plan": {
+      items: DEMO_PLAN_TODOS.map((item) => ({ ...item })),
+      source: "todo_write",
+      sealed: false,
+      expanded: false,
+    },
+  });
+  errorRetryTextBySession.set({
+    "sess-demo-error": DEMO_ERROR_RETRY_TEXT,
+  });
+  setLiveSessionError("sess-demo-error", {
+    message:
+      'API Error: 504 Gateway Timeout {"error":{"message":"Execution node gateway timed out while syncing snapshot. Check status at https://status.example.com/incident/42 (token=sk-live-secret-99887766)."}}',
+    retryText: DEMO_ERROR_RETRY_TEXT,
+    queuedSendRecovery: false,
+  });
 }
 
 async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<void> {
   clearTimers();
   resetAccountScopedStores();
+  restoreDetachedSidebarWindowIfNeeded(isDesktopWindowAvailable);
   const ownerNs = accountNamespace(creds);
   setActivePersistenceOwner(ownerNs);
   await Promise.all([
@@ -356,9 +439,20 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
     hydrateAutomationsForAccount(ownerNs),
     hydrateFollowUpBehaviorForAccount(ownerNs),
     hydrateTeamDevicePrefsForAccount(ownerNs),
+    hydrateChatBannerPrefs(ownerNs),
+    hydrateRichAnswerState(ownerNs),
+    hydrateModelPrefsForAccount(ownerNs),
+    hydrateManualPinnedOrderForAccount(ownerNs),
+    hydrateOpenRightSidebarTabsForAccount(ownerNs),
   ]).catch((err) => reportSilentError("hydrate.accountPrefs", err));
   loadPersonalPrefsFromStorage(ownerNs);
-  loadWaveDPrefsFromStorage(ownerNs);
+  await loadWaveDPrefsFromStorage(ownerNs);
+  void hydrateQuotaRetryFromServer({
+    mode: "real",
+    creds,
+    refreshToken: refreshCurrentCredentials,
+    explicitOwner: ownerNs,
+  });
 
   try {
     const [wsList, savedSshList, ccCap, cxCap, quota, hosts] = await Promise.all([
@@ -410,6 +504,7 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
       const firstActive = hydrated.sessions.find((s) => !s.archived) ?? hydrated.sessions[0];
       activeSessionId.set(firstActive.id);
       activeWorkspaceId.set(firstActive.workspaceId);
+      sweepIdleSoloSessionsAction();
     } else {
       activeWorkspaceId.set(activeList[0].id);
       const defaultModel = ccCap.defaultModel || "claude-sonnet-4-6";
@@ -428,6 +523,9 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
       messagesBySession.set({ [firstSess.id]: [] });
       persistRealAccountState(ownerNs, nativeStore, [firstSess], { [firstSess.id]: [] });
     }
+    startIdleArchiveSweepScheduler(() => {
+      sweepIdleSoloSessionsAction();
+    });
     interruptedCandidates.set([]);
     clearExtrasForRealMode();
     nodeConnectionState.set("connected");
@@ -481,6 +579,9 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
   try {
     const loadedSpaces = await fetchTeamSpaces(creds, refreshCurrentCredentials);
     spaces.set(loadedSpaces);
+    void manageInboxP2Action("real", creds, { kind: "refresh-summary" }, refreshCurrentCredentials).catch((err) =>
+      reportSilentError("team.loadUnreadSummary", err),
+    );
     if (loadedSpaces[0]) {
       const spId = loadedSpaces[0].id;
       activeSpaceId.set(spId);
@@ -518,6 +619,7 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
           ),
         ]);
         teamInbox.set(inbox);
+        seedSeenTeamInboxItems(spId, inbox);
         if (inbox[0]) {
           await openIssue(inbox[0].issue_id);
         }
@@ -527,6 +629,7 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
         reportSilentError("team.loadWaveD", err),
       );
     }
+
     sseState.set("closed");
     const dispatcher = createTeamSseDispatcher({
       getActiveSpaceId: () => activeSpaceId(),
@@ -613,9 +716,20 @@ async function loadRealWorkspaceAndTeam(creds: AwbSessionCredentials): Promise<v
       },
       refreshInbox: (spId) => {
         const cur = credentials();
-        if (!cur || !spId) return;
+        if (!cur || !spId || spId !== activeSpaceId()) return;
         void fetchTeamInbox(cur, spId, refreshCurrentCredentials)
-          .then((items) => teamInbox.set(items))
+          .then((items) => {
+            if (spId !== activeSpaceId()) return;
+            const prev = teamInbox();
+            teamInbox.set(items);
+            const spName = spaces().find((s) => s.id === spId)?.name ?? tr("app.title");
+            void notifyTeamInboxItems({
+              spaceId: spId,
+              spaceName: spName,
+              prevItems: prev,
+              nextItems: items,
+            });
+          })
           .catch((err) => reportSilentError("sse.refreshInbox", err));
       },
       refreshInboxUnreadSummary: () => {
@@ -758,6 +872,7 @@ export async function signOut(): Promise<void> {
   realPersister.flush();
   clearTimers();
   resetAccountScopedStores();
+  credentialStoreUnavailable.set(false);
   settingsOpen.set(false);
   credentials.set(null);
   signedOutReason.set(null);

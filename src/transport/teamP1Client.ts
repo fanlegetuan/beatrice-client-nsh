@@ -25,6 +25,9 @@ export interface IssueTimelineEntry {
   content?: string;
   author_type?: string;
   author_id?: string;
+  comment_type?: string;
+  thread_root_id?: string | null;
+  deleted_at?: string | null;
   resolved_at?: string | null;
   reactions?: Array<{ emoji: string; count: number; reacted?: boolean }>;
   details?: Record<string, unknown>;
@@ -302,6 +305,12 @@ export interface ProjectCloudFileEntry {
   name: string;
   kind: "file" | "dir";
   size_bytes?: number;
+  blob_oid?: string;
+  item_count?: number;
+  conflict_of?: string;
+  updated_by_type?: string;
+  updated_by_id?: string;
+  issue_id?: string | null;
   updated_at?: string;
 }
 
@@ -516,29 +525,24 @@ export async function fetchSpaceSystemWakeupConfig(
   return {
     builtin_instruction: String(data?.builtin_instruction ?? "Notify parent issue when all child issues complete."),
     customized: typeof data?.customized === "number" ? data.customized : Number(data?.customized ?? 0) || 0,
-    instruction_max_bytes: typeof data?.instruction_max_bytes === "number" ? data.instruction_max_bytes : 2000,
+    instruction_max_bytes: typeof data?.instruction_max_bytes === "number" ? data.instruction_max_bytes : 4000,
   };
 }
 
 export async function saveSpaceSystemWakeupConfig(
   creds: AwbSessionCredentials,
   spaceId: string,
-  enabled: boolean,
-  customInstruction: string | null,
+  enabled: boolean | undefined,
+  customInstruction: string | null | undefined,
   refreshToken?: RefreshTokenFn,
 ): Promise<void> {
+  const settings: Record<string, unknown> = {};
+  if (enabled !== undefined) settings.system_wakeup_child_done = enabled ? null : false;
+  if (customInstruction !== undefined) settings.system_wakeup_child_done_instruction = customInstruction?.trim() || null;
   await teamRequest(
     creds,
     `/team/v1/spaces/${encodeURIComponent(spaceId)}`,
-    {
-      method: "PATCH",
-      body: {
-        settings: {
-          system_wakeup_child_done: enabled ? null : false,
-          system_wakeup_child_done_instruction: customInstruction?.trim() || null,
-        },
-      },
-    },
+    { method: "PATCH", body: { settings } },
     refreshToken,
   );
 }
@@ -671,12 +675,42 @@ export async function deleteSpaceVcsConnection(
   );
 }
 
+export interface TeamMeSettings {
+  id: string;
+  username?: string;
+  display_name?: string;
+  profile_description?: string;
+  timezone?: string;
+  onboarded_at?: string | null;
+  solo_team_tools?: boolean;
+  solo_quota_auto_resume?: boolean;
+  team_quota_auto_retry?: boolean;
+}
+
+export async function fetchTeamMeSettings(
+  creds: AwbSessionCredentials,
+  refreshToken?: RefreshTokenFn,
+): Promise<TeamMeSettings> {
+  return teamRequest<TeamMeSettings>(creds, "/team/v1/me", { method: "GET" }, refreshToken);
+}
+
 export async function patchTeamMeSettings(
   creds: AwbSessionCredentials,
-  patch: { solo_team_tools?: boolean; team_quota_auto_retry?: boolean; profile_description?: string; timezone?: string },
+  patch: {
+    solo_team_tools?: boolean;
+    solo_quota_auto_resume?: boolean;
+    team_quota_auto_retry?: boolean;
+    profile_description?: string;
+    timezone?: string;
+  },
   refreshToken?: RefreshTokenFn,
-): Promise<void> {
-  await teamRequest(creds, "/team/v1/me", { method: "PATCH", body: patch }, refreshToken);
+): Promise<TeamMeSettings | undefined> {
+  return teamRequest<TeamMeSettings | undefined>(
+    creds,
+    "/team/v1/me",
+    { method: "PATCH", body: patch },
+    refreshToken,
+  );
 }
 
 export async function previewShareLinkJoin(
@@ -762,9 +796,29 @@ export interface EmployeeLocalSkill {
   disabled: boolean;
 }
 
+export interface SpaceUsageTotalsFields {
+  run_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens?: number;
+  cache_creation_tokens?: number;
+  cost_usd?: number;
+  total_seconds?: number;
+  duration_count?: number;
+  failed_count?: number;
+  cancelled_count?: number;
+  issue_count?: number;
+}
+
 export interface SpaceUsageOverviewPayload {
-  daily: Array<{ date: string; run_count: number; input_tokens: number; output_tokens: number; cost_usd?: number }>;
-  by_employee: Array<{ employee_id: string; name: string; run_count: number; input_tokens: number; output_tokens: number }>;
+  daily: Array<SpaceUsageTotalsFields & { date: string }>;
+  by_employee: Array<SpaceUsageTotalsFields & { employee_id: string; name: string; archived?: boolean }>;
+  by_squad?: Array<
+    SpaceUsageTotalsFields & {
+      squad_id: string;
+      members?: Array<SpaceUsageTotalsFields & { employee_id: string }>;
+    }
+  >;
   failures_daily: Array<{ date: string; status: string; failure_reason: string; run_count: number }>;
   failures_by_employee: Array<{ employee_id: string; name: string; status: string; failure_reason: string; run_count: number }>;
   failed_runs: {
@@ -773,8 +827,13 @@ export interface SpaceUsageOverviewPayload {
       employee_id?: string;
       status: string;
       reason: string;
+      issue_id?: string | null;
       issue_identifier: string | null;
       issue_title: string | null;
+      issue_deleted?: boolean;
+      chat_id?: string | null;
+      chat_title?: string | null;
+      completed_at?: string | null;
       created_at?: string;
     }>;
     hidden: Array<{ employee_id: string; reason: string; cause: string; run_count: number }>;
@@ -901,18 +960,30 @@ export async function fetchSpaceUsageOverview(
   creds: AwbSessionCredentials,
   spaceId: string,
   days = 30,
-  tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  tz?: string,
   refreshToken?: RefreshTokenFn,
+  projectId?: string,
 ): Promise<SpaceUsageOverviewPayload> {
+  let viewerTz = tz;
+  if (!viewerTz) {
+    try {
+      viewerTz = new Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch {
+      viewerTz = "UTC";
+    }
+  }
+  const params = new URLSearchParams({ days: String(days), tz: viewerTz });
+  if (projectId?.trim()) params.set("project_id", projectId.trim());
   const data = await teamRequest<Partial<SpaceUsageOverviewPayload>>(
     creds,
-    `/team/v1/spaces/${encodeURIComponent(spaceId)}/usage/overview?days=${days}&tz=${encodeURIComponent(tz)}`,
+    `/team/v1/spaces/${encodeURIComponent(spaceId)}/usage/overview?${params.toString()}`,
     {},
     refreshToken,
   );
   return {
     daily: Array.isArray(data?.daily) ? data.daily : [],
     by_employee: Array.isArray(data?.by_employee) ? data.by_employee : [],
+    by_squad: Array.isArray(data?.by_squad) ? data.by_squad : [],
     failures_daily: Array.isArray(data?.failures_daily) ? data.failures_daily : [],
     failures_by_employee: Array.isArray(data?.failures_by_employee) ? data.failures_by_employee : [],
     failed_runs: {

@@ -5,40 +5,95 @@ import {
   AppMenu,
   AppMenuItem,
   AppMenuSeparator,
-  AppPopover,
   beatriceTooltip,
   requestConfirm,
   showToast,
 } from "../../components/ui";
+import { ContentHeader } from "../../components/layout/ContentHeader";
+import { FadeSwitcher } from "../../components/layout/FadeSwitcher";
+import { ShellBanners } from "../../components/layout/ShellBanners";
+import { rightSidebarDetached } from "../../components/layout/sidebarWindowModel";
+import { WINDOW_NO_DRAG_DESKTOP } from "../../components/layout/windowDrag";
+import { EditGoalDialog, GoalIndicator } from "../../components/new-chat/GoalIndicator";
+import { NewGoalDialog } from "../../components/new-chat/NewGoalDialog";
+import { AddRemoteProjectModalHost } from "./AddRemoteProjectModalHost";
 import { tr } from "../../i18n";
 import {
   activeMessages,
+  activeModelsForSession,
   activeSession,
   activeWorkspace,
   archiveSoloSession,
+  cancelAwbQuotaAutoResume,
+  composerDraft,
+  connectionMode,
+  continueAfterTailError,
+  credentialSwitchWaitBySession,
+  credentials,
   deleteSoloSession,
+  diagnoseSessionError,
   dismissAllInterruptedCandidates,
+  dismissLiveSessionError,
+  dismissTailErrorMessage,
+  ensureRightSidebarVisible,
   interruptedCandidates,
+  isStreaming,
   leftSidebarCollapsed,
+  leftSidebarRail,
+  leftSidebarWidth,
+  liveErrorBySession,
+  pauseSessionGoal,
+  refreshCurrentCredentials,
+  refreshReviewEvidence,
   renameSession,
   resumeInterruptedCandidate,
+  resumeSessionGoal,
+  retryLastFailedTurn,
   rightSidebarOpen,
   rightSidebarTab,
+  sessions,
+  setCredentialSwitchWait,
   setSessionGoal,
-  terminalPanelVisible,
+  settingsOpen,
+  settingsTab,
   togglePinSession,
-  toggleTerminalPanel,
+  updateSessionGoal,
 } from "../../state/appStore";
 import { soloView } from "../../state/m3Store";
 import { closeFindBar, findBarOpen, openFindBar } from "../../state/findInPageStore";
 import { openLearnSkillModal } from "../../state/rightSidebarExtrasStore";
-import { branchTreeModalOpen } from "../../state/soloInteractionStore";
-import { RADIUS } from "../../theme/scale";
+import {
+  branchTreeModalOpen,
+  closeEditGoalDialog,
+  closeNewGoalDialog,
+  editGoalDialogModal,
+  newGoalDialogModal,
+  openEditGoalDialog,
+  openNewGoalDialog,
+  pendingAskBySession,
+  pendingPlanBySession,
+  queuedMessagesBySession,
+  removeQueuedMessage,
+} from "../../state/soloInteractionStore";
+import { FONT, RADIUS, SPACE } from "../../theme/scale";
 import { activeTheme, themeColor } from "../../theme/themeStore";
+import { ErrorBanner } from "../../components/chat/ErrorBanner";
+import { ds8CompactButtonAppearance } from "../../components/chat/ErrorNotice";
+import {
+  ContextUsageNoticeBanner,
+  CredentialSwitchWaitBanner,
+  ErrorTailErrorBanner,
+  InterruptedTurnBanner,
+  WorktreeRestoreBanner,
+} from "../../components/chat/ChatBanners";
+import {
+  APP_EXIT_INTERRUPTED_REASON,
+  computeSessionContextUsagePct,
+  resolvePromotedTailErrorMessage,
+} from "../../components/chat/chatErrorsModel";
 import { AutomationsView } from "./AutomationsView";
 import { BeatriceComposer } from "./BeatriceComposer";
 import { FindInPageBar } from "./FindInPageBar";
-import { MediaLightboxModal } from "./MediaLightboxModal";
 import { NewChatHomeView } from "./NewChatHomeView";
 import { PendingQueueBar } from "./PendingQueueBar";
 import { PluginsSkillsView } from "./PluginsSkillsView";
@@ -59,8 +114,7 @@ export function SoloWorkspace() {
   const hasMessages = () => activeMessages().length > 0;
   const editingTitle = signal(false);
   const titleDraft = signal("");
-  const editingGoal = signal(false);
-  const goalDraft = signal("");
+  const chatAreaTopY = signal(46);
 
   function startRename(): void {
     const cur = activeSession();
@@ -77,14 +131,6 @@ export function SoloWorkspace() {
     editingTitle.set(false);
   }
 
-  function commitGoal(): void {
-    const cur = activeSession();
-    if (cur && goalDraft().trim()) {
-      setSessionGoal(cur.id, goalDraft(), "active");
-    }
-    editingGoal.set(false);
-  }
-
   async function handleMenuDeleteSession(): Promise<void> {
     const cur = activeSession();
     if (!cur) return;
@@ -99,39 +145,29 @@ export function SoloWorkspace() {
     showToast({ title: `${tr("toast.sessionDeleted")}: ${cur.title}`, tone: "info" });
   }
 
+  const hasHeader = () =>
+    soloView() === "automations" ||
+    soloView() === "plugins" ||
+    (soloView() === "chat" && hasMessages());
+
   return (
     <View testID="solo-workspace" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-      <View
-        style={{
-          height: 46,
-          paddingHorizontal: 16,
-          borderBottomWidth: soloView() !== "chat" || hasMessages() ? 1 : 0,
-          borderColor: tokens().borderSubtle,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-        }}
+      <ContentHeader
+        testID="solo-content-header"
+        sidebarVisible={!leftSidebarCollapsed() && !leftSidebarRail()}
+        showCollapsedActions={leftSidebarCollapsed() || leftSidebarRail()}
+        isSidebarRail={leftSidebarRail() && !leftSidebarCollapsed()}
+        sidebarWidth={leftSidebarWidth()}
+        hasHeaderContent={hasHeader()}
+        rightSidebarAvailable={soloView() === "chat"}
+        reserveRightChrome={!(rightSidebarOpen() && !rightSidebarDetached() && soloView() === "chat")}
+        topRightToggleCount={soloView() === "chat" ? 2 : 0}
+        showBorder={hasHeader()}
       >
-        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <If when={leftSidebarCollapsed()}>
-            <Button
-              testID="toggle-left-sidebar-btn"
-              tooltip={beatriceTooltip(tr("tooltip.expandSidebar"), "Mod+B")}
-              onPress={() => leftSidebarCollapsed.set(false)}
-              hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 8,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Icon name="panel-left" size={15} color={tokens().textSecondary} />
-            </Button>
-          </If>
-
+        <View
+          desktop={WINDOW_NO_DRAG_DESKTOP}
+          style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 8 }}
+        >
           <If when={soloView() === "automations"}>
             <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("solo.nav.automations")}
@@ -276,7 +312,10 @@ export function SoloWorkspace() {
           </If>
         </View>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
+        <View
+          desktop={WINDOW_NO_DRAG_DESKTOP}
+          style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}
+        >
           <If when={soloView() === "chat"}>
             <If when={activeSession()}>
               {(cur) => <TaskTagAssignPopover sessionId={cur().id} />}
@@ -349,83 +388,39 @@ export function SoloWorkspace() {
               />
             </Button>
 
-            <AppPopover
-              testID="solo-goal-popover"
-              open={editingGoal()}
-              placement="bottom"
-              align="end"
-              onOpenChange={({ open }) => {
-                if (open) {
-                  goalDraft.set(activeSession()?.goal?.objective ?? "");
+            <Button
+              testID="solo-goal-btn"
+              tooltip={beatriceTooltip(
+                activeSession()?.goal ? tr("goal.editGoal.trigger") : tr("goal.newGoalMenuItem"),
+              )}
+              onPress={() => {
+                const cur = activeSession();
+                if (!cur) return;
+                if (cur.goal) {
+                  openEditGoalDialog(cur.id);
+                } else {
+                  openNewGoalDialog({ sessionId: cur.id, initialObjective: composerDraft() });
                 }
-                editingGoal.set(open);
               }}
-              trigger={
-                <Button
-                  testID="solo-goal-btn"
-                  hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-                  style={{
-                    height: 28,
-                    paddingHorizontal: 8,
-                    borderRadius: 8,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 5,
-                  }}
-                >
-                  <Icon
-                    name="target"
-                    size={14}
-                    color={activeSession()?.goal ? tokens().accentBg : tokens().textSecondary}
-                  />
-                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-                    {tr("solo.goalAction")}
-                  </Text>
-                </Button>
-              }
+              hoverStyle={{ backgroundColor: tokens().surfaceHover }}
+              style={{
+                height: 28,
+                paddingHorizontal: 8,
+                borderRadius: 8,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 5,
+              }}
             >
-              <View testID="solo-goal-editor" style={{ width: 290, gap: 8 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <Icon name="target" size={14} color={tokens().accentBg} />
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
-                    {tr("solo.goalAction")}
-                  </Text>
-                </View>
-                <Input
-                  testID="solo-goal-input"
-                  value={goalDraft()}
-                  placeholder={tr("solo.goalPlaceholder")}
-                  onChange={({ value }) => goalDraft.set(value)}
-                  onSubmit={commitGoal}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    borderColor: tokens().chatInputBorder,
-                    backgroundColor: tokens().chatInputBg,
-                    fontSize: 13,
-                    color: tokens().textPrimary,
-                  }}
-                />
-                <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 6 }}>
-                  <Button
-                    testID="solo-goal-save-btn"
-                    onPress={commitGoal}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                      backgroundColor: tokens().accentBg,
-                    }}
-                  >
-                    <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().accentFg }}>
-                      {tr("solo.goalSave")}
-                    </Text>
-                  </Button>
-                </View>
-              </View>
-            </AppPopover>
+              <Icon
+                name="target"
+                size={14}
+                color={activeSession()?.goal ? tokens().accentBg : tokens().textSecondary}
+              />
+              <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                {tr("solo.goalAction")}
+              </Text>
+            </Button>
 
             <If when={activeSession()}>
               {(cur) => (
@@ -506,8 +501,7 @@ export function SoloWorkspace() {
               testID="solo-savepoints-btn"
               tooltip={beatriceTooltip(tr("tooltip.savepoints"))}
               onPress={() => {
-                rightSidebarTab.set("savepoints");
-                rightSidebarOpen.set(true);
+                ensureRightSidebarVisible("savepoints");
               }}
               hoverStyle={{ backgroundColor: tokens().surfaceHover }}
               style={{
@@ -521,133 +515,34 @@ export function SoloWorkspace() {
               <Icon name="history" size={15} color={tokens().textSecondary} />
             </Button>
           </If>
-
-          {/* Upstream TerminalToggleButton: icon-only SquareTerminal, selected background while the
-              terminal is on screen; only in the session view (`rightSidebarAvailable`). */}
-          <If when={soloView() === "chat"}>
-            <Button
-              testID="solo-terminal-toggle-btn"
-              accessibilityLabel={terminalPanelVisible() ? tr("rsb.term.hidePanel") : tr("rsb.term.showPanel")}
-              tooltip={beatriceTooltip(
-                terminalPanelVisible() ? tr("rsb.term.hidePanel") : tr("rsb.term.showPanel"),
-                "Ctrl+`",
-              )}
-              onPress={toggleTerminalPanel}
-              hoverStyle={{ backgroundColor: themeColor("titlebar-button-hover", tokens().surfaceHover) }}
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: RADIUS.md,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: terminalPanelVisible() ? tokens().surface : "transparent",
-              }}
-            >
-              <Icon
-                name="square-terminal"
-                size={16}
-                color={
-                  terminalPanelVisible()
-                    ? tokens().textPrimary
-                    : themeColor("titlebar-icon", tokens().textSecondary)
-                }
-              />
-            </Button>
-          </If>
-          <Button
-            testID="toggle-right-sidebar-btn"
-            tooltip={beatriceTooltip(tr("tooltip.toggleRightSidebar"), "Mod+J")}
-            onPress={() => rightSidebarOpen.set(!rightSidebarOpen())}
-            hoverStyle={{ backgroundColor: tokens().surfaceHover }}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon
-              name="panel-right"
-              size={15}
-              color={rightSidebarOpen() ? tokens().textPrimary : tokens().textSecondary}
-            />
-          </Button>
         </View>
-      </View>
+      </ContentHeader>
 
-      <If when={soloView() === "chat" ? activeSession()?.goal : null}>
-        {(g) => (
-          <View
-            testID="solo-goal-banner"
-            style={{
-              paddingHorizontal: 16,
-              paddingVertical: 7,
-              borderBottomWidth: 1,
-              borderColor: tokens().borderSubtle,
-              backgroundColor: tokens().accentSoft,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
-              <Icon name="target" size={13} color={tokens().accentBg} />
-              <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
-                {g().objective}
-              </Text>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Button
-                testID="solo-goal-achieve-btn"
-                onPress={() => {
-                  const cur = activeSession();
-                  if (cur) setSessionGoal(cur.id, g().objective, g().status === "achieved" ? "active" : "achieved");
-                }}
-                style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
-              >
-                <Text style={{ fontSize: 12, color: g().status === "achieved" ? tokens().success : tokens().textSecondary }}>
-                  {g().status === "achieved" ? tr("solo.goalAchieved") : tr("solo.goalMarkAchieved")}
-                </Text>
-              </Button>
-              <Button
-                onPress={() => {
-                  const cur = activeSession();
-                  if (cur) setSessionGoal(cur.id, null);
-                }}
-                style={{ padding: 3 }}
-              >
-                <Icon name="x" size={12} color={tokens().textTertiary} />
-              </Button>
-            </View>
-          </View>
-        )}
-      </If>
+      <ShellBanners />
 
       <If when={soloView() === "chat" && interruptedCandidates().length > 0}>
         <View
           testID="solo-interrupted-banner"
           style={{
-            paddingHorizontal: 16,
-            paddingVertical: 6,
+            paddingHorizontal: SPACE["4"],
+            paddingVertical: SPACE["2"],
             borderBottomWidth: 1,
-            borderColor: tokens().borderSubtle,
-            backgroundColor: tokens().surfaceCard,
+            borderColor: themeColor("border-default", tokens().borderSubtle),
+            backgroundColor: themeColor("surface-elevated", tokens().surfaceCard),
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: 8,
+            gap: SPACE["2"],
           }}
         >
-          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Icon name="rotate-ccw" size={12} color={tokens().warning} />
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: SPACE["2"] }}>
+            <Icon name="circle-pause" size={16} color={themeColor("error-fg", tokens().warning)} />
             <Text
               style={{
                 flex: 1,
                 minWidth: 0,
-                fontSize: 12,
-                color: tokens().textSecondary,
+                fontSize: FONT["13"],
+                color: themeColor("text-primary", tokens().textSecondary),
                 numberOfLines: 1,
                 textOverflow: "ellipsis",
               }}
@@ -655,38 +550,47 @@ export function SoloWorkspace() {
               {`${tr("solo.interruptedBanner")}: ${interruptedCandidates()[0]?.title ?? ""}`}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE["2"], flexShrink: 0 }}>
             <Button
               testID={`solo-resume-btn-${interruptedCandidates()[0]?.sessionId ?? "first"}`}
+              tooltip={beatriceTooltip(tr("chat.interruptedBanner.continueTitle"))}
               onPress={() => {
                 const first = interruptedCandidates()[0];
                 if (first) void resumeInterruptedCandidate(first.sessionId);
               }}
-              style={{
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 6,
-                backgroundColor: tokens().accentBg,
-              }}
+              hoverStyle={ds8CompactButtonAppearance("primary").hoverStyle}
+              activeStyle={ds8CompactButtonAppearance("primary").activeStyle}
+              style={ds8CompactButtonAppearance("primary").style}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: tokens().accentFg }}>
+              <Icon name="play" size={12} color={ds8CompactButtonAppearance("primary").fg} />
+              <Text style={ds8CompactButtonAppearance("primary").textStyle}>
                 {tr("solo.resumeNow")}
               </Text>
             </Button>
             <Button
               testID="solo-resume-dismiss-btn"
+              tooltip={beatriceTooltip(tr("chat.interruptedBanner.dismissTitle"))}
               onPress={() => dismissAllInterruptedCandidates()}
-              style={{ padding: 3 }}
+              hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+              activeStyle={ds8CompactButtonAppearance("quiet").activeStyle}
+              style={{
+                width: SPACE["7"],
+                height: SPACE["7"],
+                borderRadius: RADIUS.full,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
             >
-              <Icon name="x" size={12} color={tokens().textTertiary} />
+              <Icon name="x" size={14} color={themeColor("text-secondary", tokens().textTertiary)} />
             </Button>
           </View>
         </View>
       </If>
 
-      <If when={soloView() === "automations"}>
-        <AutomationsView />
-      </If>
+      <FadeSwitcher testID="solo-route-fade-switcher" routeKey={soloView()}>
+        <If when={soloView() === "automations"}>
+          <AutomationsView />
+        </If>
 
       <If when={soloView() === "plugins"}>
         <PluginsSkillsView />
@@ -698,23 +602,278 @@ export function SoloWorkspace() {
 
       <If when={soloView() === "chat"}>
         <If when={hasMessages()} else={<NewChatHomeView />}>
-          <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+          <View
+            onLayout={({ bounds }) => {
+              if (Math.round(bounds.origin.y) !== Math.round(chatAreaTopY())) {
+                chatAreaTopY.set(bounds.origin.y);
+              }
+            }}
+            style={{ flex: 1, minHeight: 0, minWidth: 0 }}
+          >
             <FindInPageBar />
-            <SoloMessageStream />
-            <View style={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: 18, gap: 8 }}>
+            <SoloMessageStream pageOffsetY={chatAreaTopY} />
+            <View style={{ paddingHorizontal: SPACE["6"], paddingTop: SPACE["1.5"], paddingBottom: 18, gap: SPACE["2"] }}>
+              <View style={{ width: "100%", maxWidth: 880, alignSelf: "center", gap: SPACE["2"] }}>
+                {/* 1. CredentialSwitchWaitBanner (mutually exclusive with live error) */}
+                <If
+                  when={(() => {
+                    const sid = activeSession()?.id;
+                    if (!sid || liveErrorBySession()[sid]) return null;
+                    return credentialSwitchWaitBySession()[sid] ?? null;
+                  })()}
+                >
+                  {(wait) => (
+                    <CredentialSwitchWaitBanner
+                      blockedBySessionIds={() => wait().blockedBySessionIds}
+                      allSessions={sessions}
+                      onCancel={() => {
+                        const sid = activeSession()?.id;
+                        if (!sid) return;
+                        const targetId = wait().clientId ?? queuedMessagesBySession()[sid]?.[0]?.id;
+                        if (targetId) removeQueuedMessage(sid, targetId);
+                        setCredentialSwitchWait(sid, null);
+                      }}
+                    />
+                  )}
+                </If>
+
+                {/* 2. Promoted trailing error row (InterruptedTurnBanner or ErrorTailErrorBanner) */}
+                <If
+                  when={(() => {
+                    const sid = activeSession()?.id;
+                    if (!sid) return null;
+                    return resolvePromotedTailErrorMessage({
+                      messages: activeMessages(),
+                      hasLiveError: Boolean(liveErrorBySession()[sid]),
+                      hasCredentialSwitchWait: Boolean(credentialSwitchWaitBySession()[sid]),
+                      isStreaming: isStreaming(),
+                    });
+                  })()}
+                >
+                  {(tailMsg) => (
+                    <If
+                      when={tailMsg().errorRecord?.reason === APP_EXIT_INTERRUPTED_REASON}
+                      else={
+                        <ErrorTailErrorBanner
+                          errorText={tailMsg().errorRecord?.rawMessage ?? ""}
+                          errorReason={tailMsg().errorRecord?.reason}
+                          engine={activeSession()?.engine}
+                          modelId={activeSession()?.model}
+                          awbQuotaResumeAt={tailMsg().errorRecord?.quotaResumeAt}
+                          onContinue={() => {
+                            const sid = activeSession()?.id;
+                            if (sid) return continueAfterTailError(sid, tailMsg().id);
+                          }}
+                          onDismiss={() => {
+                            const sid = activeSession()?.id;
+                            if (sid) dismissTailErrorMessage(sid, tailMsg().id);
+                          }}
+                          onSilentStopContinue={() => {
+                            const sid = activeSession()?.id;
+                            if (sid) void continueAfterTailError(sid, tailMsg().id);
+                          }}
+                          onAwbQuotaContinueNow={() => {
+                            const sid = activeSession()?.id;
+                            if (!sid) return;
+                            cancelAwbQuotaAutoResume(sid, tailMsg().id);
+                            void continueAfterTailError(sid, tailMsg().id);
+                          }}
+                          onAwbQuotaCancelAutoResume={() => {
+                            const sid = activeSession()?.id;
+                            if (sid) cancelAwbQuotaAutoResume(sid, tailMsg().id);
+                          }}
+                          onOpenAutoReviewModelSettings={() => {
+                            settingsTab.set("providers");
+                            settingsOpen.set(true);
+                          }}
+                          onDiagnose={(src) => {
+                            const sid = activeSession()?.id;
+                            if (sid) diagnoseSessionError(sid, src);
+                          }}
+                        />
+                      }
+                    >
+                      <InterruptedTurnBanner
+                        onContinue={() => {
+                          const sid = activeSession()?.id;
+                          if (sid) return continueAfterTailError(sid, tailMsg().id);
+                        }}
+                        onDismiss={() => {
+                          const sid = activeSession()?.id;
+                          if (sid) dismissTailErrorMessage(sid, tailMsg().id);
+                        }}
+                      />
+                    </If>
+                  )}
+                </If>
+
+                {/* 3. Live ErrorBanner */}
+                <If
+                  when={(() => {
+                    const sid = activeSession()?.id;
+                    return sid ? liveErrorBySession()[sid] ?? null : null;
+                  })()}
+                >
+                  {(liveErr) => (
+                    <ErrorBanner
+                      error={liveErr().message}
+                      errorReason={liveErr().reason}
+                      retryText={liveErr().retryText}
+                      queuedSendRecovery={liveErr().queuedSendRecovery}
+                      isRecoverable={liveErr().recoverable}
+                      engine={activeSession()?.engine}
+                      modelId={activeSession()?.model}
+                      awbQuotaResumeAt={liveErr().awbQuotaResumeAt}
+                      onRetry={() => {
+                        const sid = activeSession()?.id;
+                        if (sid) return retryLastFailedTurn(sid);
+                      }}
+                      onContinueAfterError={() => {
+                        const sid = activeSession()?.id;
+                        if (sid) return continueAfterTailError(sid);
+                      }}
+                      onSilentStopContinue={() => {
+                        const sid = activeSession()?.id;
+                        if (sid) void continueAfterTailError(sid);
+                      }}
+                      onAwbQuotaContinueNow={() => {
+                        const sid = activeSession()?.id;
+                        if (!sid) return;
+                        cancelAwbQuotaAutoResume(sid);
+                        void continueAfterTailError(sid);
+                      }}
+                      onAwbQuotaCancelAutoResume={() => {
+                        const sid = activeSession()?.id;
+                        if (sid) cancelAwbQuotaAutoResume(sid);
+                      }}
+                      onOpenAutoReviewModelSettings={() => {
+                        settingsTab.set("providers");
+                        settingsOpen.set(true);
+                      }}
+                      onDiagnose={(src) => {
+                        const sid = activeSession()?.id;
+                        if (sid) diagnoseSessionError(sid, src);
+                      }}
+                      onCancel={() => {
+                        const sid = activeSession()?.id;
+                        if (sid) dismissLiveSessionError(sid);
+                      }}
+                    />
+                  )}
+                </If>
+
+                {/* 4. WorktreeRestoreBanner (idle only; strictly gated off on ssh://) */}
+                <If when={Boolean(activeSession() && !isStreaming())}>
+                  <WorktreeRestoreBanner
+                    session={() => activeSession() ?? null}
+                    workdir={() => activeWorkspace()?.rootUri ?? ""}
+                    connectionMode={connectionMode}
+                    credentials={credentials}
+                    refreshToken={refreshCurrentCredentials}
+                    onRestored={() => refreshReviewEvidence()}
+                  />
+                </If>
+
+                {/* 5. ContextUsageNoticeBanner (self-gating at > 60%, persisted per session) */}
+                <ContextUsageNoticeBanner
+                  sessionId={() => activeSession()?.id}
+                  percentage={() => {
+                    const sess = activeSession();
+                    if (!sess) return 0;
+                    const catalogModels = activeModelsForSession();
+                    const found = catalogModels.find(
+                      (m) => m.id === sess.model || m.id.endsWith(`/${sess.model}`),
+                    ) as { contextWindow?: number } | undefined;
+                    return computeSessionContextUsagePct(
+                      activeMessages(),
+                      sess.model,
+                      found?.contextWindow ?? null,
+                    );
+                  }}
+                />
+              </View>
+
               <AskUserQuestionWizardCard />
               <PlanViewerAndActionCard />
               <StickyTodoProgressBar />
-              <PendingQueueBar />
-              <BeatriceComposer variant="chat" />
+              <GoalIndicator
+                sessionId={() => activeSession()?.id ?? ""}
+                goal={() => activeSession()?.goal}
+                onEdit={() => {
+                  const sid = activeSession()?.id;
+                  if (sid) openEditGoalDialog(sid);
+                }}
+                onPause={() => {
+                  const sid = activeSession()?.id;
+                  if (sid) pauseSessionGoal(sid);
+                }}
+                onResume={() => {
+                  const sid = activeSession()?.id;
+                  if (sid) resumeSessionGoal(sid);
+                }}
+                onClear={() => {
+                  const sid = activeSession()?.id;
+                  if (sid) setSessionGoal(sid, null);
+                }}
+              />
+              {/* Upstream CCAgentSessionView.tsx:4750-4810: interaction cards mutually replace queue & composer */}
+              <If
+                when={(() => {
+                  const sid = activeSession()?.id;
+                  return !sid || (!pendingAskBySession()[sid] && !pendingPlanBySession()[sid]);
+                })()}
+              >
+                <PendingQueueBar />
+                <BeatriceComposer variant="chat" />
+              </If>
             </View>
           </View>
         </If>
       </If>
+      </FadeSwitcher>
 
       <SessionBranchTreeModal />
       <RewindPreviewModal />
-      <MediaLightboxModal />
+      <NewGoalDialog
+        open={() => newGoalDialogModal().open}
+        initialObjective={() => newGoalDialogModal().initialObjective}
+        onSavingChange={(saving) => {
+          newGoalDialogModal.update((prev) => ({ ...prev, saving }));
+        }}
+        onOpenChange={(open) => {
+          if (!open) closeNewGoalDialog();
+        }}
+        onSubmit={(objective, limits) => {
+          const targetId = newGoalDialogModal().sessionId || activeSession()?.id;
+          if (!targetId) return;
+          setSessionGoal(targetId, objective, "active", limits);
+        }}
+        onCreated={() => {
+          // Clear composer draft if objective was seeded from the composer (upstream ChatInput.tsx:7869-7886).
+          if (newGoalDialogModal().initialObjective) {
+            composerDraft.set("");
+          }
+        }}
+      />
+      <EditGoalDialog
+        open={() => editGoalDialogModal().open}
+        goal={() => {
+          const sid = editGoalDialogModal().sessionId;
+          return sid ? sessions().find((s) => s.id === sid)?.goal : null;
+        }}
+        onSavingChange={(saving) => {
+          editGoalDialogModal.update((prev) => ({ ...prev, saving }));
+        }}
+        onOpenChange={(open) => {
+          if (!open) closeEditGoalDialog();
+        }}
+        onSave={(patch) => {
+          const sid = editGoalDialogModal().sessionId;
+          if (!sid) return;
+          updateSessionGoal(sid, patch);
+        }}
+      />
+      <AddRemoteProjectModalHost />
     </View>
   );
 }

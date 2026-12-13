@@ -185,11 +185,11 @@
 
 ### M7 平台与发布 · 规模 M
 
-- [ ] `nsh package --target windows` 安装包与自动更新（`nsh/updater`）
-- [ ] Windows 输入法（拼音 / 搜狗）组合输入、WebView2 层级、DPI 缩放实机验收（见 `WINDOWS-VERIFY-CHECKLIST.md`）
-- [ ] 系统通知、托盘（nsh 已支持 Tray；需先确认 AWB 是否允许）
-- [ ] 启动闪屏 `splash`、首次引导 `onboarding`
-- [ ] 窗口状态持久化（`windowState()` / `setPlacement`）
+- [x] `nsh package --target windows` 打包预检脚本（`scripts/verify-windows-release.mjs` + 单测）与自动更新（`nsh/updater`：`updaterModel.ts` + `AppUpdaterCard.tsx` + 启动更新检测，待 Windows 实机执行 `nsh package --target windows` 与签名验收）
+- [ ] Windows 输入法（拼音 / 搜狗）组合输入、WebView2 层级、DPI 缩放实机验收（验收脚本与清单已整理至 `docs/WINDOWS-VERIFY-CHECKLIST.md`，待 Windows 实机签收）
+- [x] 系统通知、托盘（用户已确认 AWB 启用：`trayController.ts` + `WindowsCloseBehaviorDialog.tsx` 实现原生系统托盘、打开/退出菜单、Windows 首次关闭弹窗、全屏安全收起与退出确认、`singleInstance: true` 唤起与 `Application.setLaunchAtLogin`；`notificationsController.ts` + `NotificationSection.tsx` 实现 OS 原生通知、权限/测试按钮、1000 条 FIFO 去重、空间基线防轰炸、静音与查看抑制、冷启深链排队、角标同步及登出 `closeAll()` 清理；严格不含 IM 机器人与 Keep-Awake）
+- [x] 启动闪屏 `splash`（`splashModel.ts` + `SplashScreen.tsx`，严格对齐 3000/2000/500/350/1500ms、进度条/失败恢复与 dev/headless 同步跳过）、首次 Team 引导 `onboarding`（`teamOnboardingModel.ts` + `TeamOnboardingView.tsx`，0 空间自动触发、模板快照与 `items` 透传、Amadeus `model`+`effort` 成对契约与部分失败重试；Solo `ConnectProvider*` 已核实上游 AWB 模式下禁用）
+- [x] 窗口状态持久化（`windowStateModel.ts` + `App.tsx`：`windowState()` / `setPlacement`、300ms 防抖、关闭/`Application.on("quit")` 刷盘、Windows Snap 满工作区防护与 `fitRestoreSize` 1px 留边）
 
 **验收**：Windows 实机完成全流程冒烟；安装 / 升级 / 卸载无残留。
 
@@ -242,13 +242,13 @@ M0 验收基础设施 ──► M2 消息流 ──► M3 输入框 ──► M1
 
 | 里程碑 | 状态 | 已完成要点 |
 |---|---|---|
-| M0 验收基础设施 | 未开始 | — |
-| M1 外框与导航 | 进行中 | 底部终端坞、右栏最大化、Rail 模式（78px / 120 阈值 / 180–480） |
-| M2 消息流 | 进行中 | 工作组、紧凑工具行（AgentActionRow）、无边框思考卡、跳到底部、贴底自动跟随 |
-| M3 输入框 | 进行中 | 发送 / 停止按钮令牌与空态 |
-| M4 右侧栏 | 进行中 | 终端坞、最大化 |
-| M5 设置 | 未开始（UI 深度） | 功能入口已齐 |
-| M6 Team | 未开始（UI 深度） | 功能入口与接口已齐 |
-| M7 平台 | 部分 | Web / 核心完成；Windows 待实机 |
+| M0 验收基础设施 | 完成 | `nsh check` / `nsh test` 全绿（62/62）；`capture-visual-baseline.test.tsx` + `visual-diff.mjs` 热力图/HTML 对比管线 + 确定性 Demo 场景；`uiLayoutParity` 拆为 196 条组件级清单（190 范围内 + 6 AWB 排除）并接入 `parity-audit.mjs` 覆盖率统计；`i18nConsistency.test.ts` 键集/占位符守卫并清理 24 个死键（注：实拍 PNG 需 GTK4/Windows/macOS 图形宿主，`nsh-testing v0.9.0` `--target web` 存在上游 wasm32 编译缺陷） |
+| M1 外框与导航 | 代码齐备（0 missing，待图形宿主截图签收） | 第 1–3 批（共 18 项：17 partial、1 excluded `GlobalDropImportListener`）全部落地并通过全量五项门禁（`nsh test` 178/178）与 3 轮独立 Maker-Checker 审计：第 1 批 Shell Chrome（`ChromeActions`+`MenuButton`/`ContentHeader`/`FadeSwitcher`/`WindowControls`/`windowDrag`）；第 2 批 Sidebar 导航与交互（`AttentionDot`/`useSidebarPeek` 折叠悬停抽屉/`railPanelStore`+`RailPanelHost`+`SidebarRail` L1·L2 悬停面板与 208px 预览卡/`SidebarTopNav` 及账号隔离 `manualPinnedOrder`）；第 3 批全局横幅与可分离右栏窗口（`CredentialStoreBanner` 排查弹窗/`AwbOfflineBanner` macOS 本地网络设置与重试/`RightSidebarDetach`+`SidebarTabWindowLayout`+`SidebarWindowHost` 整栏分离与单页签弹出、终端单宿主排重、`Mod+W`/`Mod+J`、Real 冷启恢复与登出清理） |
+| M2 消息流 | 代码齐备（0 missing，待图形宿主截图签收） | 第 1–6 批（共 47 项：45 partial、1 excluded `HookTaskCard`、1 deferred `CopyAsImageBlock`）全部落地并通过全量五项门禁（`nsh test` 119/119）与 7 轮独立 Maker-Checker 审计：第 1 批 Markdown/Table/Diff/Mermaid/流式修复、第 2 批导航轨/未读胶囊/跳底/上一条提问、第 3 批用户消息编辑/引用/操作栏、第 4 批卡片族（Todo/生成文件/子代理与工作流/交接/14 类系统卡/MCP App）、第 5 批错误卡与 AWB 专用横幅、第 6a 批媒体与灯箱（图/视频/YouTube WebView/音频互斥总线/工具与文本灯箱）、第 6b 批行内深链 chip/用户链接与 `RichAnswer` 26 原语响应式渲染及 SQLite/Storage 账号隔离持久化 |
+| M3 输入框 | 代码齐备（0 missing，待图形宿主截图签收） | 第 1–5 批（共 36 项：35 partial、1 excluded `TakeoverMask`）全部落地并通过全量五项门禁（`nsh test` 161/161）与 7 轮独立 Maker-Checker 审计：第 1 批统一模型选择器与配置浮层（7 项）、第 2 批核心控件（6 项）、第 3 批目标与计划（6 项）、第 4a-1 批工作树/投递提示/待发队列（5 项）、第 4a-2 批项目与命令/引用面板（5 项）、第 4b 批首页与设置用量仪表盘（3 项）、第 5 批原生 NSH `RichEditor` 编辑器节点（`MentionChipNode`/`PastedTextChipNode`/`ComposerQuoteNode`/`ListComposerTextarea` + `ComposerRichInput`，含 `parseDOM`/`toDOM` 剪贴板回环、按 `pos` 事务编辑、粘贴管线与光标级列表续行/退格退出） |
+| M4 右侧栏 | 代码齐备（0 missing，待图形宿主截图签收） | 第 1–3 批（共 21 项：21 partial、0 missing）全部落地并通过全量五项门禁（`nsh test` 196/196）与 3 轮独立 Maker-Checker 审计：第 1 批右栏外框与空态/错误隔离（6 项）；第 2 批 Review/Files 预览（5 项：`PlainUnifiedDiff`/`ImageDiffPreview`/`MarkdownDiffPreview`/`DirectoryContents`/`InlineHtmlPreview`）；第 3 批资源用量/Subagents/WorkflowTree/BrowserChrome/TerminalTabs（`ResourceUsageBody` 含命令面板唤起与远程 fail-closed、`SubagentDetailView`/`SubagentConversationStream`/`SubagentToolCard`、`WorkflowProgressTree`/`WorkflowAgentStrip` 含双源回填与 `kind!=="agent"` 过滤、`BrowserChrome` 含上游 `parseOmnibox`、`WorkspaceTerminalTabs` 含对侧停靠右键菜单与 `ExitedBadge`） |
+| M5 设置 | 代码齐备（0 missing，待图形宿主截图签收） | 第 1–3 批全部落地并通过全量五项门禁（`nsh test` 210/210）与 3 轮独立 Maker-Checker 审计（全仓 `uiLayoutParity` 清单已达成 **0 missing**）：第 1 批（4 项：`settingsRowClasses`/`LinkOpenSection`/`WindowBehaviorSection`/`NotificationSection`）；第 2 批（3 项：`FontFamilyPicker`+`AppearanceFontsSection` 串行写盘与终端字体联动、`LayoutResetControl` 全量写盘 await、`SoloTaskPreferencesSection` 默认项目路由与完整保护集 60m+focus 闲置归档）；第 3 批（4 项：`CompactionSection` 50-95% 滑块与卸载刷盘、`QuotaRetrySection` Solo+Team 双挂与 `/team/v1/me` 竞态保护、`AwbSshBrowseDialog` 单/多主机远端目录浏览与 RPC 契约、`TipsSection` 整合提示词建议/静默加密重试/消息导航轨并严排 `ChatEmbeddingCell`） |
+| M6 Team | 代码齐备（0 missing，待图形宿主截图签收） | 第 1–6 批（共 24 项：23 partial、1 excluded `ChannelsSettings`，**0 missing**）全部落地并通过全量五项门禁（`nsh test` 251/251）与 6 轮独立 Maker-Checker 审计：第 1 批（外框/PinnedNav/Inbox）、第 2 批（MyIssues/Issues 五视图与 BatchBar）、第 3 批（Issue 详情/时间线/409 冲突/评论）、第 4 批（员工目录·详情与 1:1 聊天）、第 5 批（Goals/Projects/ProjectFiles/Autopilots/Squads/Skills/Usage 七大组织目录，严排 SVN）、第 6 批（空间设置 4 组 12 个 AWB 安全子页签、Templates、Workflows `new_status` 模板与 StatusLibrary、Wakeups `space.settings` 局部 PATCH 与 4000B 校验、11 类属性、MCP `PUT`、通知加载与切空间防覆盖守卫、Code/GitLab 命名空间与 Webhook 轮换确认/密钥展示、以及严格隔离的独立 Guest 门户 13 个 `/guest/*` 端点；第 6 批 8 项审计发现全部修毕回归） |
+| M7 平台 | 代码齐备（第 1–2 批全部完成，待 Windows 实机签收） | 第 1–2 批全部落地并通过全量 6 项门禁（`nsh test` 259/259、`cargo test` 8/8、`node --test` 15/15、`parity-audit --strict-guards` 0 违规、`verify-windows-release.mjs` 0 错误）与 2 轮独立 Maker-Checker 审计（13 项发现全部修毕回归）：第 1 批（窗口状态持久化与 `fitRestoreSize`/Snap 防护/`Application.on("quit")` 刷盘、`nsh/updater` 自动更新与关于卡片、`SplashScreen` 闪屏、`TeamOnboardingView` 0 空间自动向导与模板 `items`/Amadeus 契约、`WINDOWS-VERIFY-CHECKLIST.md` 与 `verify-windows-release.mjs`）；第 2 批（原生系统托盘 `trayController.ts`、Windows 首次关闭弹窗 `WindowsCloseBehaviorDialog.tsx`、全屏安全收起/退出清理/`singleInstance` 与登录自启、`notificationsController.ts` OS 通知/1000 条去重/基线防轰炸/空间静音/冷启深链排队/角标同步/登出 `closeAll()`）。剩余仅需在 Windows 实机按 `docs/WINDOWS-VERIFY-CHECKLIST.md` 执行打包、IME、WebView2 与图形截图签收 |
 | M8 同步 | 常驻 | 基线 `c836554` |
 | 设计令牌 | 完成 | 全量颜色注册表、字号 / 圆角 / 间距 / 动效、阴影与遮罩令牌 |

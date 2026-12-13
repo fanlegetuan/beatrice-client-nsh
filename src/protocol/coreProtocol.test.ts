@@ -370,7 +370,7 @@ test("Team REST wire payload builders match verified Beatrice Control Plane cont
 
   const goalBody = buildGoalCreateWireBody({ title: "Ship NSH Parity", summary: "All 6 gates green" }, "usr-42");
   expect(goalBody).toEqual({
-    objective: "Ship NSH Parity",
+    title: "Ship NSH Parity",
     done_when: "All 6 gates green",
     owner_type: "member",
     owner_id: "usr-42",

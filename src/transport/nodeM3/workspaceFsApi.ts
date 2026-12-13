@@ -482,3 +482,90 @@ export async function fetchWorkspaceStat(
     mtime: typeof hit.mtime === "number" ? hit.mtime : 0,
   };
 }
+
+export interface SshBrowseEntry {
+  name: string;
+  kind: "dir" | "symlink";
+  childPath: string;
+}
+
+/**
+ * Lists directory children on a Server-managed SSH host (`ssh_fs_list`), returning the expanded
+ * `resolvedPath` (e.g. `~` -> `/home/user`) and directory/symlink entries for `AddRemoteProjectDialog`.
+ */
+export async function browseSshRemoteDir(
+  creds: AwbSessionCredentials,
+  host: string,
+  path: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ resolvedPath: string; entries: SshBrowseEntry[] }> {
+  const res = await nodeRpc<{
+    path?: string;
+    entries?: Array<{ name?: string; type?: string }>;
+  }>(creds, "ssh_fs_list", { host, path }, refreshToken);
+  const resolvedPath =
+    typeof res.path === "string" && res.path.trim() ? res.path.trim() : path.trim() || "/";
+  const base = resolvedPath.replace(/\/+$/, "");
+  const entries: SshBrowseEntry[] = [];
+  for (const row of res.entries ?? []) {
+    const name = String(row?.name ?? "").trim();
+    if (!name || name === "." || name === "..") continue;
+    const isLink = row?.type === "link" || row?.type === "symlink";
+    const isDir = row?.type === "dir" || row?.type === "directory";
+    if (!isDir && !isLink) continue;
+    entries.push({
+      name,
+      kind: isLink ? "symlink" : "dir",
+      childPath: base === "" ? `/${name}` : `${base}/${name}`,
+    });
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  return { resolvedPath, entries };
+}
+
+/** Stats an arbitrary path on a Server-managed SSH host (`ssh_fs_stat`), classifying ENOENT as `missing`. */
+export async function statSshRemotePath(
+  creds: AwbSessionCredentials,
+  host: string,
+  path: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ kind: "dir" | "file" | "missing"; resolvedPath: string }> {
+  try {
+    const res = await nodeRpc<{ type?: string; path?: string }>(
+      creds,
+      "ssh_fs_stat",
+      { host, path },
+      refreshToken,
+    );
+    const resolvedPath =
+      typeof res.path === "string" && res.path.trim() ? res.path.trim() : path.trim();
+    return {
+      kind: res.type === "dir" || res.type === "directory" ? "dir" : "file",
+      resolvedPath,
+    };
+  } catch (err) {
+    const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+    if (
+      msg.includes("enoent") ||
+      msg.includes("no such file") ||
+      msg.includes("not found") ||
+      msg.includes("does not exist")
+    ) {
+      return { kind: "missing", resolvedPath: path.trim() };
+    }
+    throw err;
+  }
+}
+
+/** Creates a remote directory (`mkdir -p`) on a Server-managed SSH host (`ssh_fs_mkdir`). */
+export async function mkdirSshRemotePath(
+  creds: AwbSessionCredentials,
+  host: string,
+  path: string,
+  refreshToken?: RefreshTokenFn,
+): Promise<{ resolvedPath: string }> {
+  const res = await nodeRpc<{ path?: string }>(creds, "ssh_fs_mkdir", { host, path }, refreshToken);
+  return {
+    resolvedPath: typeof res?.path === "string" && res.path.trim() ? res.path.trim() : path.trim(),
+  };
+}

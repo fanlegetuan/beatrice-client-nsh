@@ -88,6 +88,7 @@ test("terminal dock: bottom default, toggle creates + shows, host switch moves v
 });
 
 test("terminal dock: sign-out clears terminals and collapses the strip", () => {
+  clearAllWorkspaceTerminals();
   terminalDockMode.set("bottom");
   toggleTerminalPanel();
   expect(terminalBottomOpen()).toBe(true);

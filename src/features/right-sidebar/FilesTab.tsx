@@ -13,6 +13,8 @@ import {
   navigateFilesDir,
   openWorkspaceFile,
   refreshCurrentCredentials,
+  rightSidebarOpen,
+  rightSidebarTab,
   selectedFileContent,
   selectedFilePath,
 } from "../../state/appStore";
@@ -37,13 +39,13 @@ import {
 } from "../../transport/nodeM3Client";
 import { parseSshProjectWorkingDir } from "../../protocol/awbProfile";
 import { encodeUtf8Base64 } from "../../utils/base64";
-import { sliceHeadWindow } from "../../utils/windowSlice";
 import type { WorkspaceGrepMatch } from "../../transport/types";
+import { DirectoryContents } from "./files/DirectoryContents";
 import { FilePreviewPane, classifyFileKind } from "./FilePreviewPane";
 
 const DIR_WINDOW_PAGE_SIZE = 120;
 
-/** Right Sidebar workspace browser with Code Editor, dirty-save, Markdown/SVG/PDF/Drawio previews, grep, rename, delete, download, upload, and mkdir. */
+/** Right Sidebar workspace browser with DirectoryContents (list/grid/filter), Code Editor, dirty-save, Markdown/HTML/SVG/PDF/Drawio previews, grep, rename, delete, download, upload, and mkdir. */
 export function FilesTab() {
   const tokens = () => activeTheme().tokens;
   const newDirDraft = signal("");
@@ -58,10 +60,23 @@ export function FilesTab() {
   const renderPreviewMode = signal(false);
   const savingFile = signal(false);
   const entryWindowLimit = signal(DIR_WINDOW_PAGE_SIZE);
+  const dirGrid = signal(false);
+  const dirFilter = signal("");
+  const dirLoading = signal(false);
+
+  async function navigateDirWithLoading(targetDir: string): Promise<void> {
+    dirLoading.set(true);
+    try {
+      await navigateFilesDir(targetDir);
+    } finally {
+      dirLoading.set(false);
+    }
+  }
 
   effect(() => {
     filesDirPath();
     entryWindowLimit.set(DIR_WINDOW_PAGE_SIZE);
+    dirFilter.set("");
   });
 
   effect(() => {
@@ -70,11 +85,13 @@ export function FilesTab() {
     editorDraft.set(content);
     editorBaseline.set(content);
     const kind = classifyFileKind(path);
-    renderPreviewMode.set(kind === "svg" || kind === "image" || kind === "pdf" || kind === "drawio");
+    // Upstream FileBrowserBody.tsx:287: HTML files open in inline preview by default (user can toggle back to edit).
+    renderPreviewMode.set(
+      kind === "html" || kind === "svg" || kind === "image" || kind === "pdf" || kind === "drawio",
+    );
   });
 
   const isDirty = () => Boolean(selectedFilePath()) && editorDraft() !== editorBaseline();
-  const visibleDirEntries = () => sliceHeadWindow(filesEntries(), entryWindowLimit());
 
   async function safeOpenFile(relPath: string): Promise<void> {
     if (isDirty() && selectedFilePath() !== relPath) {
@@ -661,90 +678,26 @@ export function FilesTab() {
         </Button>
       </View>
 
-      <Scroll style={{ flex: 1, minHeight: 0 }}>
-        <View style={{ gap: 6 }}>
-          <If when={filesEntries().length === 0}>
-            <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{tr("rsb.filesEmpty")}</Text>
-          </If>
-          <Each of={visibleDirEntries().visible} key={(entry) => entry.path}>
-            {(entry) => {
-              const isIgnored = () =>
-                (gitIgnoredPathsByWorkspace()[activeWorkspace()?.rootUri ?? ""] ?? []).includes(
-                  entry().path,
-                );
-              return (
-              <Button
-                testID={`rsb-file-${entry().name}`}
-                onPress={() => {
-                  if (entry().type === "dir") {
-                    void navigateFilesDir(entry().path);
-                  } else {
-                    void safeOpenFile(entry().path);
-                  }
-                }}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
-                  borderRadius: 8,
-                  borderWidth: 1,
-                  borderColor:
-                    selectedFilePath() === entry().path ? tokens().accentBg : tokens().borderSubtle,
-                  backgroundColor:
-                    selectedFilePath() === entry().path ? tokens().accentSoft : tokens().surfaceCard,
-                  opacity: isIgnored() ? 0.55 : 1,
-                  alignItems: "flex-start",
-                }}
-              >
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1, minWidth: 0 }}>
-                    <Icon
-                      name={entry().type === "dir" ? "folder" : "file-code"}
-                      size={14}
-                      color={tokens().textSecondary}
-                    />
-                    <Text
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        fontSize: 13,
-                        fontWeight: "500",
-                        color: isIgnored() ? tokens().textTertiary : tokens().textPrimary,
-                        numberOfLines: 1,
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {entry().name}
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
-                    {entry().type === "dir" ? "DIR" : `${entry().size} B`}
-                  </Text>
-                </View>
-              </Button>
-              );
-            }}
-          </Each>
-          <If when={visibleDirEntries().hiddenCount > 0}>
-            <Button
-              testID="rsb-files-show-more-btn"
-              onPress={() => entryWindowLimit.update((n) => n + DIR_WINDOW_PAGE_SIZE)}
-              style={{
-                paddingVertical: 6,
-                paddingHorizontal: 10,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: tokens().borderSubtle,
-                backgroundColor: tokens().surfaceElevated,
-                alignItems: "center",
-              }}
-            >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentBg }}>
-                {`${tr("files.showMoreEntries")} (+${visibleDirEntries().hiddenCount})`}
-              </Text>
-            </Button>
-          </If>
-        </View>
-      </Scroll>
+      <DirectoryContents
+        directory={filesDirPath()}
+        entries={filesEntries()}
+        loading={dirLoading()}
+        selectedPath={selectedFilePath()}
+        ignoredPaths={gitIgnoredPathsByWorkspace()[activeWorkspace()?.rootUri ?? ""] ?? []}
+        grid={dirGrid()}
+        onGridChange={(next) => dirGrid.set(next)}
+        filter={dirFilter()}
+        onFilterChange={(value) => dirFilter.set(value)}
+        windowLimit={entryWindowLimit()}
+        onShowMore={() => entryWindowLimit.update((n) => n + DIR_WINDOW_PAGE_SIZE)}
+        onOpen={(entry) => {
+          if (entry.type === "dir") {
+            void navigateDirWithLoading(entry.path);
+          } else {
+            void safeOpenFile(entry.path);
+          }
+        }}
+      />
 
       <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -813,7 +766,7 @@ export function FilesTab() {
               newDirDraft.set("");
               await writeWorkspaceFile(creds, ws.rootUri, rel, "", refreshCurrentCredentials);
               showToast({ title: `${tr("rsb.newFile")}: ${raw}`, tone: "success" });
-              await navigateFilesDir(filesDirPath());
+              await navigateDirWithLoading(filesDirPath());
               await safeOpenFile(rel);
             } catch (err) {
               showToast({ title: err instanceof Error ? err.message : String(err), tone: "error" });
@@ -833,6 +786,7 @@ export function FilesTab() {
         isDirty={() => isDirty()}
         savingFile={() => savingFile()}
         renderPreviewMode={() => renderPreviewMode()}
+        previewActive={rightSidebarOpen() && rightSidebarTab() === "files"}
         onTogglePreviewMode={() => renderPreviewMode.set(!renderPreviewMode())}
         renamingPath={() => renamingPath()}
         renameDraft={() => renameDraft()}

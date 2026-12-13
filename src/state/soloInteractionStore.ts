@@ -31,7 +31,7 @@ export interface PendingPlanState {
   editedPlan: string;
   planFilePath?: string;
   viewerState: PlanViewerState;
-  lastExpandedState: "expanded" | "half";
+  lastExpandedState: "expanded" | "half" | "edit";
   feedbackDraft: string;
   previousPermissionMode: PermissionMode;
   status: "pending" | "approved" | "revised" | "cancelled";
@@ -43,6 +43,14 @@ export interface SessionTodoState {
   source: "todo_write" | "task_tools" | "codex_plan";
   sealed: boolean;
   expanded: boolean;
+  /** Epoch ms when the plan snapshot was sealed (drives 2s retirement in PinnedPlanPanel). */
+  sealedAtMs?: number;
+  /** Epoch ms of the latest todo/plan update. */
+  updatedAtMs?: number;
+  /** True when a codex turn ended in failure/interruption without sealing the plan. */
+  turnFailed?: boolean;
+  /** Message count snapshot at the last todo update to detect subsequent real user-turn superseding. */
+  messageIndex?: number;
 }
 
 export interface QueuedFollowUpItem {
@@ -271,6 +279,8 @@ export function shouldShowStickyTodoBar(
 export const pendingAskBySession = signal<Record<string, PendingAskState | undefined>>({});
 export const pendingPlanBySession = signal<Record<string, PendingPlanState | undefined>>({});
 export const todosBySession = signal<Record<string, SessionTodoState | undefined>>({});
+/** Per-session dismissed todo snapshot signature so dismissing hides only the current snapshot. */
+export const dismissedTodoSignatureBySession = signal<Record<string, string | undefined>>({});
 
 export const followUpBehavior = signal<FollowUpBehavior>("queue");
 export const queuedMessagesBySession = signal<Record<string, QueuedFollowUpItem[]>>({});
@@ -283,30 +293,110 @@ export const userUuidByMessageId = signal<Record<string, string>>({});
 export const turnChangesByMessageId = signal<Record<string, TurnChangesRecord>>({});
 export const errorRetryTextBySession = signal<Record<string, string | undefined>>({});
 
+export interface NewGoalDialogModalState {
+  open: boolean;
+  sessionId?: string;
+  initialObjective: string;
+  saving: boolean;
+}
+
+export interface EditGoalDialogModalState {
+  open: boolean;
+  sessionId: string;
+  saving: boolean;
+}
+
 export const editingMessageId = signal<string | null>(null);
 export const editingMessageDraft = signal("");
+export const editingMessageSubmitting = signal(false);
 export const branchTreeModalOpen = signal(false);
 export const rewindPreviewModal = signal<RewindPreviewModalState | null>(null);
+export const newGoalDialogModal = signal<NewGoalDialogModalState>({
+  open: false,
+  initialObjective: "",
+  saving: false,
+});
+export const editGoalDialogModal = signal<EditGoalDialogModalState>({
+  open: false,
+  sessionId: "",
+  saving: false,
+});
+export const planFeedbackEditing = signal(false);
+
+/** Collapses PlanActionCard's inline feedback editor and clears any draft (upstream PlanActionCard.tsx:222-227). */
+export function cancelPlanFeedbackEdit(sessionId?: string): void {
+  planFeedbackEditing.set(false);
+  if (sessionId && pendingPlanBySession()[sessionId]) {
+    updatePendingPlan(sessionId, (prev) => ({ ...prev, feedbackDraft: "" }));
+  }
+}
+
+export function openNewGoalDialog(args?: { sessionId?: string; initialObjective?: string }): void {
+  newGoalDialogModal.set({
+    open: true,
+    sessionId: args?.sessionId,
+    initialObjective: args?.initialObjective ?? "",
+    saving: false,
+  });
+}
+
+export function closeNewGoalDialog(force = false): void {
+  const cur = newGoalDialogModal();
+  if (!force && cur.saving) return;
+  newGoalDialogModal.set({ open: false, initialObjective: "", saving: false });
+}
+
+export function openEditGoalDialog(sessionId: string): void {
+  if (!sessionId) return;
+  editGoalDialogModal.set({ open: true, sessionId, saving: false });
+}
+
+export function closeEditGoalDialog(force = false): void {
+  const cur = editGoalDialogModal();
+  if (!force && cur.saving) return;
+  editGoalDialogModal.set({ open: false, sessionId: "", saving: false });
+}
 
 import { scopedStorageKey } from "./persistence";
+
+export const steeringQueuedIdsBySession = signal<Record<string, string[]>>({});
+
+export function markQueuedSteering(sessionId: string, itemId: string, steering: boolean): void {
+  const prev = steeringQueuedIdsBySession()[sessionId] ?? [];
+  const next = steering
+    ? prev.includes(itemId)
+      ? prev
+      : [...prev, itemId]
+    : prev.filter((id) => id !== itemId);
+  steeringQueuedIdsBySession.set({
+    ...steeringQueuedIdsBySession(),
+    [sessionId]: next,
+  });
+}
 
 export function resetSoloInteractionState(): void {
   pendingAskBySession.set({});
   pendingPlanBySession.set({});
   todosBySession.set({});
+  dismissedTodoSignatureBySession.set({});
   followUpBehavior.set("queue");
   queuedMessagesBySession.set({});
   queuePausedBySession.set({});
   queueEditingIdBySession.set({});
   queueSteerUncertainBySession.set({});
+  steeringQueuedIdsBySession.set({});
   sessionLineageMap.set({});
   userUuidByMessageId.set({});
   turnChangesByMessageId.set({});
   errorRetryTextBySession.set({});
   editingMessageId.set(null);
   editingMessageDraft.set("");
+  editingMessageSubmitting.set(false);
   branchTreeModalOpen.set(false);
   rewindPreviewModal.set(null);
+  newGoalDialogModal.set({ open: false, initialObjective: "", saving: false });
+  editGoalDialogModal.set({ open: false, sessionId: "", saving: false });
+  planFeedbackEditing.set(false);
 }
 
 export async function hydrateFollowUpBehaviorForAccount(owner?: string): Promise<void> {
@@ -363,8 +453,7 @@ export function setPlanViewerMode(sessionId: string, nextMode: PlanViewerState):
   updatePendingPlan(sessionId, (prev) => ({
     ...prev,
     viewerState: nextMode,
-    lastExpandedState:
-      nextMode === "expanded" || nextMode === "half" ? nextMode : prev.lastExpandedState,
+    lastExpandedState: nextMode === "minimized" ? prev.lastExpandedState : nextMode,
   }));
 }
 
@@ -377,8 +466,10 @@ export function applySessionTodoUpdate(
   items: SoloTodoItem[],
   source: "todo_write" | "task_tools" | "codex_plan",
   clear?: boolean,
+  messageIndex?: number,
 ): void {
   const prev = todosBySession()[sessionId];
+  const now = Date.now();
   if (source === "task_tools") {
     const existing = [...(prev?.items ?? [])];
     if (clear && items.length === 0) {
@@ -399,6 +490,10 @@ export function applySessionTodoUpdate(
         items: existing,
         source,
         sealed: false,
+        sealedAtMs: undefined,
+        turnFailed: false,
+        updatedAtMs: now,
+        messageIndex: messageIndex ?? prev?.messageIndex,
         expanded: prev?.expanded ?? false,
       },
     });
@@ -415,6 +510,10 @@ export function applySessionTodoUpdate(
       items,
       source,
       sealed: false,
+      sealedAtMs: undefined,
+      turnFailed: false,
+      updatedAtMs: now,
+      messageIndex: messageIndex ?? prev?.messageIndex,
       expanded: prev?.expanded ?? false,
     },
   });
@@ -429,12 +528,37 @@ export function toggleSessionTodoExpanded(sessionId: string): void {
   });
 }
 
-export function sealSessionTodos(sessionId: string): void {
+export function setSessionTodoExpanded(sessionId: string, expanded: boolean): void {
   const prev = todosBySession()[sessionId];
-  if (!prev) return;
+  if (!prev || prev.expanded === expanded) return;
   todosBySession.set({
     ...todosBySession(),
-    [sessionId]: { ...prev, sealed: true, expanded: false },
+    [sessionId]: { ...prev, expanded },
+  });
+}
+
+export function dismissSessionTodoPill(sessionId: string, signature: string): void {
+  if (!sessionId) return;
+  dismissedTodoSignatureBySession.set({
+    ...dismissedTodoSignatureBySession(),
+    [sessionId]: signature,
+  });
+  setSessionTodoExpanded(sessionId, false);
+}
+
+export function sealSessionTodos(sessionId: string, options?: { turnFailed?: boolean }): void {
+  const prev = todosBySession()[sessionId];
+  if (!prev) return;
+  if (options?.turnFailed && prev.source === "codex_plan") {
+    todosBySession.set({
+      ...todosBySession(),
+      [sessionId]: { ...prev, turnFailed: true, expanded: false },
+    });
+    return;
+  }
+  todosBySession.set({
+    ...todosBySession(),
+    [sessionId]: { ...prev, sealed: true, sealedAtMs: Date.now(), expanded: false },
   });
 }
 

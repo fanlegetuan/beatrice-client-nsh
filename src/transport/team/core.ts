@@ -61,7 +61,14 @@ export async function teamRequest<T>(
   const text = await res.text();
   const json = text ? JSON.parse(text) : null;
   if (!res.ok) {
-    throw new Error(json?.detail?.error || json?.error || `Team HTTP ${res.status}`);
+    const err = new Error(json?.detail?.error || json?.error || `Team HTTP ${res.status}`) as Error & {
+      status?: number;
+      code?: string;
+    };
+    err.status = res.status;
+    const code = json?.detail?.code ?? json?.code;
+    if (typeof code === "string") err.code = code;
+    throw err;
   }
   if (json && typeof json === "object" && !Array.isArray(json) && "result" in json) {
     return (json as { result: T }).result;

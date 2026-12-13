@@ -1,567 +1,436 @@
-import { Clipboard, Scroll, Text, View, signal } from "nsh";
-import { reportSilentError } from "../../state/diagnosticsStore";
+import { Scroll, Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon, type IconName } from "../../components/Icon";
-import { showToast } from "../../components/ui";
-import { tr } from "../../i18n";
+import { tr, trVars } from "../../i18n";
 import {
   activeSpace,
   activeSpaceId,
   connectionMode,
   credentials,
-  generateActiveSpaceInviteLink,
   refreshCurrentCredentials,
-  saveActiveSpaceGeneral,
 } from "../../state/appStore";
+import { loadSpaceSettingsP1Action } from "../../state/teamP1Store";
 import {
-  addSpaceMemberAction,
-  changeSpaceMemberRoleAction,
-  createSpaceLabelAction,
-  deleteSpaceLabelAction,
-  removeSpaceMemberAction,
-  spaceInviteUrl,
-  spaceLabels,
   spaceMembers,
   spaceSettingsTab,
   type TeamSpaceSettingsTab,
 } from "../../state/teamSpaceSettingsStore";
-import { loadSpaceSettingsP1Action } from "../../state/teamP1Store";
-import { activeTheme } from "../../theme/themeStore";
-import { ShareLinkOnboardingCard, TeamSpaceSettingsP1TabContent } from "./TeamSpaceSettingsP1Tabs";
+import { FONT, RADIUS, SPACE, WEIGHT } from "../../theme/scale";
+import { activeTheme, themeColor } from "../../theme/themeStore";
+import {
+  ADMIN_ONLY_TABS,
+  LOCATE_FLASH_MS,
+  TEAM_SETTINGS_GROUPS,
+  TEAM_SETTINGS_TAB_IDS,
+  buildSettingsSearchDocs,
+  canManageSpace,
+  searchSettingsDocs,
+  settingsTabScope,
+  type SettingsScope,
+  type SettingsSearchDoc,
+} from "./spaceSettingsModel";
 import { SpaceSettingsAndTemplateP2Controls } from "./TeamOrgP2Panels";
+import { GeneralSettingsTab } from "./TeamSpaceGeneralTab";
+import { LabelsSettingsTab } from "./TeamSpaceLabelsTab";
+import { MembersSettingsTab } from "./TeamSpaceMembersTab";
+import { TeamSpaceSettingsP1TabContent } from "./TeamSpaceSettingsP1Tabs";
 import { TeamSpaceWorkflowMcpTabs } from "./TeamSpaceWorkflowMcpTabs";
 
-const SPACE_SETTINGS_TABS: ReadonlyArray<{ id: TeamSpaceSettingsTab; icon: IconName }> = [
-  { id: "general", icon: "settings" },
-  { id: "members", icon: "users" },
-  { id: "templates", icon: "file-text" },
-  { id: "workflows", icon: "layers" },
-  { id: "wakeups", icon: "clock" },
-  { id: "labels", icon: "tag" },
-  { id: "properties", icon: "sliders" },
-  { id: "quick-actions", icon: "zap" },
-  { id: "preferences", icon: "sliders" },
-  { id: "notifications", icon: "bell" },
-  { id: "code", icon: "git-branch" },
-  { id: "mcp", icon: "database" },
-];
+const TAB_ICON: Record<TeamSpaceSettingsTab, IconName> = {
+  general: "settings",
+  members: "users",
+  templates: "boxes",
+  workflows: "workflow",
+  wakeups: "alarm-clock",
+  labels: "tag",
+  properties: "sliders-horizontal",
+  "quick-actions": "zap",
+  preferences: "sliders",
+  notifications: "bell",
+  code: "git-branch",
+  mcp: "server",
+};
 
-const LABEL_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#06b6d4"] as const;
+/** Upstream `SettingsLayout.tsx:25-36`: pill badge indicating scope (`device` vs `space`). */
+function SettingsScopeBadge(props: { scope: SettingsScope; spaceName: string }) {
+  const tokens = () => activeTheme().tokens;
+  const iconName = (): IconName =>
+    props.scope === "device" ? "monitor" : props.scope === "account" ? "circle-user" : "boxes";
+  return (
+    <View
+      testID={`team-settings-scope-${props.scope}`}
+      style={{
+        height: 20,
+        paddingHorizontal: SPACE["2"],
+        borderRadius: RADIUS.full,
+        backgroundColor: themeColor("surface-chip", tokens().surfaceChip),
+        flexDirection: "row",
+        alignItems: "center",
+        gap: SPACE["1"],
+      }}
+    >
+      <Icon name={iconName()} size={11} color={themeColor("text-secondary", tokens().textSecondary)} />
+      <Text
+        style={{
+          fontSize: FONT.xs,
+          fontWeight: WEIGHT.medium,
+          color: themeColor("text-secondary", tokens().textSecondary),
+          numberOfLines: 1,
+          textOverflow: "ellipsis",
+        }}
+      >
+        {trVars(`team.settings.scope.${props.scope}`, { name: props.spaceName })}
+      </Text>
+    </View>
+  );
+}
 
-/** Team Space Settings full view with all 12 AWB-safe sub-tabs (strictly omits IM channels per AWB Hide List). */
+/** Upstream `ReadOnlyNotice.tsx`: banner shown at top of admin-only settings tabs for non-admin members. */
+function ReadOnlyNotice(props: { adminNames: () => string[] }) {
+  const tokens = () => activeTheme().tokens;
+  return (
+    <View
+      testID="team-settings-readonly-notice"
+      style={{
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: SPACE["3"],
+        borderRadius: RADIUS.lg,
+        borderWidth: 1,
+        borderColor: themeColor("border-default", tokens().borderDefault),
+        backgroundColor: themeColor("surface-chip", tokens().surfaceChip),
+        paddingHorizontal: SPACE["4"],
+        paddingVertical: SPACE["3"],
+      }}
+    >
+      <Icon name="lock" size={15} color={themeColor("text-secondary", tokens().textSecondary)} />
+      <View style={{ flex: 1, minWidth: 0, gap: SPACE["0.5"] }}>
+        <Text style={{ fontSize: FONT["13"], fontWeight: WEIGHT.medium, color: themeColor("text-primary", tokens().textPrimary) }}>
+          {tr("team.settings.readOnly.title")}
+        </Text>
+        <Text style={{ fontSize: FONT["13"], color: themeColor("text-secondary", tokens().textSecondary) }}>
+          {props.adminNames().length > 0
+            ? trVars("team.settings.readOnly.contact", { names: props.adminNames().join(", ") })
+            : tr("team.settings.readOnly.description")}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Team Space Settings shell (`M6:team/SpaceSettingsLayout`):
+ * Aligns with upstream `TeamSettingsSection.tsx` + `SettingsLayout.tsx` + `SettingsSearch.tsx` + `ReadOnlyNotice.tsx`.
+ * Strictly omits `ChannelsSettings` (IM bot channels) per AWB Hide List & ADR-0039.
+ */
 export function TeamSpaceSettingsView() {
   const tokens = () => activeTheme().tokens;
+  const sp = () => activeSpace();
   const spId = () => activeSpaceId() || (connectionMode() === "demo" ? "space-eng" : "");
+  const readOnly = () => Boolean(sp()) && !canManageSpace(sp()?.role);
+  const adminNames = () =>
+    spaceMembers()
+      .filter((m) => canManageSpace(m.role))
+      .map((m) => m.display_name || m.username);
 
-  // General drafts
-  const nameDraft = signal(activeSpace()?.name ?? "");
-  const descDraft = signal(activeSpace()?.description ?? "");
-  const prefixDraft = signal(activeSpace()?.issue_prefix ?? "BEA");
-  const generalSavedHint = signal<string | null>(null);
+  const searchQuery = signal("");
+  const flashAnchor = signal<string | null>(null);
+  let flashTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Members drafts
-  const newMemberUser = signal("");
-  const newMemberRole = signal<"member" | "admin">("member");
+  const searchDocs = () => buildSettingsSearchDocs((key) => tr(key), TEAM_SETTINGS_TAB_IDS);
+  const searchResults = () => searchSettingsDocs(searchDocs(), searchQuery());
+  const hasSearch = () => searchQuery().trim().length > 0;
 
-  // Labels drafts
-  const newLabelName = signal("");
-  const newLabelColor = signal("#3b82f6");
-  const newLabelDesc = signal("");
-
-  const cardStyle = () => ({
-    padding: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: tokens().borderSubtle,
-    backgroundColor: tokens().surfaceCard,
-    gap: 10,
-  });
-
-  const inputStyle = () => ({
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: tokens().chatInputBorder,
-    backgroundColor: tokens().chatInputBg,
-    fontSize: 14,
-    color: tokens().textPrimary,
-    placeholderColor: tokens().textTertiary,
-    caretColor: tokens().accentBg,
-  });
-
-  async function handleSaveGeneral(): Promise<void> {
-    const ok = await saveActiveSpaceGeneral({
-      name: nameDraft() || activeSpace()?.name || "",
-      description: descDraft(),
-      issue_prefix: prefixDraft(),
-    });
-    if (ok) {
-      generalSavedHint.set(tr("team.settings.saved"));
-      showToast({ title: tr("team.settings.saved"), tone: "success" });
+  function openTab(tabId: TeamSpaceSettingsTab, anchor?: string): void {
+    spaceSettingsTab.set(tabId);
+    if (tabId === "wakeups" || tabId === "properties" || tabId === "notifications" || tabId === "code") {
+      void loadSpaceSettingsP1Action(connectionMode(), credentials(), spId(), refreshCurrentCredentials);
+    }
+    if (anchor) {
+      flashAnchor.set(anchor);
+      if (flashTimer) clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => flashAnchor.set(null), LOCATE_FLASH_MS);
+    } else {
+      flashAnchor.set(null);
     }
   }
 
-  async function handleCopyInvite(): Promise<void> {
-    const url = await generateActiveSpaceInviteLink();
-    if (url) {
-      await Clipboard.writeText(url).catch((err) => reportSilentError("features.team.TeamSpaceSettingsView", err));
-      showToast({ title: tr("team.settings.inviteCopied"), description: url, tone: "info" });
-    }
-  }
-
-  async function handleAddMember(): Promise<void> {
-    if (!newMemberUser().trim()) return;
-    await addSpaceMemberAction({
-      mode: connectionMode(),
-      creds: credentials(),
-      spaceId: spId(),
-      userIdOrName: newMemberUser(),
-      role: newMemberRole(),
-      refreshToken: refreshCurrentCredentials,
-    });
-    newMemberUser.set("");
-  }
-
-  async function handleAddLabel(): Promise<void> {
-    const created = await createSpaceLabelAction({
-      mode: connectionMode(),
-      creds: credentials(),
-      spaceId: spId(),
-      name: newLabelName(),
-      color: newLabelColor(),
-      description: newLabelDesc(),
-      refreshToken: refreshCurrentCredentials,
-    });
-    if (created) {
-      newLabelName.set("");
-      newLabelDesc.set("");
-    }
+  function handleSelectSearch(doc: SettingsSearchDoc): void {
+    searchQuery.set("");
+    openTab(doc.tab, doc.anchor);
   }
 
   return (
     <View testID="team-space-settings" style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" }}>
+      {/* Left Navigation Sidebar (Upstream TeamSettingsNav + SettingsSearch) */}
       <Scroll
         style={{
-          width: 196,
+          width: 224,
           minHeight: 0,
           borderRightWidth: 1,
-          borderColor: tokens().borderSubtle,
+          borderColor: themeColor("border-default", tokens().borderSubtle),
+          backgroundColor: themeColor("sidebar", tokens().sidebarBg),
         }}
-        contentStyle={{ padding: 12, gap: 4 }}
+        contentStyle={{ padding: SPACE["3"], gap: SPACE["2"] }}
       >
-        <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textTertiary, paddingHorizontal: 8, paddingBottom: 4 }}>
-          {tr("team.nav.settings")}
-        </Text>
-        <Each of={SPACE_SETTINGS_TABS} key={(t) => t.id}>
-          {(tab) => {
-            const active = () => spaceSettingsTab() === tab().id;
-            return (
-              <Button
-                testID={`team-settings-tab-${tab().id}`}
-                onPress={() => {
-                  spaceSettingsTab.set(tab().id);
-                  if (
-                    tab().id === "wakeups" ||
-                    tab().id === "properties" ||
-                    tab().id === "notifications" ||
-                    tab().id === "code"
-                  ) {
-                    void loadSpaceSettingsP1Action(
-                      connectionMode(),
-                      credentials(),
-                      spId(),
-                      refreshCurrentCredentials,
-                    );
-                  }
-                }}
-                hoverStyle={active() ? undefined : { backgroundColor: tokens().surfaceHover }}
+        {/* Settings Search Box */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE["1.5"] }}>
+          <View style={{ flex: 1 }}>
+            <Input
+              testID="team-settings-search-input"
+              value={searchQuery()}
+              placeholder={tr("team.settings.search")}
+              onChange={({ value }) => searchQuery.set(value)}
+              style={{
+                height: 32,
+                paddingHorizontal: SPACE["2.5"],
+                borderRadius: RADIUS.lg,
+                borderWidth: 1,
+                borderColor: themeColor("border-default", tokens().borderDefault),
+                backgroundColor: themeColor("surface-elevated", tokens().chatInputBg),
+                fontSize: FONT["13"],
+                color: themeColor("text-primary", tokens().textPrimary),
+                placeholderColor: themeColor("text-placeholder", tokens().textTertiary),
+              }}
+            />
+          </View>
+          <If when={hasSearch()}>
+            <Button
+              testID="team-settings-search-clear"
+              onPress={() => searchQuery.set("")}
+              style={{
+                width: 24,
+                height: 24,
+                borderRadius: RADIUS.md,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="x" size={13} color={themeColor("text-tertiary", tokens().textTertiary)} />
+            </Button>
+          </If>
+        </View>
+
+        {/* Search Results Mode */}
+        <If when={hasSearch()}>
+          <View testID="team-settings-search-results" style={{ gap: SPACE["1"] }}>
+            <If when={searchResults().length === 0}>
+              <Text style={{ paddingVertical: SPACE["4"], textAlign: "center", fontSize: FONT["13"], color: themeColor("text-tertiary", tokens().textTertiary) }}>
+                {tr("team.settings.searchEmpty")}
+              </Text>
+            </If>
+            <If when={searchResults().length > 0}>
+              <Text style={{ paddingHorizontal: SPACE["2"], fontSize: FONT.xs, color: themeColor("text-tertiary", tokens().textTertiary) }}>
+                {trVars("team.settings.searchResults", { count: searchResults().length })}
+              </Text>
+              <Each of={searchResults()} key={(d) => d.id}>
+                {(doc) => (
+                  <Button
+                    testID={`team-settings-search-hit-${doc().id}`}
+                    onPress={() => handleSelectSearch(doc())}
+                    hoverStyle={{ backgroundColor: themeColor("surface-hover-soft", tokens().surfaceHover) }}
+                    style={{
+                      paddingHorizontal: SPACE["2.5"],
+                      paddingVertical: SPACE["1.5"],
+                      borderRadius: RADIUS.lg,
+                      alignItems: "flex-start",
+                      gap: 1,
+                    }}
+                  >
+                    <Text style={{ fontSize: FONT["13"], color: themeColor("text-primary", tokens().textPrimary), numberOfLines: 1, textOverflow: "ellipsis" }}>
+                      {doc().label}
+                    </Text>
+                    <If when={Boolean(doc().tabLabel)}>
+                      <Text style={{ fontSize: FONT.xs, color: themeColor("text-tertiary", tokens().textTertiary), numberOfLines: 1, textOverflow: "ellipsis" }}>
+                        {doc().tabLabel}
+                      </Text>
+                    </If>
+                  </Button>
+                )}
+              </Each>
+            </If>
+          </View>
+        </If>
+
+        {/* Grouped Nav Mode (Workspace -> Issues -> Personal -> Connections; strictly ZERO Channels) */}
+        <If when={!hasSearch()}>
+          <View style={{ gap: SPACE["1"] }}>
+            {/* Space Header Row */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE["2"], paddingHorizontal: SPACE["2.5"], paddingBottom: SPACE["1"] }}>
+              <View
                 style={{
-                  height: 32,
-                  paddingHorizontal: 10,
-                  borderRadius: 8,
-                  backgroundColor: active() ? tokens().accentSoft : "transparent",
-                  flexDirection: "row",
+                  width: 20,
+                  height: 20,
+                  borderRadius: RADIUS.md,
+                  backgroundColor: themeColor("surface-chip", tokens().surfaceChip),
                   alignItems: "center",
-                  gap: 8,
+                  justifyContent: "center",
                 }}
               >
-                <Icon
-                  name={tab().icon}
-                  size={14}
-                  color={active() ? tokens().accentBg : tokens().textSecondary}
-                />
-                <Text
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    fontSize: 14,
-                    fontWeight: active() ? "600" : "400",
-                    color: active() ? tokens().textPrimary : tokens().textSecondary,
-                    numberOfLines: 1,
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {tr(`team.settings.tab.${tab().id}`)}
+                <Text style={{ fontSize: FONT.xs, color: themeColor("text-primary", tokens().textPrimary) }}>
+                  {sp()?.icon || (sp()?.name?.slice(0, 1).toUpperCase() ?? "T")}
                 </Text>
-              </Button>
-            );
-          }}
-        </Each>
+              </View>
+              <Text style={{ flex: 1, minWidth: 0, fontSize: FONT.xs, fontWeight: WEIGHT.medium, color: themeColor("text-secondary", tokens().textSecondary), numberOfLines: 1, textOverflow: "ellipsis" }}>
+                {sp()?.name ?? tr("team.nav.settings")}
+              </Text>
+              <Text style={{ fontSize: FONT["11"], color: themeColor("text-tertiary", tokens().textTertiary) }}>
+                {tr("team.settings.group.workspace")}
+              </Text>
+            </View>
+
+            <Each of={[...TEAM_SETTINGS_GROUPS]} key={(g) => g.id}>
+              {(group) => (
+                <View testID={`team-settings-group-${group().id}`} style={{ gap: SPACE["0.5"] }}>
+                  <If when={group().id !== "workspace"}>
+                    <Text
+                      style={{
+                        paddingHorizontal: SPACE["2.5"],
+                        paddingTop: SPACE["2.5"],
+                        paddingBottom: SPACE["1"],
+                        fontSize: FONT.xs,
+                        fontWeight: WEIGHT.medium,
+                        color: themeColor("text-tertiary", tokens().textTertiary),
+                      }}
+                    >
+                      {tr(`team.settings.group.${group().id}`)}
+                    </Text>
+                  </If>
+                  <Each of={[...group().tabs]} key={(tabId) => tabId}>
+                    {(tabId) => {
+                      const active = () => spaceSettingsTab() === tabId();
+                      const locked = () => readOnly() && ADMIN_ONLY_TABS.has(tabId());
+                      return (
+                        <Button
+                          testID={`team-settings-tab-${tabId()}`}
+                          onPress={() => openTab(tabId())}
+                          hoverStyle={
+                            active()
+                              ? undefined
+                              : { backgroundColor: themeColor("sidebar-item-hover", tokens().surfaceHover) }
+                          }
+                          style={{
+                            height: 32,
+                            paddingHorizontal: SPACE["2.5"],
+                            borderRadius: RADIUS.lg,
+                            backgroundColor: active()
+                              ? themeColor("sidebar-item-active", tokens().accentSoft)
+                              : "transparent",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: SPACE["2"],
+                          }}
+                        >
+                          <Icon
+                            name={TAB_ICON[tabId()]}
+                            size={15}
+                            color={
+                              active()
+                                ? themeColor("sidebar-item-active-foreground", tokens().textPrimary)
+                                : themeColor("settings-menu-text", tokens().textSecondary)
+                            }
+                          />
+                          <Text
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              fontSize: FONT["13"],
+                              fontWeight: active() ? WEIGHT.medium : WEIGHT.normal,
+                              color: active()
+                                ? themeColor("sidebar-item-active-foreground", tokens().textPrimary)
+                                : themeColor("settings-menu-text", tokens().textSecondary),
+                              numberOfLines: 1,
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {tr(`team.settings.tab.${tabId()}`)}
+                          </Text>
+                          <If when={locked()}>
+                            <Icon
+                              name="lock"
+                              size={12}
+                              color={themeColor("text-tertiary", tokens().textTertiary)}
+                            />
+                          </If>
+                        </Button>
+                      );
+                    }}
+                  </Each>
+                </View>
+              )}
+            </Each>
+          </View>
+        </If>
       </Scroll>
 
-      <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ padding: 20, gap: 14, maxWidth: 820 }}>
+      {/* Right Content Panel (Upstream TeamSettingsPanel) */}
+      <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ padding: SPACE["5"], gap: SPACE["4"], maxWidth: 860 }}>
+        {/* SettingsPageHeader + ScopeBadge */}
+        <View
+          testID="team-settings-page-header"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: SPACE["2.5"],
+            paddingBottom: SPACE["2"],
+            borderBottomWidth: 1,
+            borderColor: themeColor("border-default", tokens().borderSubtle),
+          }}
+        >
+          <Text style={{ fontSize: FONT.lg, fontWeight: WEIGHT.semibold, color: themeColor("text-primary", tokens().textPrimary) }}>
+            {tr(`team.settings.tab.${spaceSettingsTab()}`)}
+          </Text>
+          <SettingsScopeBadge
+            scope={settingsTabScope(spaceSettingsTab())}
+            spaceName={sp()?.name ?? ""}
+          />
+        </View>
+
+        <If when={readOnly() && ADMIN_ONLY_TABS.has(spaceSettingsTab())}>
+          <ReadOnlyNotice adminNames={adminNames} />
+        </If>
+
         <If when={spaceSettingsTab() === "general"}>
-          <View testID="team-settings-general" style={{ gap: 12 }}>
-            <Text style={{ fontSize: 16, fontWeight: "700", color: tokens().textPrimary }}>
-              {tr("team.settings.tab.general")}
-            </Text>
-            <View style={cardStyle()}>
-              <View style={{ gap: 4 }}>
-                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
-                  {tr("team.settings.spaceName")}
-                </Text>
-                <Input
-                  testID="team-settings-name-input"
-                  value={nameDraft()}
-                  placeholder={activeSpace()?.name ?? ""}
-                  onChange={({ value }) => nameDraft.set(value)}
-                  style={inputStyle()}
-                />
-              </View>
-              <View style={{ gap: 4 }}>
-                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
-                  {tr("team.settings.spacePrefix")}
-                </Text>
-                <Input
-                  testID="team-settings-prefix-input"
-                  value={prefixDraft()}
-                  placeholder="BEA"
-                  onChange={({ value }) => prefixDraft.set(value)}
-                  style={inputStyle()}
-                />
-              </View>
-              <View style={{ gap: 4 }}>
-                <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textSecondary }}>
-                  {tr("team.settings.spaceDesc")}
-                </Text>
-                <Input
-                  testID="team-settings-desc-input"
-                  value={descDraft()}
-                  placeholder={tr("team.settings.spaceDescPlaceholder")}
-                  onChange={({ value }) => descDraft.set(value)}
-                  style={inputStyle()}
-                />
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <Text style={{ fontSize: 13, color: tokens().textTertiary }}>
-                  {`slug: ${activeSpace()?.slug ?? ""}`}
-                </Text>
-                <Button
-                  testID="team-settings-save-general-btn"
-                  onPress={() => {
-                    void handleSaveGeneral();
-                  }}
-                  style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 7,
-                    borderRadius: 8,
-                    backgroundColor: tokens().accentBg,
-                  }}
-                >
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
-                    {tr("team.settings.save")}
-                  </Text>
-                </Button>
-              </View>
-              <If when={generalSavedHint()}>
-                {(msg) => <Text testID="team-settings-saved-hint" style={{ fontSize: 13, color: tokens().success }}>{msg()}</Text>}
-              </If>
-            </View>
-
-            <View style={cardStyle()}>
-              <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
-                {tr("team.settings.inviteTitle")}
-              </Text>
-              <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
-                {spaceInviteUrl() || tr("team.settings.inviteHint")}
-              </Text>
-              <View style={{ flexDirection: "row" }}>
-                <Button
-                  testID="team-settings-copy-invite-btn"
-                  onPress={() => {
-                    void handleCopyInvite();
-                  }}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    borderColor: tokens().borderDefault,
-                    backgroundColor: tokens().surfaceElevated,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  <Icon name="link" size={13} color={tokens().textPrimary} />
-                  <Text style={{ fontSize: 14, color: tokens().textPrimary }}>
-                    {tr("team.settings.copyInvite")}
-                  </Text>
-                </Button>
-              </View>
-            </View>
-          </View>
+          <GeneralSettingsTab flashAnchor={flashAnchor} />
         </If>
-
         <If when={spaceSettingsTab() === "members"}>
-          <View testID="team-settings-members" style={{ gap: 12 }}>
-            <Text style={{ fontSize: 16, fontWeight: "700", color: tokens().textPrimary }}>
-              {tr("team.settings.tab.members")}
-            </Text>
-            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  testID="team-settings-member-add-input"
-                  value={newMemberUser()}
-                  placeholder={tr("team.settings.memberPlaceholder")}
-                  onChange={({ value }) => newMemberUser.set(value)}
-                  style={inputStyle()}
-                />
-              </View>
-              <Button
-                testID="team-settings-member-role-toggle"
-                onPress={() => newMemberRole.set(newMemberRole() === "member" ? "admin" : "member")}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
-                  borderRadius: 8,
-                  borderWidth: 1,
-                  borderColor: tokens().borderSubtle,
-                  backgroundColor: tokens().surfaceCard,
-                }}
-              >
-                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>{newMemberRole()}</Text>
-              </Button>
-              <Button
-                testID="team-settings-member-add-btn"
-                onPress={() => {
-                  void handleAddMember();
-                }}
-                style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
-              >
-                <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
-                  {tr("team.settings.addMember")}
-                </Text>
-              </Button>
-            </View>
-
-            <View style={{ gap: 8 }}>
-              <Each of={spaceMembers()} key={(m) => m.user_id}>
-                {(m) => (
-                  <View
-                    testID={`team-member-row-${m().user_id}`}
-                    style={{
-                      ...cardStyle(),
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <View style={{ gap: 2 }}>
-                      <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
-                        {m().display_name}
-                      </Text>
-                      <Text style={{ fontSize: 13, color: tokens().textSecondary }}>
-                        {`@${m().username} · ${m().role}`}
-                      </Text>
-                    </View>
-                    <If when={m().role !== "owner"}>
-                      <View style={{ flexDirection: "row", gap: 6 }}>
-                        <Button
-                          testID={`team-member-role-${m().user_id}`}
-                          onPress={() => {
-                            void changeSpaceMemberRoleAction({
-                              mode: connectionMode(),
-                              creds: credentials(),
-                              spaceId: spId(),
-                              userId: m().user_id,
-                              role: m().role === "admin" ? "member" : "admin",
-                              refreshToken: refreshCurrentCredentials,
-                            });
-                          }}
-                          style={{
-                            paddingHorizontal: 8,
-                            paddingVertical: 4,
-                            borderRadius: 6,
-                            borderWidth: 1,
-                            borderColor: tokens().borderSubtle,
-                          }}
-                        >
-                          <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
-                            {m().role === "admin" ? "→ member" : "→ admin"}
-                          </Text>
-                        </Button>
-                        <Button
-                          testID={`team-member-remove-${m().user_id}`}
-                          onPress={() => {
-                            void removeSpaceMemberAction({
-                              mode: connectionMode(),
-                              creds: credentials(),
-                              spaceId: spId(),
-                              userId: m().user_id,
-                              refreshToken: refreshCurrentCredentials,
-                            });
-                          }}
-                          style={{ padding: 5, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
-                        >
-                          <Icon name="trash-2" size={12} color={tokens().destructive} />
-                        </Button>
-                      </View>
-                    </If>
-                  </View>
-                )}
-              </Each>
-            </View>
-
-            <ShareLinkOnboardingCard />
-          </View>
+          <MembersSettingsTab flashAnchor={flashAnchor} />
         </If>
-
         <If when={spaceSettingsTab() === "labels"}>
-          <View testID="team-settings-labels" style={{ gap: 12 }}>
-            <Text style={{ fontSize: 16, fontWeight: "700", color: tokens().textPrimary }}>
-              {tr("team.settings.tab.labels")}
-            </Text>
-            <View style={cardStyle()}>
-              <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-                <View style={{ flex: 1 }}>
-                  <Input
-                    testID="team-settings-label-name"
-                    value={newLabelName()}
-                    placeholder={tr("team.settings.labelNamePlaceholder")}
-                    onChange={({ value }) => newLabelName.set(value)}
-                    style={inputStyle()}
-                  />
-                </View>
-                <View style={{ width: 96 }}>
-                  <Input
-                    testID="team-settings-label-color"
-                    value={newLabelColor()}
-                    placeholder="#3b82f6"
-                    onChange={({ value }) => newLabelColor.set(value)}
-                    style={inputStyle()}
-                  />
-                </View>
-                <Button
-                  testID="team-settings-label-add-btn"
-                  onPress={() => {
-                    void handleAddLabel();
-                  }}
-                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: tokens().accentBg }}
-                >
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().accentFg }}>
-                    {tr("team.settings.addLabel")}
-                  </Text>
-                </Button>
-              </View>
-              <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                <Each of={LABEL_COLORS} key={(c) => c}>
-                  {(hex) => (
-                    <Button
-                      onPress={() => newLabelColor.set(hex())}
-                      style={{
-                        width: 18,
-                        height: 18,
-                        borderRadius: 8,
-                        backgroundColor: hex(),
-                        borderWidth: newLabelColor() === hex() ? 2 : 0,
-                        borderColor: tokens().textPrimary,
-                      }}
-                    />
-                  )}
-                </Each>
-              </View>
-            </View>
-
-            <View style={{ gap: 8 }}>
-              <Each of={spaceLabels()} key={(l) => l.id}>
-                {(lbl) => (
-                  <View
-                    testID={`team-label-row-${lbl().id}`}
-                    style={{
-                      ...cardStyle(),
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <View
-                        style={{
-                          width: 10,
-                          height: 10,
-                          borderRadius: 6,
-                          backgroundColor: lbl().color ?? "#3b82f6",
-                        }}
-                      />
-                      <Text style={{ fontSize: 14, fontWeight: "600", color: tokens().textPrimary }}>
-                        {lbl().name}
-                      </Text>
-                      <Text style={{ fontSize: 13, color: tokens().textTertiary }}>{lbl().color}</Text>
-                    </View>
-                    <Button
-                      testID={`team-label-del-${lbl().id}`}
-                      onPress={() => {
-                        void deleteSpaceLabelAction({
-                          mode: connectionMode(),
-                          creds: credentials(),
-                          labelId: lbl().id,
-                          refreshToken: refreshCurrentCredentials,
-                        });
-                      }}
-                      style={{ padding: 5, borderRadius: 6, borderWidth: 1, borderColor: tokens().borderSubtle }}
-                    >
-                      <Icon name="trash-2" size={12} color={tokens().destructive} />
-                    </Button>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </View>
+          <LabelsSettingsTab />
         </If>
-
         <If when={spaceSettingsTab() === "workflows"}>
           <TeamSpaceWorkflowMcpTabs tab="workflows" />
         </If>
-
         <If when={spaceSettingsTab() === "quick-actions"}>
           <TeamSpaceWorkflowMcpTabs tab="quick-actions" />
         </If>
-
         <If when={spaceSettingsTab() === "mcp"}>
           <TeamSpaceWorkflowMcpTabs tab="mcp" />
         </If>
-
         <If when={spaceSettingsTab() === "templates"}>
-          <TeamSpaceSettingsP1TabContent tab="templates" />
+          <TeamSpaceSettingsP1TabContent tab="templates" flashAnchor={flashAnchor} />
         </If>
         <If when={spaceSettingsTab() === "wakeups"}>
-          <TeamSpaceSettingsP1TabContent tab="wakeups" />
+          <TeamSpaceSettingsP1TabContent tab="wakeups" flashAnchor={flashAnchor} />
         </If>
         <If when={spaceSettingsTab() === "properties"}>
-          <TeamSpaceSettingsP1TabContent tab="properties" />
+          <TeamSpaceSettingsP1TabContent tab="properties" flashAnchor={flashAnchor} />
         </If>
         <If when={spaceSettingsTab() === "preferences"}>
-          <TeamSpaceSettingsP1TabContent tab="preferences" />
+          <TeamSpaceSettingsP1TabContent tab="preferences" flashAnchor={flashAnchor} />
         </If>
         <If when={spaceSettingsTab() === "notifications"}>
-          <TeamSpaceSettingsP1TabContent tab="notifications" />
+          <TeamSpaceSettingsP1TabContent tab="notifications" flashAnchor={flashAnchor} />
         </If>
         <If when={spaceSettingsTab() === "code"}>
-          <TeamSpaceSettingsP1TabContent tab="code" />
+          <TeamSpaceSettingsP1TabContent tab="code" flashAnchor={flashAnchor} />
         </If>
-        <SpaceSettingsAndTemplateP2Controls mode="space" />
+
+        <If when={canManageSpace(sp()?.role)}>
+          <SpaceSettingsAndTemplateP2Controls mode="space" />
+        </If>
       </Scroll>
     </View>
   );

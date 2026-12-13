@@ -17,6 +17,7 @@ export {
   savedIssueViews,
   searchIssueTimelineAction,
   setIssueBlockedOnAction,
+  updateSavedViewAction,
 } from "./teamP1/issueP1Store";
 
 export {
@@ -41,6 +42,7 @@ export {
   employeeWorkspaceAccessById,
   employeeWorkspaceFiles,
   employeeWorkspacePreview,
+  hydrateSpaceWakeupFromSettings,
   hydrateTeamDevicePrefsForAccount,
   loadEmployeeSkillsAction,
   loadSpaceSettingsP1Action,
@@ -49,13 +51,20 @@ export {
   previewAndJoinShareLinkAction,
   readEmployeeWorkspaceFileAction,
   removeVcsConnectionAction,
+  resetSpaceNotificationPrefsLoadState,
   saveGuestProjectAccessAction,
   saveSpaceWakeupAction,
   saveTeamDevicePrefsAction,
   shareLinkPreviewResult,
   spaceCustomProperties,
   spaceNotificationPrefs,
+  spaceNotificationPrefsError,
+  spaceNotificationPrefsLoaded,
+  spacePropertiesError,
+  spaceUsageError,
+  spaceUsageLoading,
   spaceUsageOverview,
+  spaceUsageUpdatedAt,
   spaceVcsConnections,
   spaceWakeupConfig,
   spaceWakeupEnabled,
@@ -66,6 +75,8 @@ export {
   toggleEmployeeLocalSkillAction,
   unbindSkillFromEmployeeAction,
   updateNotificationPrefAction,
+  updateSpacePropertyAction,
+  updateVcsNamespaceAction,
   type TeamDevicePreferences,
 } from "./teamP1/spaceSettingsP1Store";
 

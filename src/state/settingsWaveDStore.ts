@@ -51,14 +51,23 @@ export interface SettingsSearchEntry {
  */
 export const SETTINGS_SEARCH_SECTIONS: ReadonlyArray<SettingsSearchEntry> = [
   { id: "send-key", tab: "general", titleZh: "发送快捷键 (Enter / Mod+Enter)", titleEn: "Composer Send Key", keywords: "general send enter mod key 快捷键 发送" },
-  { id: "notifications", tab: "general", titleZh: "系统通知提醒", titleEn: "Notifications", keywords: "general notify alert toast 通知 提醒" },
+  { id: "notifications", tab: "general", titleZh: "通知与角落角色提示", titleEn: "Notifications & Corner Character", keywords: "general notify alert toast chibi 通知 提醒 角落角色 始终弹出 仅失焦" },
+  { id: "window-behavior", tab: "general", titleZh: "应用行为（登录自启 / 关闭到托盘 / 首次点击）", titleEn: "App Behavior (Login Item / Close to Tray / Activation Click)", keywords: "window behavior login startup tray quit swallow activation click 应用行为 自启 托盘 关闭 后台点击" },
+  { id: "quota-retry", tab: "general", titleZh: "额度恢复后自动继续", titleEn: "Auto-Resume After Quota Resets", keywords: "quota retry auto resume solo limit 额度 恢复 自动继续 重试" },
+  { id: "solo-tasks", tab: "general", titleZh: "Solo 任务（默认项目 / 自动归档闲置任务）", titleEn: "Solo Tasks (Default Project / Archive Idle Tasks)", keywords: "solo tasks default project idle archive 7 14 30 90 180 默认项目 自动归档 闲置" },
   { id: "team-solo", tab: "general", titleZh: "Solo 团队协同附加 (team_solo)", titleEn: "Solo Team Collaboration Attach", keywords: "team_solo attach detach solo collaboration 协同 团队" },
   { id: "theme", tab: "appearance", titleZh: "内置 11 套主题与自定义 Token", titleEn: "11 Builtin Themes & Custom JSON", keywords: "theme dark light solarized custom json 主题 配色 外观" },
   { id: "wallpaper", tab: "appearance", titleZh: "静态 / 动态背景壁纸", titleEn: "Static & Video Wallpapers", keywords: "wallpaper background video static 壁纸 背景" },
+  { id: "fonts", tab: "appearance", titleZh: "字体与字号（界面 / 代码 / 终端）", titleEn: "Fonts & Sizes (UI / Code / Terminal)", keywords: "font family size ui code terminal inter jetbrains harmonyos 字体 字号 终端 代码 界面" },
+  { id: "layout-reset", tab: "appearance", titleZh: "面板布局与恢复默认布局", titleEn: "Panel Layout & Restore Default Layout", keywords: "layout reset sidebar panel restore default 面板 布局 恢复默认 侧栏" },
   { id: "system-prompt", tab: "personalization", titleZh: "个人全局系统提示词", titleEn: "Personal System Prompt", keywords: "prompt instruction personalization 提示词 个性化" },
   { id: "memory-rpc", tab: "personalization", titleZh: "服务端记忆库查看与清理 (memory)", titleEn: "Server Memory Viewer & Reset", keywords: "memory export reset import 记忆 记忆库 清除" },
+  { id: "compaction", tab: "personalization", titleZh: "上下文压缩（Claude Code 触发阈值）", titleEn: "Context Compaction (Claude Code Threshold)", keywords: "compaction compact threshold claude context 50 75 95 上下文 压缩 阈值" },
   { id: "chat-density", tab: "personalization", titleZh: "对话排版密度 (舒适 / 紧凑)", titleEn: "Chat Layout Density", keywords: "density compact comfortable layout bubble 密度 紧凑 舒适 排版" },
   { id: "stream-fade", tab: "personalization", titleZh: "流式输出平滑过渡", titleEn: "Stream Fade Transition", keywords: "stream fade animation 流式 过渡" },
+  { id: "link-open", tab: "personalization", titleZh: "链接打开方式（外部网页 / 内部网页）", titleEn: "Link Open Behavior (Web / Local Pages)", keywords: "link open browser sidebar external web local localhost 链接 打开方式 浏览器 外部网页 内部网页" },
+  { id: "tips", tab: "personalization", titleZh: "小技巧（推荐提示词 / 静默加密重试 / 提问导航条）", titleEn: "Tips (Prompt Recommendations / Silent Encrypted Retry / Nav Rail)", keywords: "tips compat prompt recommendation silent encrypted retry 小技巧 推荐提示词 静默 重试" },
+  { id: "message-nav-rail", tab: "personalization", titleZh: "显示提问导航条", titleEn: "Show Question Navigation Rail", keywords: "nav rail message jump prompt tick 提问 导航条 刻度 跳转" },
   { id: "providers-catalog", tab: "providers", titleZh: "Claude Code & Codex 服务端模型目录", titleEn: "Claude Code & Codex Catalog", keywords: "claude codex model provider catalog 模型 目录" },
   { id: "subagent-model", tab: "providers", titleZh: "子代理默认模型", titleEn: "Subagent Default Model", keywords: "subagent haiku sonnet gpt 子代理 模型" },
   { id: "quota-usage", tab: "usage", titleZh: "个人额度与订阅时间窗", titleEn: "Quota & Subscription Windows", keywords: "quota limit reset window subscription 额度 用量 订阅" },
@@ -72,17 +81,23 @@ export const SETTINGS_SEARCH_SECTIONS: ReadonlyArray<SettingsSearchEntry> = [
   { id: "transcripts", tab: "about", titleZh: "只读会话转录检查器与存储统计", titleEn: "Transcript Inspector & Storage Stat", keywords: "transcript_list transcript_read personal_stat 转录 存储 运维" },
 ];
 
-/** Pure deep search across all 11 visible AWB Settings tabs and sub-sections. */
-export function searchSettingsSections(query: string): SettingsSearchEntry[] {
+/** Pure deep search across all 11 visible AWB Settings tabs and sub-sections (platform-filtered). */
+export function searchSettingsSections(
+  query: string,
+  platformOverride?: SettingsDesktopPlatform,
+): SettingsSearchEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  return SETTINGS_SEARCH_SECTIONS.filter(
-    (entry) =>
+  const showWindowBehavior = showsWindowBehaviorSection(platformOverride);
+  return SETTINGS_SEARCH_SECTIONS.filter((entry) => {
+    if (entry.id === "window-behavior" && !showWindowBehavior) return false;
+    return (
       entry.titleZh.toLowerCase().includes(q) ||
       entry.titleEn.toLowerCase().includes(q) ||
       entry.keywords.toLowerCase().includes(q) ||
-      entry.tab.includes(q),
-  );
+      entry.tab.includes(q)
+    );
+  });
 }
 
 export interface UsageModelBreakdown {
@@ -135,6 +150,26 @@ export function aggregateOperatorUsage(
 }
 
 import { scopedStorageKey } from "./persistence";
+import {
+  loadSettingsGeneralPrefs,
+  resetSettingsGeneralPrefs,
+  showsWindowBehaviorSection,
+  type SettingsDesktopPlatform,
+} from "../features/settings/settingsGeneralModel";
+import {
+  loadSettingsAppearanceSoloPrefs,
+  resetSettingsAppearanceSoloPrefs,
+} from "../features/settings/settingsAppearanceSoloModel";
+import {
+  loadSettingsAdvancedBatchPrefs,
+  resetSettingsAdvancedBatchPrefs,
+} from "../features/settings/settingsAdvancedBatchModel";
+import { loadTeamShellPrefs, resetTeamShellPrefs } from "../features/team/teamShellModel";
+import { loadTeamInboxPrefs, resetTeamInboxPrefs } from "../features/team/inboxModel";
+import { loadIssueViewsPrefs, resetIssueViewsPrefs } from "../features/team/issueViewsModel";
+import { loadIssueDetailPrefs, resetIssueDetailPrefs } from "../features/team/issueDetailModel";
+import { loadEmployeesChatPrefs, resetEmployeesChatPrefs } from "../features/team/employeesChatModel";
+import { loadOrgPagesPrefs, resetOrgPagesPrefs } from "../features/team/orgPagesModel";
 
 const STORAGE_DENSITY_SUFFIX = "pref.chatDensity";
 
@@ -166,17 +201,37 @@ export function resetWaveDState(): void {
   selectedTranscriptPath.set("");
   selectedTranscriptContent.set("");
   personalStorageStat.set(null);
+  resetSettingsGeneralPrefs();
+  resetSettingsAppearanceSoloPrefs();
+  resetSettingsAdvancedBatchPrefs();
+  resetTeamShellPrefs();
+  resetTeamInboxPrefs();
+  resetIssueViewsPrefs();
+  resetIssueDetailPrefs();
+  resetEmployeesChatPrefs();
+  resetOrgPagesPrefs();
 }
 
-export function loadWaveDPrefsFromStorage(explicitOwner?: string): void {
+export async function loadWaveDPrefsFromStorage(explicitOwner?: string): Promise<void> {
   const gen = ++waveDPrefGeneration;
   const key = scopedStorageKey(STORAGE_DENSITY_SUFFIX, explicitOwner) ?? "beatrice.pref.chatDensity";
-  void Storage.getItem(key)
-    .then((val) => {
-      if (gen !== waveDPrefGeneration) return;
-      chatDensity.set(val === "compact" ? "compact" : "comfortable");
-    })
-    .catch((err) => reportSilentError("state.settingsWaveDStore", err));
+  await Promise.all([
+    Storage.getItem(key)
+      .then((val) => {
+        if (gen !== waveDPrefGeneration) return;
+        chatDensity.set(val === "compact" ? "compact" : "comfortable");
+      })
+      .catch((err) => reportSilentError("state.settingsWaveDStore", err)),
+    loadSettingsGeneralPrefs(explicitOwner),
+    loadSettingsAppearanceSoloPrefs(explicitOwner),
+    loadSettingsAdvancedBatchPrefs(explicitOwner),
+    loadTeamShellPrefs(explicitOwner),
+    loadTeamInboxPrefs(explicitOwner),
+    loadIssueViewsPrefs(explicitOwner),
+    loadIssueDetailPrefs(explicitOwner),
+    loadEmployeesChatPrefs(explicitOwner),
+    loadOrgPagesPrefs(explicitOwner),
+  ]);
 }
 
 export function setChatDensityPref(density: ChatLayoutDensity): void {

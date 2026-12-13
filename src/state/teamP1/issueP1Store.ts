@@ -237,26 +237,53 @@ export async function createSavedViewAction(
   shared: boolean,
   config: Record<string, unknown>,
   refreshToken?: RefreshTokenFn,
-): Promise<void> {
+): Promise<SavedIssueViewRecord | null> {
   const clean = name.trim().slice(0, 80);
-  if (!clean) return;
+  if (!clean) return null;
   if (mode === "real" && creds) {
     const created = await createSavedIssueView(creds, spaceId, { name: clean, shared, config }, refreshToken);
     savedIssueViews.set([...savedIssueViews(), created]);
-    return;
+    return created;
   }
-  savedIssueViews.set([
-    ...savedIssueViews(),
-    {
-      id: `sv-${Date.now()}`,
-      space_id: spaceId,
-      name: clean,
-      shared,
-      config,
-      position: savedIssueViews().length,
-      revision: 1,
-    },
-  ]);
+  const created: SavedIssueViewRecord = {
+    id: `sv-${Date.now()}`,
+    space_id: spaceId,
+    name: clean,
+    shared,
+    config,
+    position: savedIssueViews().length,
+    revision: 1,
+  };
+  savedIssueViews.set([...savedIssueViews(), created]);
+  return created;
+}
+
+export async function updateSavedViewAction(
+  mode: ConnectionMode,
+  creds: AwbSessionCredentials | null,
+  view: SavedIssueViewRecord,
+  patch: { name?: string; shared?: boolean; config?: Record<string, unknown> },
+  refreshToken?: RefreshTokenFn,
+): Promise<SavedIssueViewRecord> {
+  if (mode === "real" && creds) {
+    const updated = await updateSavedIssueView(
+      creds,
+      view.id,
+      { ...patch, expected_revision: view.revision },
+      refreshToken,
+    );
+    savedIssueViews.set(savedIssueViews().map((v) => (v.id === view.id ? updated : v)));
+    return updated;
+  }
+  const next: SavedIssueViewRecord = {
+    ...view,
+    ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.shared !== undefined ? { shared: patch.shared } : {}),
+    ...(patch.config !== undefined ? { config: patch.config } : {}),
+    revision: view.revision + 1,
+  };
+  savedIssueViews.set(savedIssueViews().map((v) => (v.id === view.id ? next : v)));
+  return next;
 }
 
 export async function renameSavedViewAction(
@@ -268,19 +295,7 @@ export async function renameSavedViewAction(
 ): Promise<void> {
   const clean = newName.trim().slice(0, 80);
   if (!clean) return;
-  if (mode === "real" && creds) {
-    const updated = await updateSavedIssueView(
-      creds,
-      view.id,
-      { name: clean, expected_revision: view.revision },
-      refreshToken,
-    );
-    savedIssueViews.set(savedIssueViews().map((v) => (v.id === view.id ? updated : v)));
-    return;
-  }
-  savedIssueViews.set(
-    savedIssueViews().map((v) => (v.id === view.id ? { ...v, name: clean, revision: v.revision + 1 } : v)),
-  );
+  await updateSavedViewAction(mode, creds, view, { name: clean }, refreshToken);
 }
 
 export async function deleteSavedViewAction(

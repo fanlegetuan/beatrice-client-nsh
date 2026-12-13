@@ -1,13 +1,15 @@
-import { computed, signal, Text, View } from "nsh";
+import { computed, signal, Text, View, type JSX } from "nsh";
 import { Button, Dialog } from "nsh/base";
 import { tr } from "../../i18n";
 import { activeTheme } from "../../theme/themeStore";
-import { Icon } from "../Icon";
+import { Icon, type IconName } from "../Icon";
 import { modalOverlayColor, themeShadow } from "../../theme/elevation";
 
 export interface ConfirmOptions {
   title: string;
   description?: string;
+  body?: () => JSX.Element;
+  icon?: IconName;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -78,7 +80,7 @@ export function ConfirmDialogHost() {
             <View
               testID="confirm-dialog-card"
               style={{
-                width: 400,
+                width: req().body ? 440 : 400,
                 maxWidth: "90%",
                 padding: 20,
                 borderRadius: 14,
@@ -104,7 +106,7 @@ export function ConfirmDialogHost() {
                 }}
               >
                 <Icon
-                  name={destructive() ? "trash-2" : "info"}
+                  name={req().icon ?? (destructive() ? "trash-2" : "info")}
                   size={15}
                   color={destructive() ? tokens().destructive : tokens().accentBg}
                 />
@@ -122,6 +124,10 @@ export function ConfirmDialogHost() {
                 </If>
               </View>
             </View>
+
+            <If when={Boolean(req().body)}>
+              <View>{req().body?.()}</View>
+            </If>
 
             <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
               <Button

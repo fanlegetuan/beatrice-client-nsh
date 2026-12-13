@@ -1,10 +1,37 @@
 import { Storage, computed, signal } from "nsh";
+import { isAvailable as isDesktopWindowAvailable, Window } from "nsh/desktop";
+import {
+  credentialStoreHelpOpen,
+  isStorageErrorLikelyCredentialFailure,
+  resetShellBannersTransientState,
+} from "../../components/layout/shellBannersModel";
+import {
+  applyRightSidebarDetachedPref,
+  applyRightSidebarLastOpenPref,
+  closeWholeSidebarWindowOnly,
+  openDetachedWholeSidebarWindow,
+  popoutActiveTabId,
+  popoutTabIds,
+  resetSidebarWindowState,
+  rightSidebarDetached,
+  rightSidebarWindowOpen,
+  TAB_SIDEBAR_WINDOW_ID,
+  WHOLE_SIDEBAR_WINDOW_ID,
+} from "../../components/layout/sidebarWindowModel";
+import {
+  openOrFocusRightSidebarTab,
+  resetRightSidebarChromeState,
+} from "../../features/right-sidebar/rightSidebarChromeModel";
 import { LEFT_SIDEBAR_MAX_WIDTH, LEFT_SIDEBAR_MIN_WIDTH, resolveLeftSidebarDrag } from "../../components/sidebar/railModel";
+import { resetRailPanelStore } from "../../components/sidebar/railPanelStore";
 import { BeatriceStore } from "beatrice-native";
 import { closeAllLiveAgents } from "../../agent/agentManager";
 import { setAppLocale, tr, type AppLocale } from "../../i18n";
 import { hasPendingConfirm } from "../../components/ui/ConfirmDialog";
 import { clearDisplayRefreshTimers, setSpaceCatalog } from "../../team/spaceCatalog";
+import { clearNotificationsOnSignOut } from "../../app/notificationsController";
+import { windowsCloseBehaviorDialogOpen } from "../../app/trayController";
+import { resetTeamOnboardingState, teamOnboardingOpen } from "../../features/team/teamOnboardingModel";
 import { resetTeamDomainState } from "../teamStore";
 import { resetTeamP1State } from "../teamP1Store";
 import { resetTeamP2State } from "../teamP2Store";
@@ -32,14 +59,33 @@ import { fetchQuotaStatus } from "../../transport/nodeClient";
 import { commandPaletteOpen } from "../commandPaletteStore";
 import { reportSilentError } from "../diagnosticsStore";
 import { clearExtrasForRealMode, learnSkillModalOpen } from "../rightSidebarExtrasStore";
-import { mediaLightboxState } from "../lightboxStore";
-import { branchTreeModalOpen, resetSoloInteractionState, rewindPreviewModal } from "../soloInteractionStore";
+import {
+  closeAllLightboxes,
+  mediaLightboxState,
+  textLightboxState,
+  toolPayloadLightboxState,
+} from "../lightboxStore";
+import { activeMarkdownTableModal, closeMarkdownTableModal } from "../markdownTableModalStore";
+import {
+  branchTreeModalOpen,
+  editGoalDialogModal,
+  newGoalDialogModal,
+  resetSoloInteractionState,
+  rewindPreviewModal,
+} from "../soloInteractionStore";
 import { resetTaskTagsState } from "../taskTagsStore";
-import { resetM3AccountState } from "../m3Store";
+import { addRemoteProjectModalOpen, resetM3AccountState } from "../m3Store";
+import { resetChatBannersStore } from "../chatBannersStore";
+import { resetRichAnswerState } from "../richAnswerStore";
+import { resetModelPrefsState } from "../modelPrefsStore";
 import { fetchSpaceCatalog } from "../../transport/teamClient";
 import { resetTeamSpaceSettingsState } from "../teamSpaceSettingsStore";
 import { resetTeamWaveCState } from "../teamWaveCStore";
 import { resetWaveDState } from "../settingsWaveDStore";
+import {
+  awbSshBrowseDialogState,
+  closeAwbSshBrowseDialog,
+} from "../../features/settings/awbSshBrowseModel";
 import { accountNamespace, createDebouncedAccountPersister, setActivePersistenceOwner, type PersistedUiPrefKey } from "../persistence";
 import type {
   AgentCapabilitiesSummary,
@@ -151,12 +197,22 @@ export const settingsTab = signal<SettingsTabId>("appearance");
 export const hasOpenModal = computed(
   () =>
     settingsOpen() ||
+    teamOnboardingOpen() ||
+    windowsCloseBehaviorDialogOpen() ||
     hasPendingConfirm() ||
+    credentialStoreHelpOpen() ||
     commandPaletteOpen() ||
     learnSkillModalOpen() ||
     branchTreeModalOpen() ||
     Boolean(rewindPreviewModal()?.open) ||
-    Boolean(mediaLightboxState()),
+    newGoalDialogModal().open ||
+    editGoalDialogModal().open ||
+    addRemoteProjectModalOpen() ||
+    awbSshBrowseDialogState().open ||
+    Boolean(mediaLightboxState()) ||
+    Boolean(toolPayloadLightboxState()) ||
+    Boolean(textLightboxState()) ||
+    Boolean(activeMarkdownTableModal()),
 );
 
 export function setLeftSidebarRail(on: boolean): void {
@@ -373,10 +429,15 @@ export function resetAccountScopedStores(): void {
   resetTaskTagsState();
   resetSchedulerHostState();
   resetM3AccountState();
+  resetChatBannersStore();
+  resetRichAnswerState();
+  resetModelPrefsState();
   resetWaveDState();
   resetSoloInteractionState();
   resetTeamDomainState();
   resetTeamSpaceSettingsState();
+  resetTeamOnboardingState();
+  clearNotificationsOnSignOut();
   resetTeamWaveCState();
   resetTeamP1State();
   resetTeamP2State();
@@ -384,6 +445,13 @@ export function resetAccountScopedStores(): void {
   clearExtrasForRealMode();
   clearAllWorkspaceTerminals();
   clearBrowserCommentDrafts();
+  closeMarkdownTableModal();
+  closeAllLightboxes();
+  closeAwbSshBrowseDialog(true);
+  resetRailPanelStore();
+  resetSidebarWindowState();
+  resetRightSidebarChromeState();
+  resetShellBannersTransientState();
   composerDraft.set("");
   sessions.set([]);
   activeSessionId.set("");
@@ -409,6 +477,13 @@ export function resetAccountScopedStores(): void {
 }
 
 export const nodeConnectionState = signal<"connected" | "reconnecting" | "offline">("connected");
+
+/**
+ * Upstream `AuthState.credentialStoreUnavailable` (#1687):
+ * Flips true when persistent credential Storage read/write fails; auto-clears on the next
+ * successful credential storage round-trip or sign-out / demo reset.
+ */
+export const credentialStoreUnavailable = signal(false);
 
 export async function retryNodeConnection(): Promise<void> {
   const creds = credentials();
@@ -454,7 +529,85 @@ export function applyUiPreference(key: PersistedUiPrefKey, value: string): void 
   } else if (key === "rightSidebarWidth") {
     const w = Number(value);
     if (Number.isFinite(w) && w >= 300 && w <= 640) rightSidebarWidth.set(w);
+  } else if (key === "rightSidebarDetached") {
+    applyRightSidebarDetachedPref(value === "1");
+  } else if (key === "rightSidebarWindowLastOpen") {
+    applyRightSidebarLastOpenPref(value === "1");
   }
+}
+
+export function persistRightSidebarWindowPrefs(opts: {
+  detached?: boolean;
+  lastOpen?: boolean;
+}): void {
+  if (opts.detached !== undefined) {
+    savePreference("rightSidebarDetached", opts.detached ? "1" : "0");
+  }
+  if (opts.lastOpen !== undefined) {
+    savePreference("rightSidebarWindowLastOpen", opts.lastOpen ? "1" : "0");
+  }
+}
+
+/** True when the right sidebar (inline or detached whole-sidebar window) is currently visible on screen. */
+export function isRightSidebarCurrentlyVisible(): boolean {
+  return rightSidebarDetached() ? rightSidebarWindowOpen() : rightSidebarOpen();
+}
+
+/**
+ * Ensures the right sidebar (or the popout tab window hosting `tab`) is visible and switches to `tab`.
+ * Automatically re-adds `tab` to `openRightSidebarTabs` if the user had closed it earlier.
+ */
+export function ensureRightSidebarVisible(
+  tab?: RightSidebarTab,
+  opts?: { desktopAvailable?: boolean },
+): boolean {
+  if (tab && popoutTabIds().includes(tab)) {
+    popoutActiveTabId.set(tab);
+    try {
+      Window.get(TAB_SIDEBAR_WINDOW_ID)?.focus();
+    } catch {
+      // Ignore off-desktop or headless focus errors.
+    }
+    return true;
+  }
+  if (tab) {
+    openOrFocusRightSidebarTab(tab);
+    rightSidebarTab.set(tab);
+  }
+  if (rightSidebarDetached()) {
+    const ok = openDetachedWholeSidebarWindow({
+      desktopAvailable: opts?.desktopAvailable ?? isDesktopWindowAvailable,
+      onPersistLastOpen: (lastOpen) => persistRightSidebarWindowPrefs({ lastOpen }),
+    });
+    if (ok) {
+      try {
+        Window.get(WHOLE_SIDEBAR_WINDOW_ID)?.focus();
+      } catch {
+        // Ignore off-desktop or headless focus errors.
+      }
+    }
+    return ok;
+  }
+  rightSidebarOpen.set(true);
+  return true;
+}
+
+/** Toggles inline right sidebar visibility, or opens/closes the detached whole-sidebar window when detached. */
+export function toggleRightSidebarOrDetachedWindow(opts?: { desktopAvailable?: boolean }): boolean {
+  if (rightSidebarDetached()) {
+    if (rightSidebarWindowOpen()) {
+      closeWholeSidebarWindowOnly({
+        onPersistLastOpen: (lastOpen) => persistRightSidebarWindowPrefs({ lastOpen }),
+      });
+      return true;
+    }
+    return openDetachedWholeSidebarWindow({
+      desktopAvailable: opts?.desktopAvailable ?? isDesktopWindowAvailable,
+      onPersistLastOpen: (lastOpen) => persistRightSidebarWindowPrefs({ lastOpen }),
+    });
+  }
+  rightSidebarOpen.set(!rightSidebarOpen());
+  return true;
 }
 
 export function savePreference(key: string, value: string): void {
@@ -519,6 +672,7 @@ export function handleAuthExpired(reason: AwbSignedOutReason): void {
   realPersister.flush();
   clearTimers();
   resetAccountScopedStores();
+  credentialStoreUnavailable.set(false);
   credentials.set(null);
   signedOutReason.set(reason);
   void Storage.removeItem(STORAGE_CREDS_KEY).catch((err) => reportSilentError("auth.clearCreds", err));
@@ -533,9 +687,16 @@ export async function refreshCurrentCredentials(): Promise<AwbSessionCredentials
     cur,
     (next) => {
       credentials.set(next);
-      void Storage.setItem(STORAGE_CREDS_KEY, JSON.stringify(next)).catch((err) =>
-        reportSilentError("auth.saveCreds", err),
-      );
+      void Storage.setItem(STORAGE_CREDS_KEY, JSON.stringify(next))
+        .then(() => {
+          credentialStoreUnavailable.set(false);
+        })
+        .catch((err) => {
+          if (isStorageErrorLikelyCredentialFailure(err)) {
+            credentialStoreUnavailable.set(true);
+          }
+          reportSilentError("auth.saveCreds", err);
+        });
     },
     handleAuthExpired,
   );

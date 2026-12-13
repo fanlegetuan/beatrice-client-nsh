@@ -1,8 +1,16 @@
+/**
+ * Project Cloud Files & Resources Panel (`M6:team/ProjectFilesPage`).
+ * Upstream source of truth:
+ *   - `client/apps/desktop/src/renderer/features/team/pages/ProjectFilesPage.tsx`
+ *
+ * AWB Hide List / ADR-0039 red line:
+ *   - Strictly `awb` (shared / git) and `ssh` ONLY. Zero SVN resources or controls.
+ */
 import { Text, View, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
-import { showToast } from "../../components/ui";
-import { tr } from "../../i18n";
+import { requestConfirm, showToast } from "../../components/ui";
+import { tr, trVars } from "../../i18n";
 import { connectionMode, credentials, refreshCurrentCredentials, sshHosts } from "../../state/appStore";
 import {
   addProjectResourceAction,
@@ -14,12 +22,21 @@ import {
   projectResourcesByProject,
   removeProjectResourceAction,
 } from "../../state/teamP1Store";
-import { activeTheme } from "../../theme/themeStore";
+import { FONT, RADIUS, SPACE, WEIGHT } from "../../theme/scale";
+import { activeTheme, themeColor } from "../../theme/themeStore";
+import {
+  filterEntriesForDirectory,
+  formatBytes,
+  isBrowsableProjectResource,
+  isValidProjectFileName,
+  projectFileBreadcrumbs,
+  visibleFileVersions,
+} from "./orgPagesModel";
 
-/** Project Cloud Files & Resources panel (`awb` Shared / Git + `ssh` ONLY; strictly zero SVN per ADR-0039). */
 export function ProjectCloudFilesPanel(props: { projectId: string }) {
   const tokens = () => activeTheme().tokens;
   const selectedResId = signal<string>("");
+  const currentPath = signal<string>("");
   const addKind = signal<"shared" | "git" | "ssh">("shared");
   const labelDraft = signal("");
   const gitUrlDraft = signal("");
@@ -31,13 +48,35 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
   const sshSecretDraft = signal("");
   const sshDirDraft = signal("");
   const mkdirDraft = signal("");
+  const renamingPath = signal<string | null>(null);
+  const renameNameDraft = signal("");
 
-  const resources = () => projectResourcesByProject()[props.projectId] ?? [];
+  // ADR-0039 red line: defensively strip any non-browsable/SVN resources
+  const resources = () =>
+    (projectResourcesByProject()[props.projectId] ?? []).filter((r) => isBrowsableProjectResource(r));
   const activeResource = () =>
     resources().find((r) => r.id === selectedResId()) ?? resources()[0] ?? null;
-  const entries = () => (activeResource() ? projectFilesByResource()[activeResource()!.id] ?? [] : []);
+  const rawEntries = () => (activeResource() ? projectFilesByResource()[activeResource()!.id] ?? [] : []);
+  const entries = () =>
+    filterEntriesForDirectory(rawEntries(), currentPath(), connectionMode() === "demo");
+  const crumbs = () => projectFileBreadcrumbs(currentPath());
   const isSharedWritable = () =>
     Boolean(activeResource() && activeResource()!.kind === "awb" && activeResource()!.ref?.source === "shared");
+
+  function navigateToPath(nextPath: string): void {
+    currentPath.set(nextPath);
+    renamingPath.set(null);
+    const res = activeResource();
+    if (res && connectionMode() === "real") {
+      void loadProjectResourceFilesAction(
+        connectionMode(),
+        credentials(),
+        res,
+        nextPath,
+        refreshCurrentCredentials,
+      );
+    }
+  }
 
   async function handleAddResource(): Promise<void> {
     if (addKind() === "git" && !gitUrlDraft().trim()) return;
@@ -61,22 +100,16 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
         const portNum = Number(sshPortDraft().trim() || "22");
         const secret = sshSecretDraft().trim();
         if (!host || !user || !Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
-          showToast({ title: "Valid SSH host, user, and port (1-65535) are required", tone: "error" });
+          showToast({ title: tr("team.org.files.sshInvalidHost"), tone: "error" });
           return;
         }
         if (connectionMode() === "real" && !secret) {
-          showToast({ title: "SSH private key or password is required", tone: "error" });
+          showToast({ title: tr("team.org.files.sshSecretRequired"), tone: "error" });
           return;
         }
         payload = {
           kind: "ssh",
-          ref: {
-            host,
-            port: portNum,
-            user,
-            auth: sshAuthDraft(),
-            ...(dir ? { dir } : {}),
-          },
+          ref: { host, port: portNum, user, auth: sshAuthDraft(), ...(dir ? { dir } : {}) },
           ...(secret ? { secret } : {}),
           label: labelDraft().trim() || `${user}@${host}`,
         };
@@ -115,45 +148,91 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
     const res = activeResource();
     const clean = mkdirDraft().trim();
     if (!res || !clean) return;
+    if (!isValidProjectFileName(clean)) {
+      showToast({ title: tr("team.org.files.badName"), tone: "error" });
+      return;
+    }
+    const targetPath = currentPath() ? `${currentPath()}/${clean}` : clean;
     await mutateProjectSharedFileAction(
       connectionMode(),
       credentials(),
       res.id,
-      { kind: "mkdir", path: clean },
+      { kind: "mkdir", path: targetPath },
       refreshCurrentCredentials,
     );
     mkdirDraft.set("");
     showToast({ title: `${tr("rsb.mkdir")}: ${clean}`, tone: "success" });
   }
 
+  async function handleCommitRename(oldPath: string): Promise<void> {
+    const res = activeResource();
+    const nextName = renameNameDraft().trim();
+    renamingPath.set(null);
+    if (!res || !nextName) return;
+    if (!isValidProjectFileName(nextName)) {
+      showToast({ title: tr("team.org.files.badName"), tone: "error" });
+      return;
+    }
+    const parent = oldPath.split("/").slice(0, -1).join("/");
+    const nextPath = parent ? `${parent}/${nextName}` : nextName;
+    if (nextPath === oldPath) return;
+    await mutateProjectSharedFileAction(
+      connectionMode(),
+      credentials(),
+      res.id,
+      { kind: "move", from: oldPath, to: nextPath },
+      refreshCurrentCredentials,
+    );
+  }
+
+  async function handleDeleteFile(entryPath: string, entryName: string): Promise<void> {
+    const res = activeResource();
+    if (!res) return;
+    const ok = await requestConfirm({
+      testID: "confirm-dialog",
+      title: trVars("team.org.files.deleteTitle", { name: entryName }),
+      description: tr("team.org.files.deleteDesc"),
+      destructive: true,
+    });
+    if (!ok) return;
+    await mutateProjectSharedFileAction(
+      connectionMode(),
+      credentials(),
+      res.id,
+      { kind: "delete", path: entryPath },
+      refreshCurrentCredentials,
+    );
+  }
+
   const fieldStyle = () => ({
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingHorizontal: SPACE["2"],
+    paddingVertical: SPACE["1"],
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: tokens().chatInputBorder,
-    backgroundColor: tokens().chatInputBg,
-    fontSize: 13,
-    color: tokens().textPrimary,
+    borderColor: themeColor("chat-input-border", tokens().chatInputBorder),
+    backgroundColor: themeColor("chat-input-bg", tokens().chatInputBg),
+    fontSize: FONT["13"],
+    color: themeColor("text-primary", tokens().textPrimary),
   });
 
   return (
     <View
       testID={`team-project-resources-${props.projectId}`}
       style={{
-        padding: 10,
-        borderRadius: 8,
+        padding: SPACE["2.5"],
+        borderRadius: RADIUS.lg,
         borderWidth: 1,
-        borderColor: tokens().borderSubtle,
-        backgroundColor: tokens().surfaceElevated,
-        gap: 8,
+        borderColor: themeColor("border-default", tokens().borderDefault),
+        backgroundColor: themeColor("surface-elevated", tokens().surfaceElevated),
+        gap: SPACE["2"],
       }}
     >
-      <Text style={{ fontSize: 13, fontWeight: "700", color: tokens().textSecondary }}>
+      <Text style={{ fontSize: FONT["13"], fontWeight: WEIGHT.semibold, color: themeColor("text-secondary", tokens().textSecondary) }}>
         {`${tr("team.p1.projectResources")} (${resources().length})`}
       </Text>
 
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+      {/* Resource switcher chips (shared / git / ssh ONLY) */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE["1.5"] }}>
         <Each of={resources()} key={(r) => r.id}>
           {(res) => (
             <View
@@ -161,19 +240,25 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 5,
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                borderRadius: 6,
+                gap: SPACE["1.5"],
+                paddingHorizontal: SPACE["2"],
+                paddingVertical: SPACE["1"],
+                borderRadius: RADIUS.md,
                 borderWidth: 1,
-                borderColor: activeResource()?.id === res().id ? tokens().accentBg : tokens().borderSubtle,
+                borderColor:
+                  activeResource()?.id === res().id
+                    ? themeColor("accent-cta-bg-pure", tokens().accentBg)
+                    : themeColor("border-default", tokens().borderDefault),
                 backgroundColor:
-                  activeResource()?.id === res().id ? tokens().accentSoft : tokens().surfaceCard,
+                  activeResource()?.id === res().id
+                    ? themeColor("accent-soft", tokens().accentSoft)
+                    : themeColor("surface-chip", tokens().surfaceCard),
               }}
             >
               <Button
                 onPress={() => {
                   selectedResId.set(res().id);
+                  currentPath.set("");
                   void loadProjectResourceFilesAction(
                     connectionMode(),
                     credentials(),
@@ -183,7 +268,7 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                   );
                 }}
               >
-                <Text style={{ fontSize: 13, color: tokens().textPrimary }}>
+                <Text style={{ fontSize: FONT["13"], color: themeColor("text-primary", tokens().textPrimary) }}>
                   {res().label || `${res().kind.toUpperCase()} Resource`}
                 </Text>
               </Button>
@@ -200,26 +285,30 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                 }
                 style={{ padding: 1 }}
               >
-                <Icon name="x" size={10} color={tokens().destructive} />
+                <Icon name="x" size={10} color={themeColor("error-fg", tokens().destructive)} />
               </Button>
             </View>
           )}
         </Each>
       </View>
 
-      <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+      {/* Add resource form — strictly shared / git / ssh (NO SVN) */}
+      <View style={{ flexDirection: "row", gap: SPACE["1.5"], flexWrap: "wrap", alignItems: "center" }}>
         {(["shared", "git", "ssh"] as const).map((k) => (
           <Button
             testID={`team-proj-res-kind-${k}`}
             onPress={() => addKind.set(k)}
             style={{
-              paddingHorizontal: 7,
-              paddingVertical: 3,
-              borderRadius: 6,
-              backgroundColor: addKind() === k ? tokens().accentSoft : tokens().surfaceCard,
+              paddingHorizontal: SPACE["2"],
+              paddingVertical: SPACE["1"],
+              borderRadius: RADIUS.md,
+              backgroundColor:
+                addKind() === k
+                  ? themeColor("accent-soft", tokens().accentSoft)
+                  : themeColor("surface-chip", tokens().surfaceCard),
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+            <Text style={{ fontSize: FONT.xs, fontWeight: WEIGHT.semibold, color: themeColor("text-primary", tokens().textPrimary) }}>
               {k.toUpperCase()}
             </Text>
           </Button>
@@ -247,29 +336,39 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
         <Button
           testID="team-proj-res-add-btn"
           onPress={() => void handleAddResource()}
-          style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().accentBg }}
+          style={{
+            paddingHorizontal: SPACE["2.5"],
+            paddingVertical: SPACE["1"],
+            borderRadius: RADIUS.md,
+            backgroundColor: themeColor("accent-cta-bg-pure", tokens().accentBg),
+          }}
         >
-          <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().accentFg }}>
+          <Text style={{ fontSize: FONT.xs, fontWeight: WEIGHT.semibold, color: themeColor("accent-pure-cta-fg", tokens().accentFg) }}>
             {tr("team.p1.addResource")}
           </Text>
         </Button>
       </View>
 
       <If when={addKind() === "ssh"}>
-        <View testID="team-proj-res-ssh-fields" style={{ gap: 6, padding: 8, borderRadius: 6, backgroundColor: tokens().surfaceCard }}>
+        <View
+          testID="team-proj-res-ssh-fields"
+          style={{ gap: SPACE["1.5"], padding: SPACE["2"], borderRadius: RADIUS.md, backgroundColor: themeColor("surface-chip", tokens().surfaceCard) }}
+        >
           <If when={sshHosts().length > 0}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE["1"], alignItems: "center" }}>
               <Button
                 testID="team-proj-res-ssh-manual-btn"
                 onPress={() => sshSourceHostId.set("")}
                 style={{
-                  paddingHorizontal: 7,
-                  paddingVertical: 2,
-                  borderRadius: 6,
-                  backgroundColor: !sshSourceHostId() ? tokens().accentSoft : tokens().surfaceElevated,
+                  paddingHorizontal: SPACE["2"],
+                  paddingVertical: SPACE["0.5"],
+                  borderRadius: RADIUS.md,
+                  backgroundColor: !sshSourceHostId() ? themeColor("accent-soft", tokens().accentSoft) : themeColor("surface-elevated", tokens().surfaceElevated),
                 }}
               >
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>Manual SSH</Text>
+                <Text style={{ fontSize: FONT.xs, color: themeColor("text-primary", tokens().textPrimary) }}>
+                  {tr("team.org.files.sshManual")}
+                </Text>
               </Button>
               <Each of={sshHosts()} key={(h) => h.id}>
                 {(h) => (
@@ -277,13 +376,16 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                     testID={`team-proj-res-ssh-host-${h().id}`}
                     onPress={() => sshSourceHostId.set(h().id)}
                     style={{
-                      paddingHorizontal: 7,
-                      paddingVertical: 2,
-                      borderRadius: 6,
-                      backgroundColor: sshSourceHostId() === h().id ? tokens().accentSoft : tokens().surfaceElevated,
+                      paddingHorizontal: SPACE["2"],
+                      paddingVertical: SPACE["0.5"],
+                      borderRadius: RADIUS.md,
+                      backgroundColor:
+                        sshSourceHostId() === h().id
+                          ? themeColor("accent-soft", tokens().accentSoft)
+                          : themeColor("surface-elevated", tokens().surfaceElevated),
                     }}
                   >
-                    <Text style={{ fontSize: 12, color: tokens().textPrimary }}>
+                    <Text style={{ fontSize: FONT.xs, color: themeColor("text-primary", tokens().textPrimary) }}>
                       {`${h().id} (${h().user}@${h().host})`}
                     </Text>
                   </Button>
@@ -291,70 +393,67 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
               </Each>
             </View>
           </If>
-
           <If when={!sshSourceHostId()}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, alignItems: "center" }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE["1.5"], alignItems: "center" }}>
               <View style={{ flex: 1, minWidth: 110 }}>
-                <Input
-                  testID="team-proj-res-ssh-input"
-                  value={sshHostDraft()}
-                  placeholder="host (e.g. 10.0.0.10)"
-                  onChange={({ value }) => sshHostDraft.set(value)}
-                  style={fieldStyle()}
-                />
+                <Input testID="team-proj-res-ssh-input" value={sshHostDraft()} placeholder={tr("team.org.files.sshHostPlaceholder")} onChange={({ value }) => sshHostDraft.set(value)} style={fieldStyle()} />
               </View>
               <View style={{ width: 85 }}>
-                <Input
-                  testID="team-proj-res-ssh-user"
-                  value={sshUserDraft()}
-                  placeholder="user"
-                  onChange={({ value }) => sshUserDraft.set(value)}
-                  style={fieldStyle()}
-                />
+                <Input testID="team-proj-res-ssh-user" value={sshUserDraft()} placeholder={tr("team.org.files.sshUserPlaceholder")} onChange={({ value }) => sshUserDraft.set(value)} style={fieldStyle()} />
               </View>
               <View style={{ width: 58 }}>
-                <Input
-                  testID="team-proj-res-ssh-port"
-                  value={sshPortDraft()}
-                  placeholder="22"
-                  onChange={({ value }) => sshPortDraft.set(value)}
-                  style={fieldStyle()}
-                />
+                <Input testID="team-proj-res-ssh-port" value={sshPortDraft()} placeholder="22" onChange={({ value }) => sshPortDraft.set(value)} style={fieldStyle()} />
               </View>
               <Button
                 testID="team-proj-res-ssh-auth-toggle"
                 onPress={() => sshAuthDraft.set(sshAuthDraft() === "key" ? "password" : "key")}
-                style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceElevated }}
+                style={{ paddingHorizontal: SPACE["2"], paddingVertical: SPACE["1"], borderRadius: RADIUS.md, backgroundColor: themeColor("surface-elevated", tokens().surfaceElevated) }}
               >
-                <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{`auth: ${sshAuthDraft()}`}</Text>
+                <Text style={{ fontSize: FONT.xs, color: themeColor("text-primary", tokens().textPrimary) }}>
+                  {trVars("team.org.files.sshAuth", { mode: sshAuthDraft() })}
+                </Text>
               </Button>
             </View>
             <Input
               testID="team-proj-res-ssh-secret"
               value={sshSecretDraft()}
-              placeholder={sshAuthDraft() === "key" ? "SSH Private Key (PEM)" : "SSH Password"}
+              placeholder={sshAuthDraft() === "key" ? tr("team.org.files.sshKeyPlaceholder") : tr("team.org.files.sshPasswordPlaceholder")}
               onChange={({ value }) => sshSecretDraft.set(value)}
               style={fieldStyle()}
             />
           </If>
-
           <Input
             testID="team-proj-res-ssh-dir"
             value={sshDirDraft()}
-            placeholder="Remote directory (optional, e.g. /srv/app)"
+            placeholder={tr("team.org.files.sshDirPlaceholder")}
             onChange={({ value }) => sshDirDraft.set(value)}
             style={fieldStyle()}
           />
         </View>
       </If>
 
+      {/* Active Resource Browser: Breadcrumbs + Column Header + Up Row + Entries */}
       <If when={activeResource()}>
         {(res) => (
-          <View testID="team-proj-cloud-files" style={{ gap: 6 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textTertiary }}>
-                {`${tr("team.p1.cloudFiles")} (${entries().length})`}
-              </Text>
+          <View testID="team-proj-cloud-files" style={{ gap: SPACE["2"] }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: SPACE["2"], flexWrap: "wrap" }}>
+              <View testID="team-proj-files-crumbs" style={{ flexDirection: "row", alignItems: "center", gap: SPACE["1"], flexWrap: "wrap" }}>
+                <Button onPress={() => navigateToPath("")}>
+                  <Text style={{ fontSize: FONT.xs, fontWeight: WEIGHT.semibold, color: themeColor("text-primary", tokens().textPrimary) }}>
+                    {res().label || tr("team.p1.cloudFiles")}
+                  </Text>
+                </Button>
+                <Each of={crumbs()} key={(part, i) => `${i}:${part}`}>
+                  {(part, idx) => (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE["1"] }}>
+                      <Text style={{ fontSize: FONT.xs, color: themeColor("text-tertiary", tokens().textTertiary) }}>›</Text>
+                      <Button onPress={() => navigateToPath(crumbs().slice(0, idx() + 1).join("/"))}>
+                        <Text style={{ fontSize: FONT.xs, color: themeColor("text-secondary", tokens().textSecondary) }}>{part()}</Text>
+                      </Button>
+                    </View>
+                  )}
+                </Each>
+              </View>
               <If when={isSharedWritable()}>
                 <Button
                   testID="team-proj-files-deleted-btn"
@@ -367,78 +466,175 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                       refreshCurrentCredentials,
                     )
                   }
-                  style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
+                  style={{ paddingHorizontal: SPACE["2"], paddingVertical: SPACE["0.5"], borderRadius: RADIUS.md, backgroundColor: themeColor("surface-chip", tokens().surfaceCard) }}
                 >
-                  <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
+                  <Text style={{ fontSize: FONT.xs, color: themeColor("text-secondary", tokens().textSecondary) }}>
                     {tr("team.p1.recentlyDeleted")}
                   </Text>
                 </Button>
               </If>
             </View>
 
-            <View style={{ gap: 4 }}>
-              <Each of={entries()} key={(e) => e.path}>
-                {(entry, idx) => (
-                  <View
-                    testID={`team-proj-file-${idx()}`}
-                    style={{
-                      paddingHorizontal: 8,
-                      paddingVertical: 5,
-                      borderRadius: 6,
-                      backgroundColor: tokens().surfaceCard,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 6,
-                    }}
-                  >
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
-                      <Icon name={entry().kind === "dir" ? "folder" : "file-text"} size={12} color={tokens().textSecondary} />
-                      <Text style={{ fontSize: 13, color: tokens().textPrimary, numberOfLines: 1, textOverflow: "ellipsis" }}>
-                        {entry().path}
-                      </Text>
-                    </View>
-                    <If when={isSharedWritable()}>
-                      <View style={{ flexDirection: "row", gap: 4 }}>
-                        <Button
-                          testID={`team-proj-file-hist-${idx()}`}
-                          onPress={() =>
-                            void mutateProjectSharedFileAction(
-                              connectionMode(),
-                              credentials(),
-                              res().id,
-                              { kind: "history", path: entry().path },
-                              refreshCurrentCredentials,
-                            )
+            <View style={{ borderRadius: RADIUS.lg, borderWidth: 1, borderColor: themeColor("border-default", tokens().borderDefault) }}>
+              {/* Column header */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: SPACE["2"],
+                  paddingHorizontal: SPACE["2.5"],
+                  paddingVertical: SPACE["1.5"],
+                  borderBottomWidth: 1,
+                  borderColor: themeColor("border-default", tokens().borderDefault),
+                }}
+              >
+                <Text style={{ flex: 2, fontSize: FONT["11"], color: themeColor("text-secondary", tokens().textSecondary) }}>{tr("team.org.files.name")}</Text>
+                <Text style={{ width: 64, fontSize: FONT["11"], color: themeColor("text-secondary", tokens().textSecondary) }}>{tr("team.org.files.size")}</Text>
+                <Text style={{ width: 72, fontSize: FONT["11"], color: themeColor("text-secondary", tokens().textSecondary) }}>{tr("team.org.files.updatedAt")}</Text>
+                <View style={{ width: 92 }} />
+              </View>
+
+              {/* Up directory row */}
+              <If when={Boolean(currentPath())}>
+                <Button
+                  testID="team-proj-files-up"
+                  onPress={() => navigateToPath(crumbs().slice(0, -1).join("/"))}
+                  hoverStyle={{ backgroundColor: themeColor("surface-hover", tokens().surfaceHover) }}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: SPACE["1.5"],
+                    paddingHorizontal: SPACE["2.5"],
+                    paddingVertical: SPACE["1.5"],
+                    borderBottomWidth: 1,
+                    borderColor: themeColor("border-default", tokens().borderDefault),
+                  }}
+                >
+                  <Icon name="arrow-left" size={12} color={themeColor("text-secondary", tokens().textSecondary)} />
+                  <Text style={{ fontSize: FONT.xs, color: themeColor("text-secondary", tokens().textSecondary) }}>{tr("team.org.files.up")}</Text>
+                </Button>
+              </If>
+
+              <If
+                when={entries().length > 0}
+                else={
+                  <Text style={{ padding: SPACE["3"], fontSize: FONT.xs, color: themeColor("text-tertiary", tokens().textTertiary) }}>
+                    {isSharedWritable() ? tr("team.org.files.emptyShared") : tr("team.org.files.empty")}
+                  </Text>
+                }
+              >
+                <Each of={entries()} key={(e) => e.path}>
+                  {(entry, idx) => (
+                    <View
+                      testID={`team-proj-file-${idx()}`}
+                      style={{
+                        paddingHorizontal: SPACE["2.5"],
+                        paddingVertical: SPACE["1.5"],
+                        borderBottomWidth: 1,
+                        borderColor: themeColor("border-default", tokens().borderDefault),
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: SPACE["2"],
+                      }}
+                    >
+                      <View style={{ flex: 2, minWidth: 0, flexDirection: "row", alignItems: "center", gap: SPACE["1.5"] }}>
+                        <Icon name={entry().kind === "dir" ? "folder" : "file-text"} size={13} color={themeColor("text-secondary", tokens().textSecondary)} />
+                        <If
+                          when={renamingPath() === entry().path}
+                          else={
+                            <Button
+                              testID={`team-proj-file-open-${idx()}`}
+                              onPress={() => {
+                                if (entry().kind === "dir") navigateToPath(entry().path);
+                              }}
+                              style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}
+                            >
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE["1"] }}>
+                                <Text style={{ fontSize: FONT["13"], color: themeColor("text-primary", tokens().textPrimary), numberOfLines: 1, textOverflow: "ellipsis" }}>
+                                  {entry().name}
+                                </Text>
+                                <If when={Boolean(entry().conflict_of)}>
+                                  <View style={{ paddingHorizontal: SPACE["1"], borderRadius: RADIUS.full, backgroundColor: themeColor("accent-soft", tokens().accentSoft) }}>
+                                    <Text style={{ fontSize: FONT["10"], color: themeColor("card-status-awaiting", tokens().warning) }}>
+                                      {tr("team.org.files.conflictCopy")}
+                                    </Text>
+                                  </View>
+                                </If>
+                              </View>
+                            </Button>
                           }
-                          style={{ paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().surfaceElevated }}
                         >
-                          <Text style={{ fontSize: 11, color: tokens().textSecondary }}>{tr("team.p1.history")}</Text>
-                        </Button>
-                        <Button
-                          testID={`team-proj-file-del-${idx()}`}
-                          onPress={() =>
-                            void mutateProjectSharedFileAction(
-                              connectionMode(),
-                              credentials(),
-                              res().id,
-                              { kind: "delete", path: entry().path },
-                              refreshCurrentCredentials,
-                            )
-                          }
-                          style={{ padding: 2 }}
-                        >
-                          <Icon name="trash-2" size={10} color={tokens().destructive} />
-                        </Button>
+                          <View
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") renamingPath.set(null);
+                            }}
+                            style={{ flex: 1, flexDirection: "row", gap: SPACE["1"] }}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Input
+                                testID={`team-proj-file-rename-input-${idx()}`}
+                                value={renameNameDraft()}
+                                onChange={({ value }) => renameNameDraft.set(value)}
+                                onSubmit={() => void handleCommitRename(entry().path)}
+                                style={fieldStyle()}
+                              />
+                            </View>
+                            <Button onPress={() => void handleCommitRename(entry().path)} style={{ paddingHorizontal: SPACE["1.5"], borderRadius: RADIUS.sm, backgroundColor: themeColor("accent-cta-bg-pure", tokens().accentBg), justifyContent: "center" }}>
+                              <Text style={{ fontSize: FONT["11"], color: themeColor("accent-pure-cta-fg", tokens().accentFg) }}>{tr("team.emp.detail.save")}</Text>
+                            </Button>
+                          </View>
+                        </If>
                       </View>
-                    </If>
-                  </View>
-                )}
-              </Each>
+                      <Text style={{ width: 64, fontSize: FONT["11"], color: themeColor("text-secondary", tokens().textSecondary) }}>
+                        {entry().kind === "dir" ? (entry().item_count !== undefined ? `${entry().item_count}` : "—") : formatBytes(entry().size_bytes)}
+                      </Text>
+                      <Text style={{ width: 72, fontSize: FONT["11"], color: themeColor("text-tertiary", tokens().textTertiary), numberOfLines: 1, textOverflow: "ellipsis" }}>
+                        {entry().updated_at ?? ""}
+                      </Text>
+                      <View style={{ width: 92, flexDirection: "row", justifyContent: "flex-end", gap: SPACE["1"], flexShrink: 0 }}>
+                        <If when={isSharedWritable()}>
+                          <Button
+                            testID={`team-proj-file-rename-${idx()}`}
+                            onPress={() => {
+                              renamingPath.set(entry().path);
+                              renameNameDraft.set(entry().name);
+                            }}
+                            style={{ padding: SPACE["0.5"] }}
+                          >
+                            <Icon name="pencil" size={11} color={themeColor("text-secondary", tokens().textSecondary)} />
+                          </Button>
+                          <Button
+                            testID={`team-proj-file-hist-${idx()}`}
+                            onPress={() =>
+                              void mutateProjectSharedFileAction(
+                                connectionMode(),
+                                credentials(),
+                                res().id,
+                                { kind: "history", path: entry().path },
+                                refreshCurrentCredentials,
+                              )
+                            }
+                            style={{ paddingHorizontal: SPACE["1"], paddingVertical: 1, borderRadius: RADIUS.sm, backgroundColor: themeColor("surface-chip", tokens().surfaceCard) }}
+                          >
+                            <Text style={{ fontSize: FONT["11"], color: themeColor("text-secondary", tokens().textSecondary) }}>{tr("team.p1.history")}</Text>
+                          </Button>
+                          <Button
+                            testID={`team-proj-file-del-${idx()}`}
+                            onPress={() => void handleDeleteFile(entry().path, entry().name)}
+                            style={{ padding: SPACE["0.5"] }}
+                          >
+                            <Icon name="trash-2" size={11} color={themeColor("error-fg", tokens().destructive)} />
+                          </Button>
+                        </If>
+                      </View>
+                    </View>
+                  )}
+                </Each>
+              </If>
             </View>
 
             <If when={isSharedWritable()}>
-              <View style={{ flexDirection: "row", gap: 6 }}>
+              <View style={{ flexDirection: "row", gap: SPACE["1.5"] }}>
                 <View style={{ flex: 1 }}>
                   <Input
                     testID="team-proj-mkdir-input"
@@ -446,38 +642,29 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                     placeholder={tr("rsb.mkdirPlaceholder")}
                     onChange={({ value }) => mkdirDraft.set(value)}
                     onSubmit={() => void handleMkdir()}
-                    style={{
-                      paddingHorizontal: 7,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: tokens().chatInputBorder,
-                      backgroundColor: tokens().chatInputBg,
-                      fontSize: 13,
-                      color: tokens().textPrimary,
-                    }}
+                    style={fieldStyle()}
                   />
                 </View>
                 <Button
                   testID="team-proj-mkdir-btn"
                   onPress={() => void handleMkdir()}
-                  style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: tokens().surfaceCard }}
+                  style={{ paddingHorizontal: SPACE["2.5"], paddingVertical: SPACE["1"], borderRadius: RADIUS.md, backgroundColor: themeColor("surface-chip", tokens().surfaceCard) }}
                 >
-                  <Text style={{ fontSize: 12, color: tokens().textPrimary }}>{tr("rsb.mkdir")}</Text>
+                  <Text style={{ fontSize: FONT.xs, color: themeColor("text-primary", tokens().textPrimary) }}>{tr("rsb.mkdir")}</Text>
                 </Button>
               </View>
             </If>
 
-            <If when={projectFileHistory().length > 0}>
-              <View style={{ padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceCard, gap: 3 }}>
-                <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textSecondary }}>
+            <If when={visibleFileVersions(projectFileHistory()).length > 0}>
+              <View style={{ padding: SPACE["2"], borderRadius: RADIUS.md, backgroundColor: themeColor("surface-chip", tokens().surfaceCard), gap: SPACE["1"] }}>
+                <Text style={{ fontSize: FONT.xs, fontWeight: WEIGHT.semibold, color: themeColor("text-secondary", tokens().textSecondary) }}>
                   {tr("team.p1.fileVersions")}
                 </Text>
-                <Each of={projectFileHistory()} key={(v) => v.id}>
+                <Each of={visibleFileVersions(projectFileHistory())} key={(v) => v.id}>
                   {(ver) => (
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                      <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
-                        {`${ver().path} · ${ver().action} (${ver().created_at})`}
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: SPACE["1.5"] }}>
+                      <Text style={{ fontSize: FONT.xs, color: themeColor("text-secondary", tokens().textSecondary) }}>
+                        {`${ver().path} · ${ver().action} · ${formatBytes(ver().size_bytes)} (${ver().created_at})`}
                       </Text>
                       <Button
                         onPress={() =>
@@ -489,9 +676,9 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                             refreshCurrentCredentials,
                           )
                         }
-                        style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: tokens().accentSoft }}
+                        style={{ paddingHorizontal: SPACE["1.5"], paddingVertical: 1, borderRadius: RADIUS.sm, backgroundColor: themeColor("accent-soft", tokens().accentSoft) }}
                       >
-                        <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.skills.restore")}</Text>
+                        <Text style={{ fontSize: FONT["11"], color: themeColor("accent-cta-bg-pure", tokens().accentBg) }}>{tr("team.skills.restore")}</Text>
                       </Button>
                     </View>
                   )}
@@ -500,14 +687,14 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
             </If>
 
             <If when={projectDeletedFiles().length > 0}>
-              <View style={{ padding: 6, borderRadius: 6, backgroundColor: tokens().surfaceCard, gap: 3 }}>
-                <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().warning }}>
+              <View style={{ padding: SPACE["2"], borderRadius: RADIUS.md, backgroundColor: themeColor("surface-chip", tokens().surfaceCard), gap: SPACE["1"] }}>
+                <Text style={{ fontSize: FONT.xs, fontWeight: WEIGHT.semibold, color: themeColor("card-status-awaiting", tokens().warning) }}>
                   {tr("team.p1.recentlyDeleted")}
                 </Text>
                 <Each of={projectDeletedFiles()} key={(d) => d.id}>
                   {(del) => (
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                      <Text style={{ fontSize: 12, color: tokens().textSecondary }}>{del().path}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: SPACE["1.5"] }}>
+                      <Text style={{ fontSize: FONT.xs, color: themeColor("text-secondary", tokens().textSecondary) }}>{del().path}</Text>
                       <Button
                         testID={`team-proj-restore-del-${del().id}`}
                         onPress={() =>
@@ -519,9 +706,9 @@ export function ProjectCloudFilesPanel(props: { projectId: string }) {
                             refreshCurrentCredentials,
                           )
                         }
-                        style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: tokens().accentSoft }}
+                        style={{ paddingHorizontal: SPACE["1.5"], paddingVertical: SPACE["0.5"], borderRadius: RADIUS.sm, backgroundColor: themeColor("accent-soft", tokens().accentSoft) }}
                       >
-                        <Text style={{ fontSize: 11, color: tokens().accentBg }}>{tr("team.skills.restore")}</Text>
+                        <Text style={{ fontSize: FONT["11"], color: themeColor("accent-cta-bg-pure", tokens().accentBg) }}>{tr("team.skills.restore")}</Text>
                       </Button>
                     </View>
                   )}

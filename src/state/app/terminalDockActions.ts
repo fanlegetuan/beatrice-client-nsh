@@ -1,5 +1,9 @@
 import { computed } from "nsh";
 import {
+  mergeBackSingleRightSidebarTab,
+  popoutTabIds,
+} from "../../components/layout/sidebarWindowModel";
+import {
   TERMINAL_DOCK_DEFAULT_HEIGHT,
   ensureWorkspaceTerminalTab,
   setTerminalDockMode,
@@ -10,7 +14,12 @@ import {
   terminalWorkspaceKey,
   type TerminalDockMode,
 } from "../terminalDockStore";
-import { activeWorkspace, rightSidebarOpen, rightSidebarTab } from "./coreSignals";
+import {
+  activeWorkspace,
+  ensureRightSidebarVisible,
+  isRightSidebarCurrentlyVisible,
+  rightSidebarTab,
+} from "./coreSignals";
 import type { RightSidebarTab } from "../../transport/types";
 
 /**
@@ -19,8 +28,8 @@ import type { RightSidebarTab } from "../../transport/types";
  *
  * Upstream keeps three values: `dock` (persisted), `open` (bottom strip expanded) and `showing`
  * (right sidebar content currently on the terminal). Here `showing` is derived from the existing
- * right sidebar state (`rightSidebarOpen && rightSidebarTab === "terminal"`), so there is a single
- * source of truth for what the right sidebar displays.
+ * right sidebar visibility (`isRightSidebarCurrentlyVisible && rightSidebarTab === "terminal"` or
+ * a popped-out terminal tab), so there is a single source of truth for what the right sidebar displays.
  *
  * Switching hosts or visibility never touches the PTY: terminals belong to the workspace and keep
  * running (see `terminalDockStore` remote PTY map + replay buffer).
@@ -38,8 +47,7 @@ let tabBeforeTerminal: RightSidebarTab = SIDEBAR_FALLBACK_TAB;
 function showTerminalInSidebar(): void {
   const current = rightSidebarTab();
   if (current !== "terminal") tabBeforeTerminal = current;
-  rightSidebarTab.set("terminal");
-  rightSidebarOpen.set(true);
+  ensureRightSidebarVisible("terminal");
 }
 
 function leaveSidebarTerminal(): void {
@@ -61,9 +69,11 @@ function activeWorkspaceHasTerminal(): boolean {
  */
 export const terminalPanelVisible = computed(() => {
   if (!activeWorkspaceHasTerminal()) return false;
-  return terminalDockMode() === "bottom"
-    ? terminalBottomOpen()
-    : rightSidebarOpen() && rightSidebarTab() === "terminal";
+  if (terminalDockMode() === "bottom") return terminalBottomOpen();
+  return (
+    popoutTabIds().includes("terminal") ||
+    (isRightSidebarCurrentlyVisible() && rightSidebarTab() === "terminal")
+  );
 });
 
 /**
@@ -81,6 +91,10 @@ export function moveTerminalDock(next: TerminalDockMode): void {
   setTerminalDockMode(next);
   ensureWorkspaceTerminalTab(activeTerminalWorkspaceKey());
   if (next === "bottom") {
+    // Enforce single-host invariant: close any popped-out terminal tab window before mounting bottom dock.
+    if (popoutTabIds().includes("terminal")) {
+      mergeBackSingleRightSidebarTab("terminal");
+    }
     terminalBottomOpen.set(true);
     leaveSidebarTerminal();
   } else {

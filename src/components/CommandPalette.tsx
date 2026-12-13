@@ -5,13 +5,15 @@ import {
   activeTeamNav,
   appMode,
   createSoloSession,
+  ensureRightSidebarVisible,
+  isRightSidebarCurrentlyVisible,
   openIssue,
   openSettingsAt,
-  rightSidebarOpen,
   selectSoloSession,
   selectWorkspace,
   sessions,
   settingsTab,
+  toggleRightSidebarOrDetachedWindow,
   workspaces,
 } from "../state/appStore";
 import {
@@ -86,12 +88,25 @@ export function CommandPalette() {
       {
         id: "act-toggle-right-sidebar",
         group: "action",
-        title: rightSidebarOpen() ? tr("rsb.toggleHide") : tr("rsb.toggleShow"),
+        title: isRightSidebarCurrentlyVisible() ? tr("rsb.toggleHide") : tr("rsb.toggleShow"),
         subtitle: "Mod+J",
         icon: "panel-right",
         keywords: "sidebar right terminal diff files",
         run: () => {
-          rightSidebarOpen.set(!rightSidebarOpen());
+          toggleRightSidebarOrDetachedWindow();
+        },
+      },
+      {
+        id: "act-open-resource-usage",
+        group: "action",
+        title: tr("rightSidebar.tabs.kinds.resourceUsage"),
+        subtitle: tr("rightSidebar.resourceUsage.tableLabel"),
+        icon: "activity",
+        keywords: "resource usage cpu memory process pid 资源用量 进程",
+        run: () => {
+          appMode.set("solo");
+          soloView.set("chat");
+          ensureRightSidebarVisible("resource-usage");
         },
       },
       {

@@ -11,6 +11,9 @@ export type DiffViewMode = "unified" | "split";
 
 export const diffViewMode = signal<DiffViewMode>("unified");
 export const diffIgnoreWhitespace = signal(false);
+export const diffWordWrap = signal(false);
+/** Upstream `ReviewTabBody.tsx:578`: `wordDiff = state.wordDiff ?? false`. */
+export const diffWordDiff = signal(false);
 
 void Storage.getItem(DIFF_VIEW_MODE_KEY)
   .then((saved) => {
@@ -21,6 +24,40 @@ void Storage.getItem(DIFF_VIEW_MODE_KEY)
 export function setDiffViewMode(mode: DiffViewMode): void {
   diffViewMode.set(mode);
   void Storage.setItem(DIFF_VIEW_MODE_KEY, mode).catch((err) => reportSilentError("state.gitReviewActions#2", err));
+}
+
+/** Verified Beatrice `stageOps.ts:378-381` argv for single-hunk stage / unstage / discard via `git apply`. */
+export function buildGitApplyHunkArgv(action: "stage" | "unstage" | "discard"): string[] {
+  const args = ["apply"];
+  if (action !== "discard") args.push("--cached");
+  if (action === "unstage" || action === "discard") args.push("-R");
+  args.push("--unidiff-zero", "--whitespace=nowarn", "-");
+  return args;
+}
+
+/** Applies a single-hunk unified patch (`git_exec` RPC, strictly gated off on `ssh://`). */
+export async function applyReviewHunkAction(
+  action: "stage" | "unstage" | "discard",
+  patch: string,
+  opts: { mode: ConnectionMode; creds: AwbSessionCredentials | null; workdir: string; refreshToken?: RefreshTokenFn },
+): Promise<{ ok: boolean; message: string }> {
+  if (parseSshProjectWorkingDir(opts.workdir)) {
+    return { ok: false, message: "Git write actions are disabled on ssh:// workspaces" };
+  }
+  if (!patch.trim()) return { ok: false, message: "Empty hunk patch" };
+  if (opts.mode === "real" && opts.creds) {
+    const res = await execWorkspaceGit(
+      opts.creds,
+      opts.workdir,
+      buildGitApplyHunkArgv(action),
+      opts.refreshToken,
+      { stdin: patch, timeoutSec: 120 },
+    );
+    if (res.exitCode !== 0) {
+      return { ok: false, message: res.stderr || `git apply exited ${res.exitCode}` };
+    }
+  }
+  return { ok: true, message: `Hunk ${action} succeeded` };
 }
 
 /** Verified Beatrice `stageOps.ts` argv for staging a single file via `git_exec`. */

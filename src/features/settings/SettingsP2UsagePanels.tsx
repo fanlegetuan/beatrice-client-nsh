@@ -1,8 +1,15 @@
 import { Text, View, effect, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Icon } from "../../components/Icon";
+import { UsageHeatmap } from "../../components/new-chat/UsageHeatmap";
+import {
+  buildUsageHistoryPayloadFromSources,
+  formatCompactTokens,
+  localDayKey,
+  MIN_HEATMAP_WEEKS,
+} from "../../components/new-chat/usageDashboardModel";
 import { showToast } from "../../components/ui";
-import { tr } from "../../i18n";
+import { tr, trVars } from "../../i18n";
 import { buildSshProjectWorkingDir } from "../../protocol/awbProfile";
 import {
   addSshProject,
@@ -36,6 +43,7 @@ import {
   serverProfile,
 } from "../../state/teamP2Store";
 import { activeTheme } from "../../theme/themeStore";
+import { DEMO_FIXED_TS } from "../../transport/mockScenario";
 
 /** Real Claude/Codex Subscription Quota Windows, Personal Cross-Node History, Task Ranking & Node Leader Scope. */
 export function SubscriptionAndPersonalUsageP2Panel(props: {
@@ -43,6 +51,15 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
 }) {
   const tokens = () => activeTheme().tokens;
   const daysWindow = signal(30);
+  const selectedHeatmapDay = signal<string | null>(null);
+  const heatmapWeeks = signal(MIN_HEATMAP_WEEKS);
+
+  const personalHeatmapPayload = () =>
+    buildUsageHistoryPayloadFromSources({
+      historyRows: personalUsageHistoryRows(),
+      operatorRecords: [],
+      todayKey: connectionMode() === "demo" ? localDayKey(DEMO_FIXED_TS) : localDayKey(),
+    });
 
   const totalHistoryTokens = () =>
     personalUsageHistoryRows().reduce(
@@ -181,6 +198,66 @@ export function SubscriptionAndPersonalUsageP2Panel(props: {
             <Text style={{ fontSize: 12, color: tokens().textSecondary }}>
               {`${tr("settings.p2.crossNodeTotal")} (${daysWindow()}d): ${(totalHistoryTokens() / 1000).toFixed(1)}k tokens (${personalUsageHistoryRows().length})`}
             </Text>
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: tokens().textPrimary }}>
+                  {tr("usageHistory.heatmap.title")}
+                </Text>
+                <Text style={{ fontSize: 11, color: tokens().textTertiary }}>
+                  {trVars("usageHistory.heatmap.subtitle", { count: heatmapWeeks() })}
+                </Text>
+              </View>
+              <UsageHeatmap
+                testID="settings-usage-token-heatmap"
+                fillWidth
+                metric="tokens"
+                accentToken="process-agent-task-icon"
+                windowDays="auto"
+                maxHistoryDays={daysWindow()}
+                days={() => personalHeatmapPayload().days}
+                todayKey={() => personalHeatmapPayload().todayKey}
+                selectedDay={selectedHeatmapDay}
+                onDayClick={(day) =>
+                  selectedHeatmapDay.set(selectedHeatmapDay() === day ? null : day)
+                }
+                onVisibleWeeksChange={(w) => heatmapWeeks.set(w)}
+              />
+              <If when={Boolean(selectedHeatmapDay())}>
+                {() => {
+                  const day = selectedHeatmapDay()!;
+                  const matched = personalHeatmapPayload().days.find((d) => d.day === day);
+                  const dayToks = matched?.tokens ?? 0;
+                  return (
+                    <View
+                      testID="settings-usage-selected-day-bar"
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingHorizontal: 8,
+                        paddingVertical: 5,
+                        borderRadius: 6,
+                        backgroundColor: tokens().surfaceElevated,
+                        gap: 8,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, color: tokens().textPrimary }}>
+                        {dayToks > 0
+                          ? `${day} · ${trVars("usageDashboard.tokensOnly", { tokens: formatCompactTokens(dayToks) })}`
+                          : `${day} · ${tr("usageHistory.heatmap.emptyCell")}`}
+                      </Text>
+                      <Button
+                        testID="settings-usage-selected-day-clear"
+                        onPress={() => selectedHeatmapDay.set(null)}
+                        style={{ paddingHorizontal: 4, paddingVertical: 2 }}
+                      >
+                        <Icon name="x" size={12} color={tokens().textSecondary} />
+                      </Button>
+                    </View>
+                  );
+                }}
+              </If>
+            </View>
             <Text style={{ fontSize: 13, fontWeight: "600", color: tokens().textPrimary }}>
               {tr("settings.p2.sessionTokenRanking")}
             </Text>

@@ -72,6 +72,11 @@ export {
   activeIssue,
   resetAccountScopedStores,
   nodeConnectionState,
+  credentialStoreUnavailable,
+  persistRightSidebarWindowPrefs,
+  isRightSidebarCurrentlyVisible,
+  ensureRightSidebarVisible,
+  toggleRightSidebarOrDetachedWindow,
   retryNodeConnection,
   selectTheme,
   saveCustomTheme,
@@ -83,7 +88,9 @@ export {
   resolveActiveSpaceId,
 } from "./app/coreSignals";
 export * from "./app/workspaceActions";
+export { sweepIdleSoloSessionsAction } from "./app/soloIdleArchiveAction";
 export {
+  patchMessage,
   registerAgentTaskUpdateListener,
   resumeInterruptedCandidate,
   resumeQueuedDrain,
@@ -93,6 +100,13 @@ export {
   steerQueuedMessageAction,
   stopStreaming,
 } from "./app/soloTurnActions";
+export {
+  credentialSwitchWaitBySession,
+  liveErrorBySession,
+  setCredentialSwitchWait,
+  setDemoWorktreeRestoreProbe,
+  setLiveSessionError,
+} from "./chatBannersStore";
 export * from "./app/soloInteractiveActions";
 export * from "./app/teamShellActions";
 export * from "./app/authLifecycle";

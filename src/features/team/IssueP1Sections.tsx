@@ -26,6 +26,7 @@ import {
 import { activeTheme } from "../../theme/themeStore";
 import type { SavedIssueViewRecord } from "../../transport/teamP1Client";
 import type { TeamIssueSummary } from "../../transport/types";
+import { mergeRepeatedRunErrors, mergeTimelineHandoffs } from "./issueDetailModel";
 
 /** Sub-tabbed panel inside IssueDetailPane for Activity Timeline, Deliverables, and Blocked-On / Duplicates. */
 export function IssueTimelineDeliverablesBlockersPanel(props: {
@@ -42,7 +43,10 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
   const blockerAskDraft = signal("");
   const duplicateTargetDraft = signal("");
 
-  const timeline = () => issueTimelineByIssue()[props.issueId] ?? [];
+  const mergedTimeline = () =>
+    mergeRepeatedRunErrors(mergeTimelineHandoffs(issueTimelineByIssue()[props.issueId] ?? []));
+  const timeline = () => mergedTimeline().entries;
+  const repeatCounts = () => mergedTimeline().repeats;
   const deliverables = () => issueDeliverablesByIssue()[props.issueId] ?? [];
   const duplicatesInfo = () => issueDuplicatesByIssue()[props.issueId] ?? { duplicate_of: null, duplicates: [] };
 
@@ -221,7 +225,7 @@ export function IssueTimelineDeliverablesBlockersPanel(props: {
                     <Text style={{ fontSize: 12, fontWeight: "700", color: tokens().textTertiary }}>
                       {entry().type === "activity"
                         ? `${entry().actor_type ?? "system"} · ${entry().action ?? "activity"}`
-                        : `${entry().author_type ?? "member"} · comment${entry().resolved_at ? " (Resolved)" : ""}`}
+                        : `${entry().author_type ?? "member"} · comment${entry().resolved_at ? " (Resolved)" : ""}${(repeatCounts().get(entry().id) ?? 0) > 1 ? ` (×${repeatCounts().get(entry().id)})` : ""}`}
                     </Text>
                     <Text style={{ fontSize: 12, color: tokens().textTertiary }}>{entry().created_at}</Text>
                   </View>

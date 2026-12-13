@@ -92,6 +92,7 @@ export function TeamMentionPalette(props: {
   query: string;
   testIDPrefix?: string;
   onSelect: (handle: string) => void;
+  onSelectCandidate?: (candidate: TeamMentionCandidate) => void;
 }) {
   const tokens = () => activeTheme().tokens;
   const items = () =>
@@ -118,7 +119,10 @@ export function TeamMentionPalette(props: {
           {(it) => (
             <Button
               testID={`${prefix()}-item-${it().id}`}
-              onPress={() => props.onSelect(it().handle)}
+              onPress={() => {
+                if (props.onSelectCandidate) props.onSelectCandidate(it());
+                else props.onSelect(it().handle);
+              }}
               hoverStyle={{ backgroundColor: tokens().surfaceHover }}
               style={{
                 paddingHorizontal: 8,

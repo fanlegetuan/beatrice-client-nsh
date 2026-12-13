@@ -10,6 +10,16 @@ import {
 } from "../transport/nodeM3Client";
 import type { AgentEngine, AwbSessionCredentials, ConnectionMode } from "../transport/types";
 
+export interface SubagentToolCallRecord {
+  id: string;
+  toolName: string;
+  summary: string;
+  inputJson?: string;
+  result?: string;
+  isError?: boolean;
+  done: boolean;
+}
+
 export interface SubagentRunItem {
   id: string;
   name: string;
@@ -20,6 +30,19 @@ export interface SubagentRunItem {
   output: string;
   startedAt: string;
   expanded?: boolean;
+  toolCalls?: SubagentToolCallRecord[];
+  transcript?: Array<{
+    id: string;
+    role: "parent" | "subagent" | "tool" | "system";
+    content: string;
+    occurredAt: number;
+    controlAction?: "steer" | "follow_up" | "resume" | "stop";
+    toolCallId?: string;
+    toolName?: string;
+    toolPhase?: "start" | "end";
+    toolInputJson?: string;
+    isError?: boolean;
+  }>;
 }
 
 export interface BackgroundTaskItem {
@@ -50,9 +73,20 @@ const DEFAULT_SUBAGENT_RUNS: SubagentRunItem[] = [
     status: "completed",
     summary: "已梳理工作区协议约束、双引擎状态机与右侧栏面板路由。",
     output:
-      "Checked awbProfile.ts, capabilityGates.ts, and RightSidebarPane.tsx.\nVerified ssh:// gating and awb:// workspace URI normalization.",
+      "Checked `awbProfile.ts`, `capabilityGates.ts`, and `RightSidebarPane.tsx`.\nVerified `ssh://` gating and `awb://` workspace URI normalization.",
     startedAt: "3 分钟前",
     expanded: false,
+    toolCalls: [
+      {
+        id: "tc-1",
+        toolName: "read",
+        summary: "read(src/protocol/capabilityGates.ts)",
+        inputJson: "{\"path\":\"src/protocol/capabilityGates.ts\",\"lines\":\"1-80\"}",
+        result: "export function isWorktreeSupportedForWorkdir(workdir: string) { ... }",
+        isError: false,
+        done: true,
+      },
+    ],
   },
   {
     id: "sub-cx-review",
@@ -65,6 +99,15 @@ const DEFAULT_SUBAGENT_RUNS: SubagentRunItem[] = [
       "Scanning protocol.test.ts and nodeM3Client.ts for agent parameter invariants.\n0 schema regressions found so far.",
     startedAt: "刚刚",
     expanded: false,
+    toolCalls: [
+      {
+        id: "tc-2",
+        toolName: "grep",
+        summary: "grep(git_exec, src/transport/)",
+        inputJson: "{\"pattern\":\"git_exec\",\"path\":\"src/transport/\"}",
+        done: false,
+      },
+    ],
   },
 ];
 
@@ -108,6 +151,7 @@ export const subagentRuns = signal<SubagentRunItem[]>([]);
 export const backgroundTasks = signal<BackgroundTaskItem[]>([]);
 export const sideChatByWorkspace = signal<Record<string, SideChatMessage[]>>({});
 export const sideChatBusy = signal(false);
+export const sideChatDraft = signal("");
 
 export const learnSkillModalOpen = signal(false);
 export const learnSkillNameDraft = signal("");
@@ -308,7 +352,7 @@ export async function refreshWorkflowProgressAction(
             ...item,
             workflowSteps: item.workflowSteps ?? [
               { step: "Setup workspace context", status: "completed" },
-              { step: "Execute workflow checks", status: item.status === "running" ? "in_progress" : "completed" },
+              { step: "Execute workflow checks", status: item.status === "running" ? "running" : "completed" },
             ],
           }
         : item,
@@ -467,10 +511,26 @@ export function closeLearnSkillModal(): void {
   learnSkillModalOpen.set(false);
 }
 
+export const focusedBackgroundTaskId = signal<string | null>(null);
+
+/** Focuses a specific subagent run (expanding it) or background task in the Right Sidebar. */
+export function focusRightSidebarTask(tab: "subagents" | "tasks", taskId: string): void {
+  if (!taskId) return;
+  if (tab === "subagents") {
+    subagentRuns.update((list) =>
+      list.map((item) => (item.id === taskId ? { ...item, expanded: true } : item)),
+    );
+  } else {
+    focusedBackgroundTaskId.set(taskId);
+  }
+}
+
 export function resetRightSidebarExtrasDemo(): void {
   subagentRuns.set(DEFAULT_SUBAGENT_RUNS.map((r) => ({ ...r })));
   backgroundTasks.set(DEFAULT_BACKGROUND_TASKS.map((t) => ({ ...t })));
+  focusedBackgroundTaskId.set(null);
   sideChatByWorkspace.set({});
+  sideChatDraft.set("");
   learnSkillModalOpen.set(false);
 }
 
@@ -478,7 +538,9 @@ export function resetRightSidebarExtrasDemo(): void {
 export function clearExtrasForRealMode(): void {
   subagentRuns.set([]);
   backgroundTasks.set([]);
+  focusedBackgroundTaskId.set(null);
   sideChatByWorkspace.set({});
+  sideChatDraft.set("");
   learnSkillModalOpen.set(false);
   learnSkillNameDraft.set("");
   learnSkillBodyDraft.set("");
